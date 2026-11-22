@@ -34,6 +34,11 @@
 #include <set>
 #include <utility>  // for pair
 
+///////InttWordShift//////////////////
+#include "InttWordShift.h"
+#include <stdexcept>
+//////////////////////////////////////
+
 SingleInttPoolInput::SingleInttPoolInput(const std::string &name)
   : SingleStreamingInput(name)
 {
@@ -55,6 +60,12 @@ SingleInttPoolInput::~SingleInttPoolInput()
 
 void SingleInttPoolInput::FillPool(const uint64_t minBCO)
 {
+  //////////////////InttWordShift//////////////////////////
+  if (m_WordShiftEnabled)
+  {
+    InitializeWordShift();
+  }
+  ////////////////////////////////////////////////////////////
   if (AllDone())  // no more files and all events read
   {
     return;
@@ -157,7 +168,20 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
         {
           std::cout << "starting new intt pool for packet " << pkt->getIdentifier() << std::endl;
         }
-        poolmap[pkt->getIdentifier()] = new intt_pool(1000, 100);
+        //////////////////InttWordShift//////////////////////////
+        if(m_WordShiftEnabled){
+          const int packet_id = pkt->getIdentifier();
+          auto* pool = new intt_pool(1000, 100);
+          pool->SetWordShiftEnabled(m_WordShiftEnabled);
+          if (m_WordShift)
+          {
+            pool->SetWordShift(m_WordShift);
+          }
+          poolmap[packet_id] = pool;
+        }else{
+          poolmap[pkt->getIdentifier()] = new intt_pool(1000, 100);
+        }
+        //////////////////////////////////////////////////////////
         poolmap[pkt->getIdentifier()]->Verbosity(Verbosity());
         poolmap[pkt->getIdentifier()]->Name(std::to_string(pkt->getIdentifier()));
       }
@@ -613,3 +637,41 @@ bool SingleInttPoolInput::IsStreaming(int runnumber)
   }
   return m_is_streaming;
 }
+///////InttWordShift///////////////////////////////////////////////////////////////
+void SingleInttPoolInput::SetWordShiftCDBFile(const std::string& filename)
+{
+    if (m_WordShiftInitialized)
+    {
+        if (filename != m_WordShiftCDBFile)
+        {
+            throw std::logic_error(
+                "Cannot change INTT WordShift CDB after initialization");
+        }
+        return;
+    }
+
+    m_WordShiftCDBFile = filename;
+}
+void SingleInttPoolInput::InitializeWordShift()
+{
+    if (m_WordShiftInitialized)
+    {
+        return;
+    }
+    if (m_WordShiftCDBFile.empty())
+    {
+        m_WordShiftInitialized = true;
+        return;
+    }
+    auto wordshift = std::make_shared<InttWordShift>();
+
+    if (!wordshift->LoadCDB(m_WordShiftCDBFile))
+    {
+        throw std::runtime_error(
+            "Failed to load INTT WordShift CDB: " +
+            m_WordShiftCDBFile);
+    }
+    m_WordShift = wordshift;
+    m_WordShiftInitialized = true;
+}
+///////////////////////////////////////////////////////////////////////////////////

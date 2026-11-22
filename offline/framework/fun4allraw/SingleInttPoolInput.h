@@ -11,6 +11,11 @@
 #include <string>
 #include <vector>
 
+////////InttWordShift///
+#include <memory>
+class InttWordShift;
+////////////////////////
+
 class InttRawHit;
 class Packet;
 class PHCompositeNode;
@@ -47,6 +52,21 @@ class SingleInttPoolInput : public SingleStreamingInput
   void streamingMode(const bool isStreaming);
   bool IsStreaming(int runnumber);
 
+  /////////InttWordShift///////////////////////////////////
+  void SetWordShiftCDBFile(const std::string& filename);
+  void SetWordShiftEnabled(bool enabled)
+  {
+    if (m_WordShiftInitialized)
+    {
+      throw std::logic_error(
+        "Cannot change WordShift after initialization"
+      );
+    }
+
+    m_WordShiftEnabled = enabled;
+  }
+  /////////////////////////////////////////////////////////
+
  private:
   unsigned int m_NumSpecialEvents{0};
   unsigned int m_BcoRange{0};
@@ -62,6 +82,15 @@ class SingleInttPoolInput : public SingleStreamingInput
   std::set<uint64_t> m_BclkStack;
 
   std::map<int, intt_pool *> poolmap;
+
+  ////////InttWordShift////////////////////////////////
+  std::string m_WordShiftCDBFile;
+  std::shared_ptr<const InttWordShift> m_WordShift;
+  bool m_WordShiftInitialized = false;
+  void InitializeWordShift();
+  bool m_WordShiftEnabled = false;
+  /////////////////////////////////////////////////////
+
 };
 
 #endif

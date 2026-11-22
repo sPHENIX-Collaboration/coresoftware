@@ -6,6 +6,11 @@
 #include <cstring>
 #include <iomanip>  // for operator<<, setw, setfill
 
+////////////InttWordShift//////////////////////
+#include "InttWordShift.h"
+#include <utility>
+///////////////////////////////////////////////
+
 //using namespace std;
 
 #define coutfl std::cout << __FILE__ << "  " << __LINE__ << " "
@@ -559,17 +564,44 @@ int intt_pool::intt_decode ()
    for ( int fee = 0 ; fee < MAX_FEECOUNT ; fee++)
     {
 
-      int end_here = fee_data[fee].size() -1;
+//////////////////////InttWordShift//////////////////////
+      int end_here = 0;
+      const auto& raw = fee_data[fee];
+      std::vector<unsigned int> corrected_data;
+      if(!m_WordShiftEnabled){
+        end_here = fee_data[fee].size() -1;
 
-      for (; end_here > 0; end_here--) 
-  	{
+        for (; end_here > 0; end_here--) 
+  	    {
 
-	  if ( fee_data[fee][end_here] == 0xcafeff80 )
-	    {
-	      //coutfl << " found feedata[" << fee << "] end at index " << end_here <<  "  0x" << std::hex << fee_data[fee][end_here] << std::dec << std::endl;
-	      break;
-	    }
-	}
+          if ( fee_data[fee][end_here] == 0xcafeff80 )
+          {
+            //coutfl << " found feedata[" << fee << "] end at index " << end_here <<  "  0x" << std::hex << fee_data[fee][end_here] << std::dec << std::endl;
+            break;
+          }
+	      }
+      }else{
+        end_here = static_cast<int>(raw.size()) - 1;
+        for (; end_here > 0; end_here--)
+        {
+          if (raw[end_here] == 0xcafeff80U)
+          {
+            break;
+          }
+        }
+        if (m_WordShift)
+        {
+          auto result = m_WordShift->Process(
+              _myPacketid,
+              fee,
+              raw
+          );
+
+          end_here = result.end_here;
+          corrected_data = std::move(result.corrected);
+        }
+      }
+/////////////////////////////////////////////////////////
 
       // for ( j = 0;  j <  fee_data[fee].size(); j++)
       //  	{
@@ -635,9 +667,13 @@ int intt_pool::intt_decode ()
 		  j++;
 		  break;
 		}
-	      
-	      hitlist.push_back(fee_data[fee][j]);
-
+/////////////////////////InttWordShift//////////////////////
+          hitlist.push_back(
+              (m_WordShiftEnabled && m_WordShift)
+                  ? corrected_data[j]
+                  : raw[j]
+          );   
+//////////////////////////////////////////////////////
 	      j++;
 	    }
 	}
@@ -806,3 +842,9 @@ void  intt_pool::dump ( OSTREAM& os )
   
 }
 
+/////////////////InttWordShift//////////////////////
+void intt_pool::SetWordShift(std::shared_ptr<const InttWordShift> wordshift)
+{
+    m_WordShift = std::move(wordshift);
+}
+////////////////////////////////////////////////////
