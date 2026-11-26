@@ -91,9 +91,9 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     returnCode = parseDecayDescriptor();
   }
 
-  if (m_config.usePID)
+  if (m_config.usePID && !init_dEdx_fits())
   {
-    init_dEdx_fits();
+    returnCode = Fun4AllReturnCodes::ABORTRUN;
   }
 
   if (m_config.bunchCrossingMode == KFParticle_Config::BunchCrossingMode::Mixed && Verbosity() >= VERBOSITY_MORE)
@@ -446,6 +446,17 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   // Now find any remaining reconstructable tracks from the mother
   nTracks += parseDaughters(manipulateDecayDescriptor);
 
+  // Stop here if anything could not be parsed: the name and charge lists may then be out of step with the track counts
+  if (!ddCanBeParsed)
+  {
+    if (Verbosity() >= VERBOSITY_SOME)
+    {
+      std::cout << "KFParticle: Your decay descriptor, " << Name() << " cannot be parsed"
+                << "\nExiting!" << std::endl;
+    }
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
   int trackEnd = 0;
   for (unsigned int i = 0; i < intermediates_name.size(); ++i)
   {
@@ -482,22 +493,11 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
     setNumberTracksFromIntermeditateState(m_nTracksFromIntermediates);
   }
 
-  if (ddCanBeParsed)
+  if (Verbosity() >= VERBOSITY_MORE)
   {
-    if (Verbosity() >= VERBOSITY_MORE)
-    {
-      std::cout << "Your decay descriptor can be parsed" << std::endl;
-    }
-    return 0;
+    std::cout << "Your decay descriptor can be parsed" << std::endl;
   }
-  
-  if (Verbosity() >= VERBOSITY_SOME)
-  {
-    std::cout << "KFParticle: Your decay descriptor, " << Name() << " cannot be parsed"
-	      << "\nExiting!" << std::endl;
-  }
-  return Fun4AllReturnCodes::ABORTRUN;
- 
+  return 0;
 }
 
 void KFParticle_sPHENIX::getField()

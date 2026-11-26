@@ -941,7 +941,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFPar
   return std::make_tuple(candidate, isGoodCandidate);
 }
 
-void KFParticle_candidateSelection::init_dEdx_fits()
+bool KFParticle_candidateSelection::init_dEdx_fits()
 {
   const std::string dedx_fitparams = m_config.useLocalPIDFile ? m_config.localPIDFilename : CDBInterface::instance()->getUrl("TPC_DEDX_FITPARAM");
 
@@ -952,7 +952,7 @@ void KFParticle_candidateSelection::init_dEdx_fits()
   if (!filefit || !filefit->IsOpen())
   {
     std::cerr << "Error opening filefit!" << std::endl;
-    return;
+    return false;
   }
 
   if (m_config.useLocalPIDFile)
@@ -979,6 +979,12 @@ void KFParticle_candidateSelection::init_dEdx_fits()
     filefit->GetObject("f_pbar_band", f_proton_minus);
   }
 
+  if (!f_pion_plus || !f_kaon_plus || !f_proton_plus || !f_pion_minus || !f_kaon_minus || !f_proton_minus)
+  {
+    std::cerr << "KFParticle: " << dedx_fitparams << " does not hold all six dE/dx bands" << std::endl;
+    return false;
+  }
+
   pidMap.emplace(-11, f_pion_plus);
   pidMap.emplace(211, f_pion_plus);
   pidMap.emplace(321, f_kaon_plus);
@@ -987,6 +993,8 @@ void KFParticle_candidateSelection::init_dEdx_fits()
   pidMap.emplace(-211, f_pion_minus);
   pidMap.emplace(-321, f_kaon_minus);
   pidMap.emplace(-2212, f_proton_minus);
+
+  return true;
 }
 
 double KFParticle_candidateSelection::get_dEdx_fitValue(float momentum, int PID) const

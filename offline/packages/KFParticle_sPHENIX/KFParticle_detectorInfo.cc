@@ -128,6 +128,11 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
   detector_nHits_TPC[daughter_id] = 0;
   detector_nHits_TPOT[daughter_id] = 0;
 
+  if (!track)
+  {
+    return;
+  }
+
   bool isTrack_v5 = track->InheritsFrom("SvtxTrack_v5");
   TrackSeedContainer *siliconSeedContainer = nullptr;
   TrackSeedContainer *tpcSeedContainer = nullptr;
@@ -221,6 +226,11 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
         tpc_side[daughter_id].push_back(side);
       }
     }
+  }
+
+  if (!dst_clustermap || !geometry)  // reported above; the states can't be read without them
+  {
+    return;
   }
 
   for (auto state_iter = track->begin_states();

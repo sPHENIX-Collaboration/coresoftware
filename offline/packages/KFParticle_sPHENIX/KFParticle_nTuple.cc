@@ -896,6 +896,10 @@ void KFParticle_nTuple::getTracksFromBC(PHCompositeNode *topNode, const int &bun
   nTracks = 0;
   nPVs = 0;
   auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMN);
+  if (!dst_vertexmap)  // not checked in InitRun with a fake PV
+  {
+    return;
+  }
   for (SvtxVertexMap::ConstIter iter = dst_vertexmap->begin(); iter != dst_vertexmap->end(); ++iter)
   {
     SvtxVertex *dst_vertex = iter->second;

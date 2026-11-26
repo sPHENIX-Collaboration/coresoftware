@@ -123,6 +123,11 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
   const std::string trackNodeName = dstBaseName(m_config.containerName) + "_SvtxTrackMap";
 
   m_recoTrackMap = findNode::getClass<SvtxTrackMap>(topNode, trackNodeName);
+  if (!m_recoTrackMap)
+  {
+    std::cout << "KFParticle_DST: " << trackNodeName << " does not exist, no tracks saved" << std::endl;
+    return;
+  }
 
   // Insert track under the first free key, starting at key.
   // Key is left one step past the key that was used.
@@ -166,7 +171,7 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
     else
     {
       m_recoTrack = KFParticle_util::getTrack(daughter.Id(), originalTrackMap);
-      if (!m_recoTrackMap->get(daughter.Id()))
+      if (m_recoTrack && !m_recoTrackMap->get(daughter.Id()))
       {
         m_recoTrackMap->insertWithKey(m_recoTrack, daughter.Id());
       }

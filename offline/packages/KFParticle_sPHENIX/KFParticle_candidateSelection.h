@@ -71,7 +71,8 @@ class KFParticle_candidateSelection
   std::tuple<KFParticle, bool> getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex,
                                               bool constrain_to_vertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const;
 
-  void init_dEdx_fits();
+  /// Loads the dE/dx bands for the PID cut; false if the file can't be opened or a band is missing
+  bool init_dEdx_fits();
 
  private:
   KFParticle makeParticle(const SvtxTrack *track) const;

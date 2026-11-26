@@ -140,7 +140,12 @@ std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(const DstVertice
 
     for (const auto &vertex : svtxvertexvector)
     {
-      primaryVertices.push_back(makeVertex(KFParticle_util::findDstVertex(dstVertices, vertex->get_id())));
+      const Vertex *dstVertex = KFParticle_util::findDstVertex(dstVertices, vertex->get_id());
+      if (!dstVertex)
+      {
+        continue;  // member missing from the MBD/SVTX map
+      }
+      primaryVertices.push_back(makeVertex(dstVertex));
       primaryVertices.back().SetId(globalVertex->get_id());
     }
   }
@@ -213,10 +218,10 @@ int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvert
       if (dst_mbdvertexmap)
       {
         MbdVertex *m_dst_vertex = dst_mbdvertexmap->get(kfpvertex.Id());
-        return m_dst_vertex->get_beam_crossing();
+        return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : -100;
       }
 
-      std::cout << "KFParticle vertex matching: " << vtxMapName << " does not exist" << std::endl;
+      std::cout << "KFParticle vertex matching: MbdVertexMap does not exist" << std::endl;
     }
     else
     {
@@ -224,7 +229,7 @@ int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvert
       if (dst_vertexmap)
       {
         SvtxVertex *m_dst_vertex = dst_vertexmap->get(kfpvertex.Id());
-        return m_dst_vertex->get_beam_crossing();
+        return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : -100;
       }
 
       std::cout << "KFParticle vertex matching: " << vtxMapName << " does not exist" << std::endl;
@@ -239,7 +244,7 @@ int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvert
     }
 
     GlobalVertex *gvertex = globalvertexmap->get(kfpvertex.Id());
-    return gvertex->get_beam_crossing();
+    return gvertex ? gvertex->get_beam_crossing() : -100;
   }
 
   return -100;

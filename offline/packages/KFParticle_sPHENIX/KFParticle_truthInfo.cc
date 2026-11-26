@@ -59,6 +59,10 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
    */
 
   PHG4Particle *particle = nullptr;
+  if (!thisTrack)
+  {
+    return particle;
+  }
 
   SvtxPHG4ParticleMap *dst_reco_truth_map = findNode::getClass<SvtxPHG4ParticleMap>(topNode, "SvtxPHG4ParticleMap");
   if (dst_reco_truth_map)
@@ -70,7 +74,7 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
     }
 
     const auto &truth_set = dst_reco_truth_map->get(thisTrack->get_id());
-    if (!truth_set.empty())
+    if (m_truthinfo && !truth_set.empty())
     {
       const auto &best_weight = *truth_set.rbegin();
       int best_truth_id = *best_weight.second.rbegin();
@@ -200,16 +204,29 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
     g4vertex_point = trutheval->get_vertex(g4particle);
   }
 
-  m_true_daughter_vertex_x[daughter_id] = isParticleValid ? g4vertex_point->get_x() : 0.;
-  m_true_daughter_vertex_y[daughter_id] = isParticleValid ? g4vertex_point->get_y() : 0.;
-  m_true_daughter_vertex_z[daughter_id] = isParticleValid ? g4vertex_point->get_z() : 0.;
+  const bool hasTrueVertex = isParticleValid && g4vertex_point;
+  m_true_daughter_vertex_x[daughter_id] = hasTrueVertex ? g4vertex_point->get_x() : 0.;
+  m_true_daughter_vertex_y[daughter_id] = hasTrueVertex ? g4vertex_point->get_y() : 0.;
+  m_true_daughter_vertex_z[daughter_id] = hasTrueVertex ? g4vertex_point->get_z() : 0.;
 
   if (m_constrain_to_vertex_truthMatch)
   {
     // Calculate true DCA
-    GlobalVertex *recoVertex = getVertex(kfvertex.Id(), globalvertexmap);
+    GlobalVertex *recoVertex = globalvertexmap ? getVertex(kfvertex.Id(), globalvertexmap) : nullptr;
+    if (!recoVertex)
+    {
+      std::cout << "KFParticle truth matching: reconstructed vertex " << kfvertex.Id() << " not found, no true PV DCA" << std::endl;
+      m_true_daughter_ip[daughter_id] = -99.;
+      m_true_daughter_ip_xy[daughter_id] = -99.;
+      m_true_daughter_pv_x[daughter_id] = -99.;
+      m_true_daughter_pv_y[daughter_id] = -99.;
+      m_true_daughter_pv_z[daughter_id] = -99.;
+      return;
+    }
     GlobalVertex::VTXTYPE whichVtx = m_config.useMbdVertex ? GlobalVertex::MBD : GlobalVertex::SVTX;
     auto svtxviter = recoVertex->find_vertexes(whichVtx);
+
+    const Vertex *dstVertex = nullptr;
 
     // check that it contains a track vertex
     if (svtxviter == recoVertex->end_vertexes())
@@ -217,24 +234,26 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
       std::string vtxType = m_config.useMbdVertex ? "MBD" : "silicon";
       std::cout << "Have a global vertex with no " << vtxType << " vertex... shouldn't happen in KFParticle_truthInfo::fill..." << std::endl;
     }
-
-    const auto &svtxvertexvector = svtxviter->second;
-    const Vertex *dstVertex = nullptr;
-
-    for (const auto &vertex_iter : svtxvertexvector)
+    else
     {
-      if (m_config.useMbdVertex)
+      // members missing from the MBD/SVTX map are skipped; a null map gives an empty table
+      const KFParticle_util::DstVertices dstVertices = m_config.useMbdVertex ? KFParticle_util::dstVertices(dst_mbdvertexmap)
+                                                                             : KFParticle_util::dstVertices(dst_vertexmap);
+      for (const auto &vertex_iter : svtxviter->second)
       {
-        dstVertex = dst_mbdvertexmap->find(vertex_iter->get_id())->second;
-      }
-      else
-      {
-        dstVertex = dst_vertexmap->find(vertex_iter->get_id())->second;
+        if (const Vertex *member = KFParticle_util::findDstVertex(dstVertices, vertex_iter->get_id()))
+        {
+          dstVertex = member;
+        }
       }
     }
 
     PHG4VtxPoint *truePoint = nullptr;
-    if (m_config.useMbdVertex)
+    if (!dstVertex)
+    {
+      // no DST vertex to look up: falls through to the fallback below
+    }
+    else if (m_config.useMbdVertex)
     {
       std::set<PHG4VtxPoint *> truePointSet = vertexeval->all_truth_points(dstVertex);
       if (!truePointSet.empty())
@@ -390,9 +409,14 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
     {
       std::cout << "KFParticle truth matching: G4TruthInfo does not exist" << std::endl;
     }
-    while (g4particle->get_parent_id() != 0)
+    while (m_truthinfo && g4particle->get_parent_id() != 0)
     {
-      g4particle = m_truthinfo->GetParticle(g4particle->get_parent_id());
+      PHG4Particle *parent = m_truthinfo->GetParticle(g4particle->get_parent_id());
+      if (!parent)
+      {
+        break;  // ancestor not in the truth record: the walk stops here
+      }
+      g4particle = parent;
       fillGeant4Branch(g4particle, daughter_id);
     }
   }
