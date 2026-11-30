@@ -181,19 +181,25 @@ KFParticle_util::DedxNodes KFParticle_util::dEdxNodes(PHCompositeNode *topNode, 
   nodes.clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
   if (auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode))
   {
-    // One layer per TPC region, to pass the region thicknesses to TrackAnalysisUtils::calc_dedx
+    // TrackAnalysisUtils::calc_dedx takes one thickness per TPC region and picks the region from each cluster's
+    // layer. One layer from each region gives that region's thickness; keep in step with calc_dedx's region rule
+    constexpr std::array<int, 4> layerOfRegion = {
+        7,   // region 0: odd layers below 23
+        8,   // region 1: even layers below 23
+        27,  // region 2: layers 23 to 38
+        50,  // region 3: layers 39 and up
+    };
     std::array<float, 4> thicknesses{};
-    const int layers[4] = {7, 8, 27, 50};
     bool allLayers = true;
-    for (int i = 0; i < 4; ++i)
+    for (size_t region = 0; region < layerOfRegion.size(); ++region)
     {
-      PHG4TpcGeom *layer = geomContainer->GetLayerCellGeom(layers[i]);
+      PHG4TpcGeom *layer = geomContainer->GetLayerCellGeom(layerOfRegion[region]);
       if (!layer)
       {
         allLayers = false;
         break;
       }
-      thicknesses[i] = layer->get_thickness();
+      thicknesses[region] = layer->get_thickness();
     }
     if (allLayers)
     {
