@@ -77,41 +77,45 @@ bool KFParticle_util::isMbdVertex(const Vertex *vertex)
   return dynamic_cast<const MbdVertex *>(vertex) != nullptr;
 }
 
-KFParticle KFParticle_util::makeVertex(const Vertex *vertex)
+namespace
 {
-  const bool isMbd = isMbdVertex(vertex);
-
-  float vtxX = isMbd ? 0 : vertex->get_x();
-  float vtxY = isMbd ? 0 : vertex->get_y();
-  float vtxZ = vertex->get_z();
-
-  float f_vertexParameters[6] = {vtxX, vtxY, vtxZ, 0, 0, 0};
-
-  float f_vertexCovariance[21] = {0};
-  unsigned int iterate = 0;
-  if (isMbd)
+  // The vertex as a KFParticle (MBD: x = y = 0, only the z error, NDF = chi2 = 0)
+  KFParticle makeVertex(const Vertex *vertex)
   {
-    f_vertexCovariance[5] = vertex->get_z_err();
-  }
-  else
-  {
-    for (unsigned int i = 0; i < 3; ++i)
+    const bool isMbd = KFParticle_util::isMbdVertex(vertex);
+
+    float vtxX = isMbd ? 0 : vertex->get_x();
+    float vtxY = isMbd ? 0 : vertex->get_y();
+    float vtxZ = vertex->get_z();
+
+    float f_vertexParameters[6] = {vtxX, vtxY, vtxZ, 0, 0, 0};
+
+    float f_vertexCovariance[21] = {0};
+    unsigned int iterate = 0;
+    if (isMbd)
     {
-      for (unsigned int j = 0; j <= i; ++j)
+      f_vertexCovariance[5] = vertex->get_z_err();
+    }
+    else
+    {
+      for (unsigned int i = 0; i < 3; ++i)
       {
-        f_vertexCovariance[iterate] = vertex->get_error(i, j);
-        ++iterate;
+        for (unsigned int j = 0; j <= i; ++j)
+        {
+          f_vertexCovariance[iterate] = vertex->get_error(i, j);
+          ++iterate;
+        }
       }
     }
+
+    KFParticle kfp_vertex;
+    kfp_vertex.Create(f_vertexParameters, f_vertexCovariance, 0, -1);
+    kfp_vertex.NDF() = isMbd ? 0 : vertex->get_ndof();
+    kfp_vertex.Chi2() = isMbd ? 0 : vertex->get_chisq();
+
+    return kfp_vertex;
   }
-
-  KFParticle kfp_vertex;
-  kfp_vertex.Create(f_vertexParameters, f_vertexCovariance, 0, -1);
-  kfp_vertex.NDF() = isMbd ? 0 : vertex->get_ndof();
-  kfp_vertex.Chi2() = isMbd ? 0 : vertex->get_chisq();
-
-  return kfp_vertex;
-}
+}  // namespace
 
 std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(const DstVertices &dstVertices, const GlobalVertexMap *globalVertexMap,
                                                                 const KFParticle_Config &config)

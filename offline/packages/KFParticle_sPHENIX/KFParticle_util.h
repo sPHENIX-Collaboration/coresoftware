@@ -88,9 +88,6 @@ namespace KFParticle_util
   // apart from the z error, and no chi2 or NDF, so they are read differently from SVTX vertices.
   bool isMbdVertex(const Vertex *vertex);
 
-  // The vertex as a KFParticle (MBD: x = y = 0, only the z error, NDF = chi2 = 0)
-  KFParticle makeVertex(const Vertex *vertex);
-
   // Every primary vertex of the event, from the MBD or SVTX vertices (config.useMbdVertex) through the
   // GlobalVertexMap (id = the global vertex id) or, with config.dontUseGlobalVertex, from dstVertices
   // directly (id = the vertex map's id). Uses only what it is given: globalVertexMap is not read with

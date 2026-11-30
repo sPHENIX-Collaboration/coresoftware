@@ -45,7 +45,6 @@
 #include <string>
 #include <utility>  // for pair
 #include <vector>   // for vector
-#include <stdint.h> //include for new member added
 #include <cstdint>  // fixed width integer types used for BCO counters
 
 class PHCompositeNode;
@@ -84,8 +83,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   /// Parameters for the user to vary
 
   void setDecayDescriptor(const std::string &decayDescriptor) { m_config.decayDescriptor = decayDescriptor; }
-
-  static const int max_particles = 99;
 
   //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
   void setMotherName(const std::string &mother_name)
@@ -483,11 +480,9 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
  
   void setPIDacceptFraction(float frac = 0.2){ m_config.dEdxBandWidth = frac; }
 
-  /// Use alternate vertex and track fitters
-  void setVertexMapNodeName(const std::string &vtx_map_node_name) { m_config.vertexMapNodeName = vtx_map_node_name; }
-
-  /// Use alternate vertex and track fitters
-  void setTrackMapNodeName(const std::string &trk_map_node_name) { m_config.trackMapNodeName = trk_map_node_name; }
+  /// Vertex and track maps to read (e.g. from an alternative vertex or track fitter); InitRun aborts if missing
+  void setVertexMapNodeName(const std::string &name) { m_config.vertexMapNodeName = name; }
+  void setTrackMapNodeName(const std::string &name) { m_config.trackMapNodeName = name; }
 
   /// Required vertex nodes: no fallback, InitRun aborts if the named node is missing
   void setMbdVertexMapNodeName(const std::string &name) { m_config.mbdVertexMapNodeName = name; }

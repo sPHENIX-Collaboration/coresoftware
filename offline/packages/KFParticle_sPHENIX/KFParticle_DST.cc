@@ -57,6 +57,13 @@ namespace
 
 int KFParticle_DST::createParticleNode(PHCompositeNode *topNode)
 {
+  if (!m_config.writeTrackContainer && !m_config.writeParticleContainer)
+  {
+    std::cout << "You have asked to put your selection on the node tree but disabled both the SvtxTrackMap and KFParticle_Container\n";
+    std::cout << "Check your options" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
   PHNodeIterator iter(topNode);
 
   PHCompositeNode *lowerNode = dynamic_cast<PHCompositeNode *>(iter.findFirst("PHCompositeNode", "DST"));
@@ -85,13 +92,6 @@ int KFParticle_DST::createParticleNode(PHCompositeNode *topNode)
     PHIODataNode<PHObject> *particleNode = new PHIODataNode<PHObject>(m_recoParticleMap, particleNodeName, "PHObject");
     lowerNode->addNode(particleNode);
     std::cout << particleNodeName << " node added" << std::endl;
-  }
-
-  if (!m_config.writeTrackContainer && !m_config.writeParticleContainer)
-  {
-    std::cout << "You have asked to put your selection on the node tree but disabled both the SvtxTrackMap and KFParticle_Container\n";
-    std::cout << "Check your options" << std::endl;
-    exit(0);
   }
 
   return Fun4AllReturnCodes::EVENT_OK;

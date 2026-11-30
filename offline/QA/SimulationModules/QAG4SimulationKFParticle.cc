@@ -49,8 +49,7 @@
 
 namespace
 {
-  // Default settings, as the default-constructed KFParticle_Tools used before: SVTX vertices from
-  // "SvtxVertexMap", through the GlobalVertexMap
+  // Default settings: SVTX vertices from "SvtxVertexMap", through the GlobalVertexMap
   const KFParticle_Config defaultConfig;
 }  // namespace
 

@@ -99,7 +99,7 @@ struct KFParticle_Config
   float trackMinPVDCAXY = -100;       // minimum over all PVs
   float trackMinPVDCAStdDevXY = -1;   // XY significance
   float trackMinPVDCA = -1;
-  float trackMinPVDCAStdDev = -1;     // 3D: chi2 units (9 = 3 sigma), see audit D
+  float trackMinPVDCAStdDev = -1;     // 3D: chi2 units (9 = 3 sigma)
   float trackMaxChi2nDOF = 100;
   int minMVTXStates = 3;              // track states, although the setters say hits
   int minINTTStates = 1;
@@ -135,13 +135,13 @@ struct KFParticle_Config
   float motherMinDIRAXY = -1;
   float motherMaxDIRAXY = 1;
   float motherMaxPVDCA = std::numeric_limits<float>::max();
-  float motherMaxPVDCAStdDev = std::numeric_limits<float>::max();  // 3D: chi2 units (9 = 3 sigma), see audit D
+  float motherMaxPVDCAStdDev = std::numeric_limits<float>::max();  // 3D: chi2 units (9 = 3 sigma)
   float motherMaxPVDCAXY = std::numeric_limits<float>::max();
   float motherMaxPVDCAStdDevXY = std::numeric_limits<float>::max();
 
   // Intermediate selection: one entry per intermediate, in decay-descriptor order.
   // "appends" = the setter adds to what is there, so calling it twice concatenates; "replaces" = assigned.
-  // Read with [intermediate index] and no size check unless noted (audit B).
+  // Read with [intermediate index] and no size check unless noted.
   std::vector<std::pair<float, float>> intermediateMassRange;  // appends
   std::vector<float> intermediateMinPt;                        // replaces
   std::vector<float> intermediateMinDIRA;                      // appends
@@ -154,10 +154,10 @@ struct KFParticle_Config
   std::vector<std::pair<float, float>> intermediateDecayTimeRange;
   std::vector<std::pair<float, float>> intermediateDecayTimeRangeXY;
   // PV DCA windows, read by evtReco; all append. The setIntermediateMin… setters fill only the minimum,
-  // so the max vectors can be shorter than the min ones (audit B)
+  // so the max vectors can be shorter than the min ones
   std::vector<float> intermediateMinPVDCA;
   std::vector<float> intermediateMaxPVDCA;
-  std::vector<float> intermediateMinPVDCAStdDev;  // 3D: chi2 units (9 = 3 sigma), see audit D
+  std::vector<float> intermediateMinPVDCAStdDev;  // 3D: chi2 units (9 = 3 sigma)
   std::vector<float> intermediateMaxPVDCAStdDev;
   std::vector<float> intermediateMinPVDCAXY;
   std::vector<float> intermediateMaxPVDCAXY;

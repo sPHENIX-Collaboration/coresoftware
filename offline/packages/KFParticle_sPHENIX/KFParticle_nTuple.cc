@@ -38,13 +38,6 @@
 class PHCompositeNode;
 class PHNode;
 
-float TempError;
-
-void KFParticle_nTuple::initializeVariables()
-{
-  // m_calculated_mother_cov = -99;
-}
-
 void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
 {
   // KFParticle_candidateSelection::init_dEdx_fits(); //Cant do this! Two trees open at once!
@@ -328,6 +321,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
                                    std::vector<KFParticle> daughters,
                                    std::vector<KFParticle> intermediates)
 {
+  float unusedError;  // GetEta/GetPhi also return an error, not stored
   KFParticle* daughterArray = daughters.data();
 
   int num_tracks_used_by_intermediates = 0;
@@ -411,11 +405,11 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
   m_calculated_mother_pt_err = motherParticle.GetErrPt();
   m_calculated_mother_q = motherParticle.Q();
   // m_calculated_mother_eta = motherParticle.GetEta();
-  motherParticle.GetEta(m_calculated_mother_eta, TempError);
+  motherParticle.GetEta(m_calculated_mother_eta, unusedError);
   m_calculated_mother_rapidity = motherParticle.GetRapidity();
   m_calculated_mother_theta = motherParticle.GetTheta();
   // m_calculated_mother_phi = motherParticle.GetPhi();
-  motherParticle.GetPhi(m_calculated_mother_phi, TempError);
+  motherParticle.GetPhi(m_calculated_mother_phi, unusedError);
   m_calculated_mother_v = KFParticle_util::calculateEllipsoidVolume(motherParticle);
   m_calculated_mother_pdgID = motherParticle.GetPDG();
   // m_calculated_mother_cov          = &motherParticle.CovarianceMatrix()[0];
@@ -451,13 +445,13 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
       m_calculated_intermediate_p_err[i] = intermediateArray[i].GetErrP();
       m_calculated_intermediate_pt[i] = intermediateArray[i].GetPt();
       m_calculated_intermediate_pt_err[i] = intermediateArray[i].GetErrPt();
-      m_calculated_intermediate_q[i] = intermediateArray[i].Q();  // I used to cast this as an int. clang-tidy want Uchar_t to Char_t to int
+      m_calculated_intermediate_q[i] = intermediateArray[i].Q();
       // m_calculated_intermediate_eta[i] = intermediateArray[i].GetEta();
-      intermediateArray[i].GetEta(m_calculated_intermediate_eta[i], TempError);
+      intermediateArray[i].GetEta(m_calculated_intermediate_eta[i], unusedError);
       m_calculated_intermediate_rapidity[i] = intermediateArray[i].GetRapidity();
       m_calculated_intermediate_theta[i] = intermediateArray[i].GetTheta();
       // m_calculated_intermediate_phi[i] = intermediateArray[i].GetPhi();
-      intermediateArray[i].GetPhi(m_calculated_intermediate_phi[i], TempError);
+      intermediateArray[i].GetPhi(m_calculated_intermediate_phi[i], unusedError);
       m_calculated_intermediate_v[i] = KFParticle_util::calculateEllipsoidVolume(intermediateArray[i]);
       m_calculated_intermediate_pdgID[i] = intermediateArray[i].GetPDG();
       // m_calculated_intermediate_cov[i]          = &intermediateArray[i].CovarianceMatrix()[0];
@@ -503,11 +497,11 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     m_calculated_daughter_pt_err[i] = daughterArray[i].GetErrPt();
     m_calculated_daughter_q[i] = daughterArray[i].Q();
     // m_calculated_daughter_eta[i] = daughterArray[i].GetEta();
-    daughterArray[i].GetEta(m_calculated_daughter_eta[i], TempError);
+    daughterArray[i].GetEta(m_calculated_daughter_eta[i], unusedError);
     m_calculated_daughter_rapidity[i] = daughterArray[i].GetRapidity();
     m_calculated_daughter_theta[i] = daughterArray[i].GetTheta();
     // m_calculated_daughter_phi[i] = daughterArray[i].GetPhi();
-    daughterArray[i].GetPhi(m_calculated_daughter_phi[i], TempError);
+    daughterArray[i].GetPhi(m_calculated_daughter_phi[i], unusedError);
     m_calculated_daughter_chi2[i] = daughterArray[i].GetChi2();
     m_calculated_daughter_ndof[i] = daughterArray[i].GetNDF();
     m_calculated_daughter_trid[i] = daughterArray[i].Id();
@@ -752,18 +746,19 @@ void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode* topNode,
                                                       KFParticle& motherParticle,
                                                       KFParticle* daughterArray)
 {
+  float unusedError;  // GetEta/GetPhi also return an error, not stored
   motherParticle.GetMass(m_calculated_mother_mass, m_calculated_mother_mass_err);
   m_calculated_mother_pt = motherParticle.GetPt();
-  motherParticle.GetEta(m_calculated_mother_eta, TempError);
-  motherParticle.GetPhi(m_calculated_mother_phi, TempError);
+  motherParticle.GetEta(m_calculated_mother_eta, unusedError);
+  motherParticle.GetPhi(m_calculated_mother_phi, unusedError);
   m_calculated_mother_pdgID = motherParticle.GetPDG();
 
   for (int i = 0; i < m_config.numTracks; ++i)
   {
     m_calculated_daughter_pt[i] = daughterArray[i].GetPt();
     m_calculated_daughter_pt_err[i] = daughterArray[i].GetErrPt();
-    daughterArray[i].GetEta(m_calculated_daughter_eta[i], TempError);
-    daughterArray[i].GetPhi(m_calculated_daughter_phi[i], TempError);
+    daughterArray[i].GetEta(m_calculated_daughter_eta[i], unusedError);
+    daughterArray[i].GetPhi(m_calculated_daughter_phi[i], unusedError);
     m_calculated_daughter_q[i] = daughterArray[i].Q();
     m_calculated_daughter_pdgID[i] = daughterArray[i].GetPDG();
     for (int j = 0; j < 21; ++j)

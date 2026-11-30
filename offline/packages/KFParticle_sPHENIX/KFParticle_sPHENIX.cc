@@ -81,9 +81,9 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     std::cout << "Output nTuple: " << m_config.outputName << std::endl;
   }
 
-  if (m_config.saveDST)
+  if (m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
   {
-    createParticleNode(topNode);
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
   int returnCode = 0;

@@ -35,9 +35,6 @@ class KFParticle_nTuple
   /// Destructor
   virtual ~KFParticle_nTuple() = default;
 
-  /// Unused for now, variables are initialised in the header
-  void initializeVariables();
-
   /// Initialises required branches based off the user selection (number of tracks, PV constraints etc ) and sets branch names if specified
   void initializeBranches(PHCompositeNode *topNode);
 
@@ -88,7 +85,7 @@ class KFParticle_nTuple
   // Sizes every per-track buffer (here and in truth/detector/calo info) once, before any branch is booked
   void resizePerTrackBuffers();
 
-  // Event-level counts and jT, moved from KFParticle_Tools, now KFParticle_candidateSelection (only the nTuple uses them)
+  // Event-level counts and jT, used only by the nTuple
   void getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const;
   int getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex) const;
   static int getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode);
