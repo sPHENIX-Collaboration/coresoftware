@@ -23,7 +23,7 @@
 #define KFPARTICLESPHENIX_KFPARTICLECANDIDATESELECTION_H
 
 #include "KFParticle_Config.h"
-#include "KFParticle_eventData.h"
+#include "KFParticle_eventCache.h"
 
 #include <dedxfitter/bethe_bloch.h>  // included here so inline functions are defined on user end
 

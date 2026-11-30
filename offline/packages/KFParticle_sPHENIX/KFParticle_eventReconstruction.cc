@@ -27,7 +27,7 @@
 
 #include "KFParticle_eventReconstruction.h"
 #include "KFParticle_candidateSelection.h"
-#include "KFParticle_eventData.h"
+#include "KFParticle_eventCache.h"
 #include "KFParticle_util.h"
 
 // KFParticle stuff
@@ -102,7 +102,7 @@ void KFParticle_eventReconstruction::createDecay(const KFParticle_eventNodes &no
                                                  std::vector<std::vector<KFParticle>> &selectedIntermediates,
                                                  int &nPVs) const
 {
-  // Everything the search needs from this event, worked out once (see KFParticle_eventData.h)
+  // Everything the search needs from this event, worked out once (see KFParticle_eventCache.h)
   std::vector<KFParticle> daughterParticles = makeAllDaughterParticles(nodes.trackMap);
   KFParticle_eventData eventData = KFParticle_eventData::make(nodes, daughterParticles, m_config);
 

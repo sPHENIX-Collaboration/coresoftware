@@ -1,5 +1,5 @@
-#ifndef KFPARTICLESPHENIX_KFPARTICLEEVENTDATA_H
-#define KFPARTICLESPHENIX_KFPARTICLEEVENTDATA_H
+#ifndef KFPARTICLESPHENIX_KFPARTICLEEVENTCACHE_H
+#define KFPARTICLESPHENIX_KFPARTICLEEVENTCACHE_H
 
 #include "KFParticle_util.h"
 
@@ -92,4 +92,4 @@ struct KFParticle_eventData
   static int registerIntermediate(KFParticle_eventData &eventData, const std::vector<int> &crossings);
 };
 
-#endif  // KFPARTICLESPHENIX_KFPARTICLEEVENTDATA_H
+#endif  // KFPARTICLESPHENIX_KFPARTICLEEVENTCACHE_H

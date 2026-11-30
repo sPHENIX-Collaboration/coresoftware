@@ -26,7 +26,7 @@
 /*****************/
 
 #include "KFParticle_candidateSelection.h"
-#include "KFParticle_eventData.h"
+#include "KFParticle_eventCache.h"
 #include "KFParticle_util.h"
 
 #include <trackbase_historic/SvtxTrack.h>

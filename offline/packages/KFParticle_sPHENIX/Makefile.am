@@ -22,7 +22,7 @@ pkginclude_HEADERS = \
   KFParticle_Container.h \
   KFParticle_detectorInfo.h \
   KFParticle_DST.h \
-  KFParticle_eventData.h \
+  KFParticle_eventCache.h \
   KFParticle_eventReconstruction.h \
   KFParticle_nTuple.h \
   KFParticle_sPHENIX.h \
@@ -46,7 +46,7 @@ libkfparticle_sphenix_la_SOURCES = \
   KFParticle_candidateSelection.cc \
   KFParticle_detectorInfo.cc \
   KFParticle_DST.cc \
-  KFParticle_eventData.cc \
+  KFParticle_eventCache.cc \
   KFParticle_eventReconstruction.cc \
   KFParticle_nTuple.cc \
   KFParticle_sPHENIX.cc \

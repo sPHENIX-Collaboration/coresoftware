@@ -20,7 +20,7 @@
  */
 
 #include "KFParticle_sPHENIX.h"
-#include "KFParticle_eventData.h"
+#include "KFParticle_eventCache.h"
 
 #include <globalvertex/MbdVertex.h>
 #include <trackbase_historic/SvtxTrackMap.h>
@@ -258,7 +258,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   }
   // End BCO matching here
 
-  // The nodes the reconstruction reads, fetched once for this event (see KFParticle_eventData.h)
+  // The nodes the reconstruction reads, fetched once for this event (see KFParticle_eventCache.h)
   const KFParticle_eventNodes nodes = KFParticle_eventNodes::fetch(topNode, m_config);
 
   if (!nodes.trackMap || nodes.trackMap->empty())
