@@ -187,17 +187,11 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
     }
   }
 
-  int num_intermediate_tracks = 0;
-  for (int i = 0; i < m_config.numIntermediateStates; ++i)
-  {
-    num_intermediate_tracks += m_config.numTracksFromIntermediate[i];
-  }
-
   for (int i = 0; i < m_config.numTracks; ++i)
   {
     std::string daughter_number = "track_" + std::to_string(i + 1);
 
-    if (m_config.hasIntermediates && i < num_intermediate_tracks)
+    if (static_cast<size_t>(i) < intermediateNameMapping.size())
     {
       daughter_number.insert(0, intermediateNameMapping[i]);
     }
