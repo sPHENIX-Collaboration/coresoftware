@@ -509,8 +509,8 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
 }
 
 int KFParticle_eventReconstruction::selectBestCombination(bool PVconstraint, bool isAnInterMother,
-                                                          std::vector<KFParticle> possibleCandidates,
-                                                          std::vector<KFParticle> possibleVertex) const
+                                                          const std::vector<KFParticle> &possibleCandidates,
+                                                          const std::vector<KFParticle> &possibleVertex) const
 {
   const bool byMassError = !PVconstraint || isAnInterMother || m_config.selectMotherByMassError;
   auto score = [&](unsigned int i) -> float

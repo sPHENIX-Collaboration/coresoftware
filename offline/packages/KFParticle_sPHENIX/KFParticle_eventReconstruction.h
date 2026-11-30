@@ -80,8 +80,8 @@ class KFParticle_eventReconstruction : public KFParticle_candidateSelection
 
   /// Method to chose best candidate from a selection of common SV's
   int selectBestCombination(bool PVconstraint, bool isAnInterMother,
-                            std::vector<KFParticle> possibleCandidates,
-                            std::vector<KFParticle> possibleVertex) const;
+                            const std::vector<KFParticle> &possibleCandidates,
+                            const std::vector<KFParticle> &possibleVertex) const;
 
  private:
   /// Unique |PDG ID| orderings of the daughters start..end-1 of the decay descriptor
