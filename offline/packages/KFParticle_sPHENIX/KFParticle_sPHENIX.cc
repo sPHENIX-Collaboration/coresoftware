@@ -57,8 +57,6 @@
 
 class PHCompositeNode;
 
-//int candidateCounter = 0;
-
 /// KFParticle constructor
 KFParticle_sPHENIX::KFParticle_sPHENIX() : KFParticle_sPHENIX("KFPARTICLE"){}
 
@@ -86,11 +84,12 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
-  int returnCode = 0;
-  if (!m_config.decayDescriptor.empty())
+  if (m_config.decayDescriptor.empty())
   {
-    returnCode = parseDecayDescriptor();
+    std::cout << "KFParticle - [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
+  int returnCode = parseDecayDescriptor();
 
   if (m_config.usePID && !init_dEdx_fits())
   {
@@ -398,11 +397,9 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   std::string mother;
   std::string intermediate;
 
-  std::vector<std::pair<std::string, int>> intermediate_list;
   std::vector<std::string> intermediates_name;
   std::vector<int> intermediates_charge;
 
-  std::vector<std::pair<std::string, int>> daughter_list;
   std::vector<std::string> daughters_name;
   std::vector<int> daughters_charge;
 
@@ -433,10 +430,10 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
                 { c = ::toupper(c); });
 
   // Remove the CC check if needed
-  if (checkForCC == "[]CC")
+  const bool chargeConjugate = checkForCC == "[]CC";
+  if (chargeConjugate)
   {
     manipulateDecayDescriptor = manipulateDecayDescriptor.substr(1, manipulateDecayDescriptor.size() - 4);
-    getChargeConjugate();
   }
 
   // Find the initial particle
@@ -538,27 +535,18 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
     }
 
     intermediates_charge.push_back(vtxCharge);
-
-    intermediate_list.emplace_back(intermediates_name[i], intermediates_charge[i]);
   }
 
-  daughter_list.reserve(nTracks);
-  for (int i = 0; i < nTracks; ++i)
-  {
-    daughter_list.emplace_back(daughters_name[i], daughters_charge[i]);
-  }
-
-  setMotherName(mother);
-  setNumberOfTracks(nTracks);
-  setDaughters(daughter_list);
-
-  if (!intermediates_name.empty())
-  {
-    hasIntermediateStates();
-    setIntermediateStates(intermediate_list);
-    setNumberOfIntermediateStates(intermediates_name.size());
-    setNumberTracksFromIntermeditateState(m_nTracksFromIntermediates);
-  }
+  m_config.motherName = mother;
+  m_config.chargeConjugate = chargeConjugate;
+  m_config.numTracks = nTracks;
+  m_config.daughterNames = daughters_name;
+  m_config.daughterCharges = daughters_charge;
+  m_config.hasIntermediates = !intermediates_name.empty();
+  m_config.numIntermediateStates = static_cast<int>(intermediates_name.size());
+  m_config.intermediateNames = intermediates_name;
+  m_config.intermediateCharges = intermediates_charge;
+  m_config.numTracksFromIntermediate = m_nTracksFromIntermediates;
 
   if (Verbosity() >= VERBOSITY_MORE)
   {

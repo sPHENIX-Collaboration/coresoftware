@@ -82,63 +82,8 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   /// Parameters for the user to vary
 
+  /// The decay to reconstruct, e.g. "[D0 -> K^- pi^+]cc"; the only way to define it (parsed in Init)
   void setDecayDescriptor(const std::string &decayDescriptor) { m_config.decayDescriptor = decayDescriptor; }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void setMotherName(const std::string &mother_name)
-  {
-    m_config.motherName = mother_name;
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void hasIntermediateStates(bool has_intermediates = true)
-  {
-    m_config.hasIntermediates = has_intermediates;
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void setNumberOfTracks(int num_tracks)
-  {
-    m_config.numTracks = num_tracks;
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void setNumberTracksFromIntermeditateState(const std::vector<int> &num_tracks)
-  {
-    m_config.numTracksFromIntermediate.insert(m_config.numTracksFromIntermediate.end(), num_tracks.begin(), num_tracks.end());
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void setNumberOfIntermediateStates(int n_intermediates)
-  {
-    m_config.numIntermediateStates = n_intermediates;
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void getChargeConjugate(bool get_charge_conjugate = true)
-  {
-    m_config.chargeConjugate = get_charge_conjugate;
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void setDaughters(std::vector<std::pair<std::string, int>> &daughter_list)
-  {
-    for (const auto &entry : daughter_list)
-    {
-      m_config.daughterNames.push_back(entry.first);
-      m_config.daughterCharges.push_back(entry.second);
-    }
-  }
-
-  //DEPRECATED: Use setDecayDescriptor instead; still called internally by parseDecayDescriptor
-  void setIntermediateStates(const std::vector<std::pair<std::string, int>> &intermediate_list)
-  {
-    for (const auto &entry : intermediate_list)
-    {
-      m_config.intermediateNames.push_back(entry.first);
-      m_config.intermediateCharges.push_back(entry.second);
-    }
-  }
 
   void setMinimumMass(float min_mass) { m_config.motherMinMass = min_mass; }
 

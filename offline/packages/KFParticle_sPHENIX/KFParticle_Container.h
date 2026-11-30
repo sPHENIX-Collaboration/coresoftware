@@ -15,9 +15,6 @@ class KFParticle;
  * Container for KFParticle objects, based off SvtxTrackMap
  */
 
-// using ConstIter = Map::const_iterator;
-// typedef std::map<int, KFParticle*>::const_iterator ConstIter;
-
 class KFParticle_Container : public PHObject
 {
  public:

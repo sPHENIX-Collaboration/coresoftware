@@ -13,16 +13,16 @@ struct KFParticle_Config
 {
   int verbosity = 0;  // copy of SubsysReco::Verbosity(), taken in KFParticle_sPHENIX::Init
 
-  // Decay definition: filled from decayDescriptor by parseDecayDescriptor in Init (or by the deprecated setters).
+  // Decay definition: decayDescriptor is set by the user; the rest is filled from it by parseDecayDescriptor in Init.
   std::string decayDescriptor;
   std::string motherName;
   bool hasIntermediates = false;
   int numTracks = 0;
   int numIntermediateStates = 0;
-  std::vector<int> numTracksFromIntermediate;  // one entry per intermediate; the setter appends
-  std::vector<std::string> intermediateNames;  // one entry per intermediate; the setter appends
+  std::vector<int> numTracksFromIntermediate;  // one entry per intermediate
+  std::vector<std::string> intermediateNames;  // one entry per intermediate
   std::vector<int> intermediateCharges;        // parallel to intermediateNames
-  std::vector<std::string> daughterNames;      // one entry per final-state track; the setter appends
+  std::vector<std::string> daughterNames;      // one entry per final-state track
   std::vector<int> daughterCharges;            // parallel to daughterNames
   bool chargeConjugate = false;
 

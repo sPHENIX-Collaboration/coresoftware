@@ -280,7 +280,6 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
     m_tree->Branch("primary_vertex_chi2", &m_calculated_vertex_chi2);
     m_tree->Branch("primary_vertex_nDoF", &m_calculated_vertex_ndof);
     m_tree->Branch("primary_vertex_ID", &m_calculated_vertex_ID);
-    // m_tree->Branch( "primary_vertex_Covariance",   m_calculated_vertex_cov, "primary_vertex_Covariance[6]/F", 6 );
     KFParticle_util::bookCovarianceBranch(m_tree, "primary_vertex_Covariance", &m_calculated_vertex_cov);
   }
 
@@ -404,15 +403,12 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
   m_calculated_mother_pt = motherParticle.GetPt();
   m_calculated_mother_pt_err = motherParticle.GetErrPt();
   m_calculated_mother_q = motherParticle.Q();
-  // m_calculated_mother_eta = motherParticle.GetEta();
   motherParticle.GetEta(m_calculated_mother_eta, unusedError);
   m_calculated_mother_rapidity = motherParticle.GetRapidity();
   m_calculated_mother_theta = motherParticle.GetTheta();
-  // m_calculated_mother_phi = motherParticle.GetPhi();
   motherParticle.GetPhi(m_calculated_mother_phi, unusedError);
   m_calculated_mother_v = KFParticle_util::calculateEllipsoidVolume(motherParticle);
   m_calculated_mother_pdgID = motherParticle.GetPDG();
-  // m_calculated_mother_cov          = &motherParticle.CovarianceMatrix()[0];
   for (int j = 0; j < 21; ++j)
   {
     m_calculated_mother_cov[j] = motherParticle.GetCovariance(j);
@@ -446,15 +442,12 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
       m_calculated_intermediate_pt[i] = intermediateArray[i].GetPt();
       m_calculated_intermediate_pt_err[i] = intermediateArray[i].GetErrPt();
       m_calculated_intermediate_q[i] = intermediateArray[i].Q();
-      // m_calculated_intermediate_eta[i] = intermediateArray[i].GetEta();
       intermediateArray[i].GetEta(m_calculated_intermediate_eta[i], unusedError);
       m_calculated_intermediate_rapidity[i] = intermediateArray[i].GetRapidity();
       m_calculated_intermediate_theta[i] = intermediateArray[i].GetTheta();
-      // m_calculated_intermediate_phi[i] = intermediateArray[i].GetPhi();
       intermediateArray[i].GetPhi(m_calculated_intermediate_phi[i], unusedError);
       m_calculated_intermediate_v[i] = KFParticle_util::calculateEllipsoidVolume(intermediateArray[i]);
       m_calculated_intermediate_pdgID[i] = intermediateArray[i].GetPDG();
-      // m_calculated_intermediate_cov[i]          = &intermediateArray[i].CovarianceMatrix()[0];
       for (int j = 0; j < 21; ++j)
       {
         m_calculated_intermediate_cov[i][j] = intermediateArray[i].GetCovariance(j);
@@ -496,17 +489,14 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     m_calculated_daughter_pt[i] = daughterArray[i].GetPt();
     m_calculated_daughter_pt_err[i] = daughterArray[i].GetErrPt();
     m_calculated_daughter_q[i] = daughterArray[i].Q();
-    // m_calculated_daughter_eta[i] = daughterArray[i].GetEta();
     daughterArray[i].GetEta(m_calculated_daughter_eta[i], unusedError);
     m_calculated_daughter_rapidity[i] = daughterArray[i].GetRapidity();
     m_calculated_daughter_theta[i] = daughterArray[i].GetTheta();
-    // m_calculated_daughter_phi[i] = daughterArray[i].GetPhi();
     daughterArray[i].GetPhi(m_calculated_daughter_phi[i], unusedError);
     m_calculated_daughter_chi2[i] = daughterArray[i].GetChi2();
     m_calculated_daughter_ndof[i] = daughterArray[i].GetNDF();
     m_calculated_daughter_trid[i] = daughterArray[i].Id();
     m_calculated_daughter_pdgID[i] = daughterArray[i].GetPDG();
-    // m_calculated_daughter_cov[i]          = &daughterArray[i].CovarianceMatrix()[0];
     for (int j = 0; j < 21; ++j)
     {
       m_calculated_daughter_cov[i][j] = daughterArray[i].GetCovariance(j);
@@ -619,7 +609,6 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     // it only makes sense to calculate PVID for non-fake vertex
     // (this otherwise crashes if m_config.useFakePrimaryVertex is true in an event with no real vertices)
     m_calculated_vertex_ID = m_config.useFakePrimaryVertex ? -100 : KFParticle_util::getPVID(topNode, vertex_fillbranch, m_config);  // -100 is the error value returned by getPVID
-    // m_calculated_vertex_cov          = &vertex_fillbranch.CovarianceMatrix()[0];
     for (int j = 0; j < 6; ++j)
     {
       m_calculated_vertex_cov[j] = vertex_fillbranch.GetCovariance(j);

@@ -129,7 +129,6 @@ class KFParticle_nTuple
   float m_calculated_mother_chi2{-1};
   int m_calculated_mother_ndof{-1};
   int m_calculated_mother_pdgID{-1};
-  // float *m_calculated_mother_cov;
   float m_calculated_mother_cov[21]{0};
 
   static const int max_intermediates{8};
@@ -167,7 +166,6 @@ class KFParticle_nTuple
   float m_calculated_intermediate_chi2[max_intermediates]{0};
   int m_calculated_intermediate_ndof[max_intermediates]{0};
   int m_calculated_intermediate_pdgID[max_intermediates]{0};
-  // float *m_calculated_intermediate_cov[max_intermediates];
   float m_calculated_intermediate_cov[max_intermediates][21]{{0}, {0}};
 
   std::vector<float> m_calculated_daughter_mass;
@@ -198,7 +196,6 @@ class KFParticle_nTuple
   std::vector<int> m_calculated_daughter_ndof;
   std::vector<int> m_calculated_daughter_trid;
   std::vector<int> m_calculated_daughter_pdgID;
-  // float *m_calculated_daughter_cov[maxTracks];
   std::vector<std::array<float, 21>> m_calculated_daughter_cov;
   std::vector<float> m_calculated_daughter_dedx;
   // float m_calculated_daughter_expected_dedx_pion[maxTracks] {0};
@@ -216,7 +213,6 @@ class KFParticle_nTuple
   float m_calculated_vertex_chi2{-1};
   unsigned int m_calculated_vertex_ndof{std::numeric_limits<unsigned int>::max()};
   int m_calculated_vertex_ID{-1};
-  // float *m_calculated_vertex_cov;
   float m_calculated_vertex_cov[6]{0};
   float m_centrality_mbd{-1};
   CentralityInfo *m_CentInfo{nullptr};
