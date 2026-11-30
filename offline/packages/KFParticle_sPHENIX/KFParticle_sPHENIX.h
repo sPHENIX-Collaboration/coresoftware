@@ -206,7 +206,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMassRange(const std::vector<std::pair<float, float>> &intermediate_mass_range)
   {
-    m_config.intermediateMassRange = intermediate_mass_range;
+    m_config.intermediateMassRange.insert(m_config.intermediateMassRange.end(), intermediate_mass_range.begin(), intermediate_mass_range.end());
   }
 
   void setIntermediateMinPT(const std::vector<float> &intermediate_min_pt)
@@ -284,12 +284,12 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinDIRA(const std::vector<float> &intermediate_min_DIRA)
   {
-    m_config.intermediateMinDIRA = intermediate_min_DIRA;
+    m_config.intermediateMinDIRA.insert(m_config.intermediateMinDIRA.end(), intermediate_min_DIRA.begin(), intermediate_min_DIRA.end());
   }
 
   void setIntermediateMinFDchi2(const std::vector<float> &intermediate_min_FDchi2)
   {
-    m_config.intermediateMinFDChi2 = intermediate_min_FDchi2;
+    m_config.intermediateMinFDChi2.insert(m_config.intermediateMinFDChi2.end(), intermediate_min_FDchi2.begin(), intermediate_min_FDchi2.end());
   }
 
   /// Decay length [cm] of each intermediate state, 3D, from the decay vertex of the mother: one (min, max) per intermediate
@@ -318,7 +318,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMaxVertexVolume(const std::vector<float> &intermediate_max_vertexvol)
   {
-    m_config.intermediateMaxVertexVolume = intermediate_max_vertexvol;
+    m_config.intermediateMaxVertexVolume.insert(m_config.intermediateMaxVertexVolume.end(), intermediate_max_vertexvol.begin(), intermediate_max_vertexvol.end());
   }
 
   void use2Dmatching(bool use_2D_matching_tools = true) { m_config.use2DMatching = use_2D_matching_tools; }

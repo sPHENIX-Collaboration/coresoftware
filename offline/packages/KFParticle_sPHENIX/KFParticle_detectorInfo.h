@@ -23,6 +23,7 @@ class KFParticle_detectorInfo
     : m_config(config)
   {
   }
+  KFParticle_detectorInfo(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number);
 

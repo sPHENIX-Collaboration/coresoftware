@@ -41,6 +41,7 @@ class KFParticle_truthInfo
     : m_config(config)
   {
   }
+  KFParticle_truthInfo(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number, bool m_constrain_to_vertex_truthMatch);
 

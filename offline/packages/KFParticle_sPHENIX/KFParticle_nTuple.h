@@ -32,6 +32,7 @@ class KFParticle_nTuple
     , m_calo(config)
   {
   }
+  KFParticle_nTuple(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   /// Destructor
   virtual ~KFParticle_nTuple() = default;

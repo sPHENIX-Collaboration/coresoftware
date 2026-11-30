@@ -142,7 +142,8 @@ struct KFParticle_Config
   float motherMaxPVDCAXY = std::numeric_limits<float>::max();
   float motherMaxPVDCAStdDevXY = std::numeric_limits<float>::max();
 
-  // Intermediate selection: one entry per intermediate, in decay-descriptor order. Every setter replaces the list.
+  // Intermediate selection: one entry per intermediate, in decay-descriptor order. The mass range, min DIRA, min FD chi2
+  // and max vertex volume setters append (one call per intermediate works); the others replace the list.
   // Init pads a list shorter than the number of intermediates with values that don't cut, so the [intermediate]
   // reads are in range.
   std::vector<std::pair<float, float>> intermediateMassRange;

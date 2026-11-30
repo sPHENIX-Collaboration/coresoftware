@@ -78,11 +78,6 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     std::cout << "Output nTuple: " << m_config.outputName << std::endl;
   }
 
-  if (m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
-  {
-    return Fun4AllReturnCodes::ABORTRUN;
-  }
-
   if (m_config.decayDescriptor.empty())
   {
     std::cout << "KFParticle - [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
@@ -132,6 +127,12 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
   if (m_config.bunchCrossingMode == KFParticle_Config::BunchCrossingMode::Mixed && Verbosity() >= VERBOSITY_MORE)
   {
     std::cout << "KFParticle: You have forced to make a mixed-event sample. This overwrites any request to match bunch-crossings between tracks and primary vertices" << std::endl;
+  }
+
+  // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
+  if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
+  {
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
   return returnCode;

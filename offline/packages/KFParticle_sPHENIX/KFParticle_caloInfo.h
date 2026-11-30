@@ -29,6 +29,7 @@ class KFParticle_caloInfo
     : m_config(config)
   {
   }
+  KFParticle_caloInfo(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number);
   void fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, bool &isTrackEMCalmatch, const KFParticle &vertex_in);

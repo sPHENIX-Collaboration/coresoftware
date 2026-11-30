@@ -53,6 +53,7 @@ class KFParticle_candidateSelection
   /// Used by KFParticle_sPHENIX. The config is owned there and is not yet constructed when this runs:
   /// store the reference only, never read through it here.
   explicit KFParticle_candidateSelection(const KFParticle_Config &config);
+  KFParticle_candidateSelection(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   virtual ~KFParticle_candidateSelection() = default;
 

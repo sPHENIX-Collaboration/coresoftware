@@ -23,6 +23,7 @@ class KFParticle_DST
     : m_config(config)
   {
   }
+  KFParticle_DST(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   /// Destructor
   virtual ~KFParticle_DST() = default;

@@ -34,6 +34,7 @@ class KFParticle_eventReconstruction : public KFParticle_candidateSelection
  public:
   /// The config is owned by KFParticle_sPHENIX and is not yet constructed when this runs: pass it on, never read it here
   explicit KFParticle_eventReconstruction(const KFParticle_Config &config);
+  KFParticle_eventReconstruction(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   ~KFParticle_eventReconstruction() override = default;
 
