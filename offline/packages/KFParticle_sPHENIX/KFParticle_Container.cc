@@ -23,7 +23,7 @@ KFParticle_Container::KFParticle_Container(const KFParticle_Container &kfparticl
 {
   for (const auto &[id, particle] : kfparticlemap)
   {
-    m_kfpmap.emplace(id, dynamic_cast<KFParticle *>(particle->Clone()));
+    m_kfpmap.emplace(id, new KFParticle(*particle));
   }
 }
 
@@ -32,7 +32,7 @@ KFParticle_Container &KFParticle_Container::operator=(const KFParticle_Container
   Reset();
   for (const auto &[id, particle] : kfparticlemap)
   {
-    m_kfpmap.emplace(id, dynamic_cast<KFParticle *>(particle->Clone()));
+    m_kfpmap.emplace(id, new KFParticle(*particle));
   }
   return *this;
 }
@@ -73,7 +73,7 @@ KFParticle *KFParticle_Container::insert(const KFParticle *particle)
 {
   const unsigned int index = m_kfpmap.empty() ? 0 : m_kfpmap.rbegin()->first + 1;
   // m_kfpmap[index]->SetId(index);
-  return m_kfpmap.emplace(index, dynamic_cast<KFParticle *>(particle->Clone())).first->second;
+  return m_kfpmap.emplace(index, new KFParticle(*particle)).first->second;
 }
 
 KFParticle_Container::ConstIter

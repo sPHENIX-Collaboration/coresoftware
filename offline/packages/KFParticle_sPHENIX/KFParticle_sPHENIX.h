@@ -42,6 +42,7 @@
 #include <algorithm>  // for max
 #include <cstdint>    // fixed width integer types used for BCO counters
 #include <iostream>
+#include <limits>
 #include <memory>  // for allocator_traits<>::valu...
 #include <string>
 #include <utility>  // for pair
@@ -205,7 +206,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMassRange(const std::vector<std::pair<float, float>> &intermediate_mass_range)
   {
-    m_config.intermediateMassRange.insert(m_config.intermediateMassRange.end(), intermediate_mass_range.begin(), intermediate_mass_range.end());
+    m_config.intermediateMassRange = intermediate_mass_range;
   }
 
   void setIntermediateMinPT(const std::vector<float> &intermediate_min_pt)
@@ -215,11 +216,14 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA_XY(const std::vector<float> &intermediate_min_PV_DCA)
   {
-    m_config.intermediateMinPVDCAXY.insert(m_config.intermediateMinPVDCAXY.end(), intermediate_min_PV_DCA.begin(), intermediate_min_PV_DCA.end());
+    m_config.intermediateMinPVDCAXY = intermediate_min_PV_DCA;
+    m_config.intermediateMaxPVDCAXY.resize(intermediate_min_PV_DCA.size(), std::numeric_limits<float>::max());
   }
 
   void setIntermediatePV_DCARange_XY(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_range)
   {
+    m_config.intermediateMinPVDCAXY.clear();
+    m_config.intermediateMaxPVDCAXY.clear();
     for (const auto &entry : intermediate_PV_DCA_range)
     {
       m_config.intermediateMinPVDCAXY.push_back(entry.first);
@@ -229,11 +233,14 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA(const std::vector<float> &intermediate_min_PV_DCA)
   {
-    m_config.intermediateMinPVDCA.insert(m_config.intermediateMinPVDCA.end(), intermediate_min_PV_DCA.begin(), intermediate_min_PV_DCA.end());
+    m_config.intermediateMinPVDCA = intermediate_min_PV_DCA;
+    m_config.intermediateMaxPVDCA.resize(intermediate_min_PV_DCA.size(), std::numeric_limits<float>::max());
   }
 
   void setIntermediatePV_DCARange(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_range)
   {
+    m_config.intermediateMinPVDCA.clear();
+    m_config.intermediateMaxPVDCA.clear();
     for (const auto &entry : intermediate_PV_DCA_range)
     {
       m_config.intermediateMinPVDCA.push_back(entry.first);
@@ -243,11 +250,14 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA_StdDev_XY(const std::vector<float> &intermediate_min_PV_DCA_StdDev)
   {
-    m_config.intermediateMinPVDCAStdDevXY.insert(m_config.intermediateMinPVDCAStdDevXY.end(), intermediate_min_PV_DCA_StdDev.begin(), intermediate_min_PV_DCA_StdDev.end());
+    m_config.intermediateMinPVDCAStdDevXY = intermediate_min_PV_DCA_StdDev;
+    m_config.intermediateMaxPVDCAStdDevXY.resize(intermediate_min_PV_DCA_StdDev.size(), std::numeric_limits<float>::max());
   }
 
   void setIntermediatePV_DCA_StdDevRange_XY(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_StdDev_range)
   {
+    m_config.intermediateMinPVDCAStdDevXY.clear();
+    m_config.intermediateMaxPVDCAStdDevXY.clear();
     for (const auto &entry : intermediate_PV_DCA_StdDev_range)
     {
       m_config.intermediateMinPVDCAStdDevXY.push_back(entry.first);
@@ -257,11 +267,14 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA_StdDev(const std::vector<float> &intermediate_min_PV_DCA_StdDev)
   {
-    m_config.intermediateMinPVDCAStdDev.insert(m_config.intermediateMinPVDCAStdDev.end(), intermediate_min_PV_DCA_StdDev.begin(), intermediate_min_PV_DCA_StdDev.end());
+    m_config.intermediateMinPVDCAStdDev = intermediate_min_PV_DCA_StdDev;
+    m_config.intermediateMaxPVDCAStdDev.resize(intermediate_min_PV_DCA_StdDev.size(), std::numeric_limits<float>::max());
   }
 
   void setIntermediatePV_DCA_StdDevRange(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_StdDev_range)
   {
+    m_config.intermediateMinPVDCAStdDev.clear();
+    m_config.intermediateMaxPVDCAStdDev.clear();
     for (const auto &entry : intermediate_PV_DCA_StdDev_range)
     {
       m_config.intermediateMinPVDCAStdDev.push_back(entry.first);
@@ -271,12 +284,12 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinDIRA(const std::vector<float> &intermediate_min_DIRA)
   {
-    m_config.intermediateMinDIRA.insert(m_config.intermediateMinDIRA.end(), intermediate_min_DIRA.begin(), intermediate_min_DIRA.end());
+    m_config.intermediateMinDIRA = intermediate_min_DIRA;
   }
 
   void setIntermediateMinFDchi2(const std::vector<float> &intermediate_min_FDchi2)
   {
-    m_config.intermediateMinFDChi2.insert(m_config.intermediateMinFDChi2.end(), intermediate_min_FDchi2.begin(), intermediate_min_FDchi2.end());
+    m_config.intermediateMinFDChi2 = intermediate_min_FDchi2;
   }
 
   /// Decay length [cm] of each intermediate state, 3D, from the decay vertex of the mother: one (min, max) per intermediate
@@ -305,7 +318,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMaxVertexVolume(const std::vector<float> &intermediate_max_vertexvol)
   {
-    m_config.intermediateMaxVertexVolume.insert(m_config.intermediateMaxVertexVolume.end(), intermediate_max_vertexvol.begin(), intermediate_max_vertexvol.end());
+    m_config.intermediateMaxVertexVolume = intermediate_max_vertexvol;
   }
 
   void use2Dmatching(bool use_2D_matching_tools = true) { m_config.use2DMatching = use_2D_matching_tools; }

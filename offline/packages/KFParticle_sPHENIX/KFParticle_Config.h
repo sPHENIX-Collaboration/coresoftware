@@ -143,22 +143,21 @@ struct KFParticle_Config
   float motherMaxPVDCAXY = std::numeric_limits<float>::max();
   float motherMaxPVDCAStdDevXY = std::numeric_limits<float>::max();
 
-  // Intermediate selection: one entry per intermediate, in decay-descriptor order.
-  // "appends" = the setter adds to what is there, so calling it twice concatenates; "replaces" = assigned.
-  // Read with [intermediate index] and no size check unless noted.
-  std::vector<std::pair<float, float>> intermediateMassRange;  // appends
-  std::vector<float> intermediateMinPt;                        // replaces
-  std::vector<float> intermediateMinDIRA;                      // appends
-  std::vector<float> intermediateMinFDChi2;                    // appends
-  std::vector<float> intermediateMaxVertexVolume;              // appends
+  // Intermediate selection: one entry per intermediate, in decay-descriptor order. Every setter replaces the list.
+  // Init pads a list shorter than the number of intermediates with values that don't cut, so the [intermediate]
+  // reads are in range.
+  std::vector<std::pair<float, float>> intermediateMassRange;
+  std::vector<float> intermediateMinPt;
+  std::vector<float> intermediateMinDIRA;
+  std::vector<float> intermediateMinFDChi2;
+  std::vector<float> intermediateMaxVertexVolume;
   // (min, max) decay length [cm] / decay time [ps] from the mother decay vertex; replaces.
   // Size-checked: an intermediate with no entry is not cut on
   std::vector<std::pair<float, float>> intermediateDecayLengthRange;
   std::vector<std::pair<float, float>> intermediateDecayLengthRangeXY;
   std::vector<std::pair<float, float>> intermediateDecayTimeRange;
   std::vector<std::pair<float, float>> intermediateDecayTimeRangeXY;
-  // PV DCA windows, read by evtReco; all append. The setIntermediateMin… setters fill only the minimum,
-  // so the max vectors can be shorter than the min ones
+  // PV DCA windows, read by evtReco. A setIntermediateMin… setter also sizes the matching max list (new entries: no cut)
   std::vector<float> intermediateMinPVDCA;
   std::vector<float> intermediateMaxPVDCA;
   std::vector<float> intermediateMinPVDCAStdDev;  // 3D: chi2 units (9 = 3 sigma)

@@ -90,6 +90,40 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
   }
   int returnCode = parseDecayDescriptor();
 
+  // Per-intermediate cuts: a list shorter than the number of intermediates is padded with values that don't cut
+  if (m_config.hasIntermediates)
+  {
+    const auto nIntermediates = static_cast<size_t>(m_config.numIntermediateStates);
+    auto padToIntermediates = [this, nIntermediates](auto &list, const auto &noCut, const std::string &name)
+    {
+      if (list.size() >= nIntermediates)
+      {
+        return;
+      }
+      if (Verbosity() > VERBOSITY_QUIET)
+      {
+        std::cout << "KFParticle - [WARNING] - " << name << " has " << list.size() << " entries for " << nIntermediates
+                  << " intermediate states; the others are not cut on" << std::endl;
+      }
+      list.resize(nIntermediates, noCut);
+    };
+    constexpr float lowest = std::numeric_limits<float>::lowest();
+    constexpr float highest = std::numeric_limits<float>::max();
+    padToIntermediates(m_config.intermediateMassRange, std::make_pair(lowest, highest), "setIntermediateMassRange");
+    padToIntermediates(m_config.intermediateMinPt, lowest, "setIntermediateMinPT");
+    padToIntermediates(m_config.intermediateMinDIRA, lowest, "setIntermediateMinDIRA");
+    padToIntermediates(m_config.intermediateMinFDChi2, lowest, "setIntermediateMinFDchi2");
+    padToIntermediates(m_config.intermediateMaxVertexVolume, highest, "setIntermediateMaxVertexVolume");
+    padToIntermediates(m_config.intermediateMinPVDCA, lowest, "intermediate PV DCA minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCA, highest, "intermediate PV DCA maximum");
+    padToIntermediates(m_config.intermediateMinPVDCAStdDev, lowest, "intermediate PV DCA StdDev minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCAStdDev, highest, "intermediate PV DCA StdDev maximum");
+    padToIntermediates(m_config.intermediateMinPVDCAXY, lowest, "intermediate PV DCA XY minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCAXY, highest, "intermediate PV DCA XY maximum");
+    padToIntermediates(m_config.intermediateMinPVDCAStdDevXY, lowest, "intermediate PV DCA StdDev XY minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCAStdDevXY, highest, "intermediate PV DCA StdDev XY maximum");
+  }
+
   if (m_config.usePID && !init_dEdx_fits())
   {
     returnCode = Fun4AllReturnCodes::ABORTRUN;

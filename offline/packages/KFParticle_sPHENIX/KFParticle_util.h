@@ -10,6 +10,7 @@
 #include <cstddef>  // for size_t
 #include <map>
 #include <numeric>  // for iota
+#include <optional>
 #include <string>
 #include <utility>  // for move
 #include <vector>
@@ -17,7 +18,6 @@
 class ActsGeometry;
 class KFParticle;
 class GlobalVertexMap;
-class PHG4TpcGeomContainer;
 class PHCompositeNode;
 class SvtxTrack;
 class SvtxTrackMap;
@@ -65,7 +65,7 @@ namespace KFParticle_util
   {
     const SvtxTrackMap *trackMap{nullptr};
     TrkrClusterContainer *clusterMap{nullptr};
-    PHG4TpcGeomContainer *geomContainer{nullptr};
+    std::optional<std::array<float, 4>> tpcLayerThicknesses;  // TPC layers 7, 8, 27, 50 (one per region); empty if the geometry lacks one
     ActsGeometry *geometry{nullptr};
     TrackSeedContainer *tpcSeeds{nullptr};  // read for SvtxTrack_v5 tracks only
   };

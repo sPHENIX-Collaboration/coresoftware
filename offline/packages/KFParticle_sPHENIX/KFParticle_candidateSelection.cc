@@ -122,6 +122,7 @@ KFParticle KFParticle_candidateSelection::makeParticle(const SvtxTrack *track) c
 std::vector<KFParticle> KFParticle_candidateSelection::makeAllDaughterParticles(const SvtxTrackMap *trackMap) const
 {
   std::vector<KFParticle> daughterParticles;
+  daughterParticles.reserve(trackMap->size());
 
   for (const auto &iter : *trackMap)
   {
@@ -420,6 +421,12 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
     }
   }
 
+  // Reused for every candidate combination below (cleared each time)
+  std::vector<int> combination;
+  combination.reserve(nProngs);
+  std::vector<KFParticle> rawTracks;
+  rawTracks.reserve(nProngs);
+
   for (const auto &i_it : goodTrackIndex)
   {
     for (unsigned int i_prongs = 0; i_prongs < nGoodProngs; ++i_prongs)
@@ -436,13 +443,11 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
       }
 
       // Need to propagate all tracks first
-      std::vector<int> combination;
-      combination.reserve(nProngs);
+      combination.clear();
       combination.push_back(i_it);
       combination.insert(combination.end(), prong.begin(), prong.end());
 
-      std::vector<KFParticle> rawTracks;
-      rawTracks.reserve(combination.size());
+      rawTracks.clear();
       for (const int id : combination)
       {
         rawTracks.push_back(daughterParticles[id]);
@@ -546,7 +551,9 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
   // Do these tracks form a vertex together with the intermediates?
   auto combinesWithIntermediates = [&](const std::vector<int> &trackIds)
   {
-    std::vector<KFParticle> v_intermediateResonances(intermediateResonances, intermediateResonances + m_config.numIntermediateStates);
+    std::vector<KFParticle> v_intermediateResonances;
+    v_intermediateResonances.reserve(m_config.numIntermediateStates + trackIds.size());
+    v_intermediateResonances.insert(v_intermediateResonances.end(), intermediateResonances, intermediateResonances + m_config.numIntermediateStates);
     for (const int j : trackIds)
     {
       v_intermediateResonances.push_back(daughterParticles[j]);

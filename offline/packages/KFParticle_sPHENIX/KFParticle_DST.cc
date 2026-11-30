@@ -33,7 +33,8 @@
 #include <cstdlib>   // for exit, size_t, abs
 #include <iostream>  // for operator<<, endl
 #include <map>       // for map, map<>::mapped_type
-#include <utility>   // for pair
+#include <memory>
+#include <utility>  // for pair
 
 namespace
 {
@@ -136,17 +137,13 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
     }
   };
 
-  SvtxTrack *m_recoTrack = buildSvtxTrack(motherParticle);
-  insertAtFreeKey(m_recoTrack, resonanceCounter, -1);
-  m_recoTrack->Reset();
+  insertAtFreeKey(buildSvtxTrack(motherParticle).get(), resonanceCounter, -1);
 
   if (m_config.hasIntermediates)
   {
     for (const auto &intermediate : intermediates)
     {
-      m_recoTrack = buildSvtxTrack(intermediate);
-      insertAtFreeKey(m_recoTrack, resonanceCounter, -1);
-      m_recoTrack->Reset();
+      insertAtFreeKey(buildSvtxTrack(intermediate).get(), resonanceCounter, -1);
     }
   }
 
@@ -157,15 +154,14 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
     if (originalTrackMap->empty())
     {
       std::cout << "There was no original track map found, the tracks will have no cluster information!" << std::endl;
-      m_recoTrack = buildSvtxTrack(daughter);
-      insertAtFreeKey(m_recoTrack, daughterCounter, 1);
+      insertAtFreeKey(buildSvtxTrack(daughter).get(), daughterCounter, 1);
     }
     else
     {
-      m_recoTrack = KFParticle_util::getTrack(daughter.Id(), originalTrackMap);
-      if (m_recoTrack && !m_recoTrackMap->get(daughter.Id()))
+      SvtxTrack *originalTrack = KFParticle_util::getTrack(daughter.Id(), originalTrackMap);
+      if (originalTrack && !m_recoTrackMap->get(daughter.Id()))
       {
-        m_recoTrackMap->insertWithKey(m_recoTrack, daughter.Id());
+        m_recoTrackMap->insertWithKey(originalTrack, daughter.Id());
       }
     }
   }
@@ -229,9 +225,9 @@ void KFParticle_DST::fillParticleNode_Particle(PHCompositeNode *topNode, KFParti
   m_recoParticleMap->insert(&motherParticle);
 }
 
-SvtxTrack *KFParticle_DST::buildSvtxTrack(const KFParticle &particle)
+std::unique_ptr<SvtxTrack> KFParticle_DST::buildSvtxTrack(const KFParticle &particle)
 {
-  SvtxTrack *track = new SvtxTrack_v4();
+  auto track = std::make_unique<SvtxTrack_v4>();
 
   track->set_id(std::abs(particle.GetPDG()));
   track->set_charge((int) particle.GetQ());

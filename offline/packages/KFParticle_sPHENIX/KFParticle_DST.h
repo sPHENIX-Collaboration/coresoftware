@@ -5,6 +5,7 @@
 
 #include <KFParticle.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,7 @@ class KFParticle_DST
   const KFParticle_Config &m_config;
   SvtxTrackMap *m_recoTrackMap = nullptr;
   KFParticle_Container *m_recoParticleMap = nullptr;
-  SvtxTrack *buildSvtxTrack(const KFParticle &particle);
+  std::unique_ptr<SvtxTrack> buildSvtxTrack(const KFParticle &particle);  // the output map stores a clone
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLEDST_H

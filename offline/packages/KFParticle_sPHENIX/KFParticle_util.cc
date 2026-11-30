@@ -40,7 +40,7 @@ namespace
 {
   void bookCovariance(TTree *tree, const std::string &name, void *address, int size)
   {
-    tree->Branch(name.c_str(), address, (name + "[" + std::to_string(size) + "]/F").c_str(), size);
+    tree->Branch(name.c_str(), address, (name + "[" + std::to_string(size) + "]/F").c_str());
   }
 
   // ANSI colour codes for printSelectionCheck
@@ -179,7 +179,27 @@ KFParticle_util::DedxNodes KFParticle_util::dEdxNodes(PHCompositeNode *topNode, 
   DedxNodes nodes;
   nodes.trackMap = getNode<SvtxTrackMap>(topNode, config.trackMapNode);
   nodes.clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
-  nodes.geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
+  if (auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode))
+  {
+    // One layer per TPC region, to pass the region thicknesses to TrackAnalysisUtils::calc_dedx
+    std::array<float, 4> thicknesses{};
+    const int layers[4] = {7, 8, 27, 50};
+    bool allLayers = true;
+    for (int i = 0; i < 4; ++i)
+    {
+      PHG4TpcGeom *layer = geomContainer->GetLayerCellGeom(layers[i]);
+      if (!layer)
+      {
+        allLayers = false;
+        break;
+      }
+      thicknesses[i] = layer->get_thickness();
+    }
+    if (allLayers)
+    {
+      nodes.tpcLayerThicknesses = thicknesses;
+    }
+  }
   nodes.geometry = getNode<ActsGeometry>(topNode, config.actsGeometryNode);
   nodes.tpcSeeds = getNode<TrackSeedContainer>(topNode, config.tpcSeedNode);
   return nodes;
@@ -187,7 +207,7 @@ KFParticle_util::DedxNodes KFParticle_util::dEdxNodes(PHCompositeNode *topNode, 
 
 float KFParticle_util::get_dEdx(const DedxNodes &nodes, const KFParticle &daughter)
 {
-  if (!nodes.clusterMap || !nodes.geomContainer || !nodes.geometry)
+  if (!nodes.clusterMap || !nodes.tpcLayerThicknesses || !nodes.geometry)
   {
     return -1.0;
   }
@@ -207,15 +227,7 @@ float KFParticle_util::get_dEdx(const DedxNodes &nodes, const KFParticle &daught
     return -1;
   }
 
-  float layerThicknesses[4] = {0.0, 0.0, 0.0, 0.0};
-  // These are randomly chosen layer thicknesses for the TPC, to get the
-  // correct region thicknesses in an easy to pass way to the helper fxn
-  layerThicknesses[0] = nodes.geomContainer->GetLayerCellGeom(7)->get_thickness();
-  layerThicknesses[1] = nodes.geomContainer->GetLayerCellGeom(8)->get_thickness();
-  layerThicknesses[2] = nodes.geomContainer->GetLayerCellGeom(27)->get_thickness();
-  layerThicknesses[3] = nodes.geomContainer->GetLayerCellGeom(50)->get_thickness();
-
-  return TrackAnalysisUtils::calc_dedx(tpcseed, nodes.clusterMap, nodes.geometry, layerThicknesses);
+  return TrackAnalysisUtils::calc_dedx(tpcseed, nodes.clusterMap, nodes.geometry, nodes.tpcLayerThicknesses->data());
 }
 
 int KFParticle_util::getPVCrossing(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)

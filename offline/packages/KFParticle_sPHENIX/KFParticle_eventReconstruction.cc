@@ -445,10 +445,9 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
     requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
   }
 
+  std::vector<KFParticle> daughterTracks(nTracks);   // every element is overwritten for each combination
   for (const auto &i_comb : goodTracksThatMeetCand)  // Loop over all good track combinations
   {
-    std::vector<KFParticle> daughterTracks(nTracks);
-
     for (int i_track = 0; i_track < nTracks; ++i_track)
     {
       daughterTracks[i_track] = daughterParticlesCand[i_comb[i_track]];
