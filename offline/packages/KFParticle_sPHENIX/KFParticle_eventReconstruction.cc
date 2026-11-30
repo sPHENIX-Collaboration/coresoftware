@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>   // for size_t
 #include <cstdlib>   // for std::abs(int)
 #include <iterator>  // for begin, distance, end
 #include <map>
@@ -194,7 +195,8 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
 
   // No mother is possible if a required intermediate has no candidates
   if (std::any_of(potentialIntermediates.begin(), potentialIntermediates.end(),
-                  [](const std::vector<KFParticle> &v) { return v.empty(); }))
+                  [](const std::vector<KFParticle> &v)
+                  { return v.empty(); }))
   {
     return;
   }
@@ -239,176 +241,175 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     uniqueCombinations.push_back(intermediate_id);
   }
 
-  // Number of potential intermediates found
-  const unsigned int num_pot_inter_a = potentialIntermediates[0].size();
-  const unsigned int num_pot_inter_b = m_config.numIntermediateStates < 2 ? 1 : potentialIntermediates[1].size();  // Ensure the code inside the loop below is executed
-  const unsigned int num_pot_inter_c = m_config.numIntermediateStates < 3 ? 1 : potentialIntermediates[2].size();
-  const unsigned int num_pot_inter_d = m_config.numIntermediateStates < 4 ? 1 : potentialIntermediates[3].size();
-
-  for (unsigned int a = 0; a < num_pot_inter_a; ++a)
+  // Next combination of one index per list, counting like an odometer (last index fastest); false after the last one
+  auto nextCombination = [](std::vector<unsigned int> &indices, const std::vector<std::vector<KFParticle>> &lists)
   {
-    for (unsigned int b = 0; b < num_pot_inter_b; ++b)
+    for (std::size_t i = indices.size(); i-- > 0;)
     {
-      for (unsigned int c = 0; c < num_pot_inter_c; ++c)
+      if (++indices[i] < lists[i].size())
       {
-        for (unsigned int d = 0; d < num_pot_inter_d; ++d)
+        return true;
+      }
+      indices[i] = 0;
+    }
+    return false;
+  };
+
+  // Every combination of one candidate per intermediate (each list is non-empty, see above), the last intermediate fastest
+  std::vector<unsigned int> matchIterators(m_config.numIntermediateStates, 0);
+  do
+  {
+    std::vector<KFParticle> finalTracks = potentialDaughters[0][matchIterators[0]];
+    for (int j = 1; j < m_config.numIntermediateStates; ++j)
+    {
+      finalTracks.insert(finalTracks.end(), potentialDaughters[j][matchIterators[j]].begin(), potentialDaughters[j][matchIterators[j]].end());
+    }
+
+    // Skip combinations where intermediates share a track
+    std::vector<int> trackIds;
+    trackIds.reserve(finalTracks.size());
+    for (const auto &track : finalTracks)
+    {
+      trackIds.push_back(track.Id());
+    }
+    std::sort(trackIds.begin(), trackIds.end());
+    if (std::adjacent_find(trackIds.begin(), trackIds.end()) != trackIds.end())
+    {
+      continue;
+    }
+
+    std::vector<KFParticle> motherDecayProducts(num_mother_decay_products);
+    for (int i = 0; i < m_config.numIntermediateStates; ++i)
+    {
+      motherDecayProducts[i] = potentialIntermediates[i][matchIterators[i]];
+    }
+
+    // If there are daughter tracks coming from the mother not an intermediate, need to ensure that the intermeditate decay tracks aren't used again
+    std::vector<int> goodTrackIndexAdv_withoutIntermediates = goodTrackIndexAdv;
+    for (int m = 0; m < num_tracks_used_by_intermediates; ++m)
+    {
+      int trackID_to_remove = finalTracks[m].Id();
+      int trackElement_to_remove = -1;
+
+      auto it = std::find_if(daughterParticlesAdv.begin(), daughterParticlesAdv.end(),
+                             [&trackID_to_remove](const KFParticle &obj)
+                             { return obj.Id() == trackID_to_remove; });
+
+      if (it != daughterParticlesAdv.end())
+      {
+        trackElement_to_remove = std::distance(daughterParticlesAdv.begin(), it);
+      }
+
+      goodTrackIndexAdv_withoutIntermediates.erase(remove(goodTrackIndexAdv_withoutIntermediates.begin(),
+                                                          goodTrackIndexAdv_withoutIntermediates.end(), trackElement_to_remove),
+                                                   goodTrackIndexAdv_withoutIntermediates.end());
+    }
+
+    std::vector<std::vector<int>> listOfTracksToAppend;
+    if (num_remaining_tracks != 0)
+    {
+      listOfTracksToAppend = appendTracksToIntermediates(eventData, motherDecayProducts.data(), daughterParticlesAdv, goodTrackIndexAdv_withoutIntermediates, num_remaining_tracks);
+    }
+    else
+    {
+      listOfTracksToAppend.push_back({0});
+    }
+
+    for (auto &n_tracks : listOfTracksToAppend)
+    {
+      for (int n_trackID = 0; n_trackID < num_remaining_tracks; ++n_trackID)
+      {
+        int mDP_trackElem = m_config.numIntermediateStates + n_trackID;
+        int dP_trackElem = n_tracks[n_trackID];
+        motherDecayProducts[mDP_trackElem] = daughterParticlesAdv[dP_trackElem];
+      }
+
+      for (auto &uniqueCombination : uniqueCombinations)
+      {
+        for (const auto &i_pv : eventData.primaryVertices)
         {
-          const unsigned int matchIterators[4] = {a, b, c, d};
+          auto [candidate, isGood] = getCombination(motherDecayProducts.data(), uniqueCombination.data(), i_pv,
+                                                    false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, required_unique_vertexID, eventData);
 
-          std::vector<KFParticle> finalTracks = potentialDaughters[0][a];
-          for (int j = 1; j < m_config.numIntermediateStates; ++j)
+          if (isGood)
           {
-            finalTracks.insert(finalTracks.end(), potentialDaughters[j][matchIterators[j]].begin(), potentialDaughters[j][matchIterators[j]].end());
-          }
-
-          // Skip combinations where intermediates share a track
-          std::vector<int> trackIds;
-          trackIds.reserve(finalTracks.size());
-          for (const auto &track : finalTracks)
-          {
-            trackIds.push_back(track.Id());
-          }
-          std::sort(trackIds.begin(), trackIds.end());
-          if (std::adjacent_find(trackIds.begin(), trackIds.end()) != trackIds.end())
-          {
-            continue;
-          }
-
-          std::vector<KFParticle> motherDecayProducts(num_mother_decay_products);
-          for (int i = 0; i < m_config.numIntermediateStates; ++i)
-          {
-            motherDecayProducts[i] = potentialIntermediates[i][matchIterators[i]];
-          }
-
-          // If there are daughter tracks coming from the mother not an intermediate, need to ensure that the intermeditate decay tracks aren't used again
-          std::vector<int> goodTrackIndexAdv_withoutIntermediates = goodTrackIndexAdv;
-          for (int m = 0; m < num_tracks_used_by_intermediates; ++m)
-          {
-            int trackID_to_remove = finalTracks[m].Id();
-            int trackElement_to_remove = -1;
-
-            auto it = std::find_if(daughterParticlesAdv.begin(), daughterParticlesAdv.end(),
-                                   [&trackID_to_remove](const KFParticle &obj)
-                                   { return obj.Id() == trackID_to_remove; });
-
-            if (it != daughterParticlesAdv.end())
+            // The charge and species of every final-state track must match the decay descriptor. The mother
+            // check only sees the intermediate states (e.g. a neutral Lambda0), so on its own it cannot tell
+            // Xi- -> Lambda0 (p+ pi-) pi- from Xi- -> Lambda0 (p- pi+) pi-
+            std::vector<std::pair<int, int>> assigned;  // (charge, |PDG ID|) of each final-state track
+            assigned.reserve(m_config.numTracks);
+            for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
             {
-              trackElement_to_remove = std::distance(daughterParticlesAdv.begin(), it);
+              assigned.emplace_back((int) finalTracks[k].GetQ(), std::abs(finalTracks[k].GetPDG()));
             }
-
-            goodTrackIndexAdv_withoutIntermediates.erase(remove(goodTrackIndexAdv_withoutIntermediates.begin(),
-                                                                goodTrackIndexAdv_withoutIntermediates.end(), trackElement_to_remove),
-                                                         goodTrackIndexAdv_withoutIntermediates.end());
+            for (int k = 0; k < num_remaining_tracks; ++k)
+            {
+              const int slot = m_config.numIntermediateStates + k;
+              assigned.emplace_back((int) motherDecayProducts[slot].GetQ(), std::abs(uniqueCombination[slot]));
+            }
+            isGood = finalStateMatchesDecay(assigned);
           }
 
-          std::vector<std::vector<int>> listOfTracksToAppend;
-          if (num_remaining_tracks != 0)
+          if (isGood)
           {
-            listOfTracksToAppend = appendTracksToIntermediates(eventData, motherDecayProducts.data(), daughterParticlesAdv, goodTrackIndexAdv_withoutIntermediates, num_remaining_tracks);
-          }
-          else
-          {
-            listOfTracksToAppend.push_back({0});
-          }
-
-          for (auto &n_tracks : listOfTracksToAppend)
-          {
-            for (int n_trackID = 0; n_trackID < num_remaining_tracks; ++n_trackID)
+            goodCandidates.push_back(candidate);
+            if (m_config.constrainToPrimaryVertex)
             {
-              int mDP_trackElem = m_config.numIntermediateStates + n_trackID;
-              int dP_trackElem = n_tracks[n_trackID];
-              motherDecayProducts[mDP_trackElem] = daughterParticlesAdv[dP_trackElem];
+              goodVertex.push_back(i_pv.vertex);
             }
-
-            for (auto &uniqueCombination : uniqueCombinations)
+            for (int k = 0; k < m_config.numIntermediateStates; ++k)
             {
-              for (const auto &i_pv : eventData.primaryVertices)
-              {
-                auto [candidate, isGood] = getCombination(motherDecayProducts.data(), uniqueCombination.data(), i_pv,
-                                                          false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, required_unique_vertexID, eventData);
-
-                if (isGood)
-                {
-                  // The charge and species of every final-state track must match the decay descriptor. The mother
-                  // check only sees the intermediate states (e.g. a neutral Lambda0), so on its own it cannot tell
-                  // Xi- -> Lambda0 (p+ pi-) pi- from Xi- -> Lambda0 (p- pi+) pi-
-                  std::vector<std::pair<int, int>> assigned;  // (charge, |PDG ID|) of each final-state track
-                  assigned.reserve(m_config.numTracks);
-                  for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
-                  {
-                    assigned.emplace_back((int) finalTracks[k].GetQ(), std::abs(finalTracks[k].GetPDG()));
-                  }
-                  for (int k = 0; k < num_remaining_tracks; ++k)
-                  {
-                    const int slot = m_config.numIntermediateStates + k;
-                    assigned.emplace_back((int) motherDecayProducts[slot].GetQ(), std::abs(uniqueCombination[slot]));
-                  }
-                  isGood = finalStateMatchesDecay(assigned);
-                }
-
-                if (isGood)
-                {
-                  goodCandidates.push_back(candidate);
-                  if (m_config.constrainToPrimaryVertex)
-                  {
-                    goodVertex.push_back(i_pv.vertex);
-                  }
-                  for (int k = 0; k < m_config.numIntermediateStates; ++k)
-                  {
-                    goodIntermediates[k].push_back(motherDecayProducts[k]);
-                  }
-                  for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
-                  {
-                    goodDaughters[k].push_back(finalTracks[k]);
-                  }
-                  for (int k = 0; k < num_remaining_tracks; ++k)
-                  {  // Need to deal with track mass and PID assignment for extra tracks
-                    int trackArrayID = k + m_config.numIntermediateStates;
-                    goodDaughters[k + num_tracks_used_by_intermediates].push_back(withAssignedPID(motherDecayProducts[trackArrayID], uniqueCombination[trackArrayID]));
-                  }
-                }
-              }
+              goodIntermediates[k].push_back(motherDecayProducts[k]);
             }
-
-            if (!goodCandidates.empty())
+            for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
             {
-              int bestCombinationIndex = selectBestCombination(false, goodCandidates, goodVertex);
-
-              selectedMotherAdv.push_back(goodCandidates[bestCombinationIndex]);
-              if (m_config.constrainToPrimaryVertex)
-              {
-                selectedVertexAdv.push_back(goodVertex[bestCombinationIndex]);
-              }
-              std::vector<KFParticle> intermediates;
-              intermediates.reserve(m_config.numIntermediateStates);
-              for (int i = 0; i < m_config.numIntermediateStates; ++i)
-              {
-                intermediates.push_back(goodIntermediates[i][bestCombinationIndex]);
-              }
-              selectedIntermediatesAdv.push_back(intermediates);
-              std::vector<KFParticle> particles;
-              particles.reserve(m_config.numTracks);
-              for (int i = 0; i < m_config.numTracks; ++i)
-              {
-                particles.push_back(goodDaughters[i][bestCombinationIndex]);
-              }
-              selectedDaughtersAdv.push_back(particles);
+              goodDaughters[k].push_back(finalTracks[k]);
             }
-            goodCandidates.clear();
-            goodVertex.clear();
-            for (auto &v : goodIntermediates)
-            {
-              v.clear();
-            }
-            for (auto &v : goodDaughters)
-            {
-              v.clear();
+            for (int k = 0; k < num_remaining_tracks; ++k)
+            {  // Need to deal with track mass and PID assignment for extra tracks
+              int trackArrayID = k + m_config.numIntermediateStates;
+              goodDaughters[k + num_tracks_used_by_intermediates].push_back(withAssignedPID(motherDecayProducts[trackArrayID], uniqueCombination[trackArrayID]));
             }
           }
-        }  // Close forth intermediate
-      }  // Close third intermediate
-    }  // Close second intermediate
-  }  // Close first intermediate
+        }
+      }
+
+      if (!goodCandidates.empty())
+      {
+        int bestCombinationIndex = selectBestCombination(false, goodCandidates, goodVertex);
+
+        selectedMotherAdv.push_back(goodCandidates[bestCombinationIndex]);
+        if (m_config.constrainToPrimaryVertex)
+        {
+          selectedVertexAdv.push_back(goodVertex[bestCombinationIndex]);
+        }
+        std::vector<KFParticle> intermediates;
+        intermediates.reserve(m_config.numIntermediateStates);
+        for (int i = 0; i < m_config.numIntermediateStates; ++i)
+        {
+          intermediates.push_back(goodIntermediates[i][bestCombinationIndex]);
+        }
+        selectedIntermediatesAdv.push_back(intermediates);
+        std::vector<KFParticle> particles;
+        particles.reserve(m_config.numTracks);
+        for (int i = 0; i < m_config.numTracks; ++i)
+        {
+          particles.push_back(goodDaughters[i][bestCombinationIndex]);
+        }
+        selectedDaughtersAdv.push_back(particles);
+      }
+      goodCandidates.clear();
+      goodVertex.clear();
+      for (auto &v : goodIntermediates)
+      {
+        v.clear();
+      }
+      for (auto &v : goodDaughters)
+      {
+        v.clear();
+      }
+    }
+  } while (nextCombination(matchIterators, potentialIntermediates));
 }
 
 void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &selectedMotherCand,
