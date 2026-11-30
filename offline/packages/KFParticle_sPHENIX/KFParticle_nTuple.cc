@@ -72,9 +72,9 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode *topNode)
   {
     initializeMomentumCalibrationBranches(mother_name);
     // Hand the tree to the QA histogram manager, which then owns it (and detaches it from any TFile)
-    if (m_config.lightweightNTupleToQA && !QAHistManagerDef::getHistoManager()->registerHisto(m_qa_tree_path, m_tree))
+    if (m_config.lightweightNTupleToQA && !QAHistManagerDef::getHistoManager()->registerHisto(m_config.qaTreePath, m_tree))
     {
-      std::cout << "KFParticle_nTuple: could not register " << m_qa_tree_path << " with the QA histogram manager" << std::endl;
+      std::cout << "KFParticle_nTuple: could not register " << m_config.qaTreePath << " with the QA histogram manager" << std::endl;
     }
     return;
   }

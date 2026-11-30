@@ -43,6 +43,7 @@ struct KFParticle_Config
   std::string outputName = "outputData.root";
   bool lightweightNTuple = false;      // reduced set of branches
   bool lightweightNTupleToQA = false;  // reduced nTuple registered with the QA histogram manager instead of a file
+  std::string qaTreePath = "DecayTree";  // its name (dir/name) there; KFParticle_sPHENIX::Init sets "<module name>/DecayTree"
   bool truthMatching = false;
   bool triggerInfo = false;
   bool detectorInfo = false;

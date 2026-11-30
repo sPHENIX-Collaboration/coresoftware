@@ -75,7 +75,7 @@ KFParticle_sPHENIX::KFParticle_sPHENIX(const std::string &name)
 int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 {
   m_config.verbosity = Verbosity();
-  m_qa_tree_path = Name() + "/DecayTree";  // one directory per module so several KFParticle modules do not clash
+  m_config.qaTreePath = Name() + "/DecayTree";  // one directory per module so several KFParticle modules do not clash
 
   if (m_config.saveOutput && !m_config.lightweightNTupleToQA && Verbosity() >= VERBOSITY_SOME)
   {

@@ -56,12 +56,10 @@ class KFParticle_nTuple
 
   bool fillConditionMet() const;
 
- protected:
-  bool isTrackEMCalmatch{true};
-  std::string m_qa_tree_path{"DecayTree"};  // name (optionally dir/name) of the tree in the QA histogram manager
-
  private:
   const KFParticle_Config &m_config;
+
+  bool isTrackEMCalmatch{true};  // all daughters matched to an EMCal cluster (fillConditionMet)
 
   KFParticle_detectorInfo m_detector;
   KFParticle_truthInfo m_truth;
