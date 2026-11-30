@@ -192,6 +192,14 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
       break;
     }
   }
+
+  // No mother is possible if a required intermediate has no candidates
+  if (std::any_of(potentialIntermediates.begin(), potentialIntermediates.end(),
+                  [](const std::vector<KFParticle> &v) { return v.empty(); }))
+  {
+    return;
+  }
+
   const int num_remaining_tracks = m_config.numTracksFromMother;
   const int num_tracks_used_by_intermediates = m_config.numTracks - num_remaining_tracks;
   const int num_mother_decay_products = m_config.numIntermediateStates + num_remaining_tracks;

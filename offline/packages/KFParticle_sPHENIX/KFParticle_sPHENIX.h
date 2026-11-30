@@ -440,10 +440,8 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void setSiliconSeedNodeName(const std::string &name) { m_config.siliconSeedNode.name = name; }
   void setTpcSeedNodeName(const std::string &name) { m_config.tpcSeedNode.name = name; }
   void setTruthParticleMapNodeName(const std::string &name) { m_config.truthParticleMapNode.name = name; }
-  void setTruthInfoNodeName(const std::string &name) { m_config.truthInfoNode.name = name; }
   void setHepMCEventMapNodeName(const std::string &name) { m_config.hepMCEventMapNode.name = name; }
-  void setGl1NodeName(const std::string &name) { m_config.gl1Node.name = name; }
-  void setTriggerRunInfoNodeName(const std::string &name) { m_config.triggerRunInfoNode.name = name; }
+  // Future work: truth info, GL1 and TriggerRunInfo setters, once SvtxEvalStack and TriggerAnalyzer take node names
   void setEventHeaderNodeName(const std::string &name) { m_config.eventHeaderNode.name = name; }
   void setCentralityNodeName(const std::string &name) { m_config.centralityNode.name = name; }
   void setEmcalClusterNodeName(const std::string &name) { m_config.emcalClusterNode.name = name; }
