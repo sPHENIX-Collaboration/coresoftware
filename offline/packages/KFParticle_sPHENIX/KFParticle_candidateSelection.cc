@@ -406,7 +406,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
 
 std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles,
                                                                          const std::vector<int> &goodTrackIndex,
-                                                                         std::vector<std::vector<int>> goodTracksThatMeet,
+                                                                         const std::vector<std::vector<int>> &goodTracksThatMeet,
                                                                          int nRequiredTracks, unsigned int nProngs) const
 {
   unsigned int nGoodProngs = goodTracksThatMeet.size();
@@ -420,6 +420,8 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
       maxProngIndex.push_back(*std::max_element(prong.begin(), prong.end()));
     }
   }
+
+  std::vector<std::vector<int>> moreProngs;  // the combinations with one more track
 
   // Reused for every candidate combination below (cleared each time)
   std::vector<int> combination;
@@ -495,18 +497,17 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
         }
       }
 
-      goodTracksThatMeet.push_back(combination);
+      moreProngs.push_back(combination);
     }
   }
 
-  goodTracksThatMeet.erase(goodTracksThatMeet.begin(), goodTracksThatMeet.begin() + nGoodProngs);
-  for (auto &i : goodTracksThatMeet)
+  for (auto &i : moreProngs)
   {
     sort(i.begin(), i.end());
   }
-  KFParticle_util::removeDuplicates(goodTracksThatMeet);
+  KFParticle_util::removeDuplicates(moreProngs);
 
-  return goodTracksThatMeet;
+  return moreProngs;
 }
 
 bool KFParticle_candidateSelection::passesSVSelection(const KFParticle_eventData &eventData, const KFVertex &vertex,
@@ -539,7 +540,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findAllProngs(const
   std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(eventData, daughterParticles, goodTrackIndex, nTracks);
   for (int p = 3; p <= nTracks; ++p)
   {
-    goodTracksThatMeet = findNProngs(eventData, daughterParticles, goodTrackIndex, std::move(goodTracksThatMeet), nTracks, p);
+    goodTracksThatMeet = findNProngs(eventData, daughterParticles, goodTrackIndex, goodTracksThatMeet, nTracks, p);
   }
   return goodTracksThatMeet;
 }

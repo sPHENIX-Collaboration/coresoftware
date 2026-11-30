@@ -83,7 +83,7 @@ class KFParticle_candidateSelection
 
   std::vector<std::vector<int>> findNProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles,
                                             const std::vector<int> &goodTrackIndex,
-                                            std::vector<std::vector<int>> goodTracksThatMeet,
+                                            const std::vector<std::vector<int>> &goodTracksThatMeet,
                                             int nRequiredTracks, unsigned int nProngs) const;
 
   std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const;

@@ -310,7 +310,6 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
                                    std::vector<KFParticle> intermediates)
 {
   float unusedError;  // GetEta/GetPhi also return an error, not stored
-  KFParticle *daughterArray = daughters.data();
 
   int num_tracks_used_by_intermediates = 0;
 
@@ -323,8 +322,8 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
       {
         int particleAElement = i + num_tracks_used_by_intermediates;
         int particleBElement = j + num_tracks_used_by_intermediates;
-        int particleAPID = daughterArray[particleAElement].GetPDG();
-        int particleBPID = daughterArray[particleBElement].GetPDG();
+        int particleAPID = daughters[particleAElement].GetPDG();
+        int particleBPID = daughters[particleBElement].GetPDG();
 
         bool switchTrackPosition;
         if (m_config.chargeConjugate)
@@ -339,7 +338,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
         }
         if (switchTrackPosition)
         {
-          std::swap(daughterArray[particleAElement], daughterArray[particleBElement]);
+          std::swap(daughters[particleAElement], daughters[particleBElement]);
         }
       }
     }
@@ -355,6 +354,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
 
   sortTracks(num_remaining_tracks);
 
+  // With extrapolateTracksToSV the daughters are refitted to the mother here; everything below reads the refitted ones
   if (m_config.extrapolateTracksToSV)
   {
     for (auto &daughter : daughters)
@@ -366,7 +366,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   // It is placed here after the daughters are prepared but before the branches are filled
   if (m_config.lightweightNTuple)
   {
-    fillMomentumCalibrationBranch(topNode, motherParticle, daughterArray);
+    fillMomentumCalibrationBranch(topNode, motherParticle, daughters.data());
     return;
   }
 
@@ -405,48 +405,53 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
 
   motherParticle.GetMass(m_calculated_mother_mass, m_calculated_mother_mass_err);
 
-  KFParticle *intermediateArray = intermediates.data();
   if (m_config.hasIntermediates)
   {
     for (int i = 0; i < m_config.numIntermediateStates; ++i)
     {
-      m_calculated_intermediate_dira[i] = KFParticle_util::eventDIRA(intermediateArray[i], motherParticle);
-      m_calculated_intermediate_fdchi2[i] = KFParticle_util::flightDistanceChi2(intermediateArray[i], motherParticle);
+      m_calculated_intermediate_dira[i] = KFParticle_util::eventDIRA(intermediates[i], motherParticle);
+      m_calculated_intermediate_fdchi2[i] = KFParticle_util::flightDistanceChi2(intermediates[i], motherParticle);
       if (m_config.constrainToPrimaryVertex)
       {
-        m_calculated_intermediate_PV_dca[i] = intermediateArray[i].GetDistanceFromVertex(vertex_fillbranch);
-        m_calculated_intermediate_PV_dca_sig[i] = intermediateArray[i].GetDeviationFromVertex(vertex_fillbranch);
+        m_calculated_intermediate_PV_dca[i] = intermediates[i].GetDistanceFromVertex(vertex_fillbranch);
+        m_calculated_intermediate_PV_dca_sig[i] = intermediates[i].GetDeviationFromVertex(vertex_fillbranch);
         m_calculated_intermediate_PV_dca_err[i] = m_calculated_intermediate_PV_dca[i] / std::sqrt(m_calculated_intermediate_PV_dca_sig[i]);
-        m_calculated_intermediate_PV_dca_xy[i] = intermediateArray[i].GetDistanceFromVertexXY(vertex_fillbranch);
+        m_calculated_intermediate_PV_dca_xy[i] = intermediates[i].GetDistanceFromVertexXY(vertex_fillbranch);
       }
-      m_calculated_intermediate_x[i] = intermediateArray[i].GetX();
-      m_calculated_intermediate_y[i] = intermediateArray[i].GetY();
-      m_calculated_intermediate_z[i] = intermediateArray[i].GetZ();
-      m_calculated_intermediate_px[i] = intermediateArray[i].GetPx();
-      m_calculated_intermediate_py[i] = intermediateArray[i].GetPy();
-      m_calculated_intermediate_pz[i] = intermediateArray[i].GetPz();
-      m_calculated_intermediate_pe[i] = intermediateArray[i].GetE();
-      m_calculated_intermediate_p[i] = intermediateArray[i].GetP();
-      m_calculated_intermediate_p_err[i] = intermediateArray[i].GetErrP();
-      m_calculated_intermediate_pt[i] = intermediateArray[i].GetPt();
-      m_calculated_intermediate_pt_err[i] = intermediateArray[i].GetErrPt();
-      m_calculated_intermediate_q[i] = intermediateArray[i].Q();
-      intermediateArray[i].GetEta(m_calculated_intermediate_eta[i], unusedError);
-      m_calculated_intermediate_rapidity[i] = intermediateArray[i].GetRapidity();
-      m_calculated_intermediate_theta[i] = intermediateArray[i].GetTheta();
-      intermediateArray[i].GetPhi(m_calculated_intermediate_phi[i], unusedError);
-      m_calculated_intermediate_v[i] = KFParticle_util::calculateEllipsoidVolume(intermediateArray[i]);
-      m_calculated_intermediate_pdgID[i] = intermediateArray[i].GetPDG();
+      m_calculated_intermediate_x[i] = intermediates[i].GetX();
+      m_calculated_intermediate_y[i] = intermediates[i].GetY();
+      m_calculated_intermediate_z[i] = intermediates[i].GetZ();
+      m_calculated_intermediate_px[i] = intermediates[i].GetPx();
+      m_calculated_intermediate_py[i] = intermediates[i].GetPy();
+      m_calculated_intermediate_pz[i] = intermediates[i].GetPz();
+      m_calculated_intermediate_pe[i] = intermediates[i].GetE();
+      m_calculated_intermediate_p[i] = intermediates[i].GetP();
+      m_calculated_intermediate_p_err[i] = intermediates[i].GetErrP();
+      m_calculated_intermediate_pt[i] = intermediates[i].GetPt();
+      m_calculated_intermediate_pt_err[i] = intermediates[i].GetErrPt();
+      m_calculated_intermediate_q[i] = intermediates[i].Q();
+      intermediates[i].GetEta(m_calculated_intermediate_eta[i], unusedError);
+      m_calculated_intermediate_rapidity[i] = intermediates[i].GetRapidity();
+      m_calculated_intermediate_theta[i] = intermediates[i].GetTheta();
+      intermediates[i].GetPhi(m_calculated_intermediate_phi[i], unusedError);
+      m_calculated_intermediate_v[i] = KFParticle_util::calculateEllipsoidVolume(intermediates[i]);
+      m_calculated_intermediate_pdgID[i] = intermediates[i].GetPDG();
       for (int j = 0; j < 21; ++j)
       {
-        m_calculated_intermediate_cov[i][j] = intermediateArray[i].GetCovariance(j);
+        m_calculated_intermediate_cov[i][j] = intermediates[i].GetCovariance(j);
       }
 
-      intermediateArray[i].GetMass(m_calculated_intermediate_mass[i], m_calculated_intermediate_mass_err[i]);
-      intermediateArray[i].SetProductionVertex(motherParticle);
-      intermediateArray[i].GetLifeTime(m_calculated_intermediate_decaytime[i], m_calculated_intermediate_decaytime_err[i]);
-      intermediateArray[i].GetDecayLength(m_calculated_intermediate_decaylength[i], m_calculated_intermediate_decaylength_err[i]);
-      intermediateArray[i].GetDecayLengthXY(m_calculated_intermediate_decaylength_xy[i], m_calculated_intermediate_decaylength_xy_err[i]);
+      intermediates[i].GetMass(m_calculated_intermediate_mass[i], m_calculated_intermediate_mass_err[i]);
+    }
+
+    // Refit each intermediate to the mother, then its decay time and length. From here on `intermediates` holds the
+    // refitted ones: the jT, the mother decay vertex and allPVInfo below read them
+    for (int i = 0; i < m_config.numIntermediateStates; ++i)
+    {
+      intermediates[i].SetProductionVertex(motherParticle);
+      intermediates[i].GetLifeTime(m_calculated_intermediate_decaytime[i], m_calculated_intermediate_decaytime_err[i]);
+      intermediates[i].GetDecayLength(m_calculated_intermediate_decaylength[i], m_calculated_intermediate_decaylength_err[i]);
+      intermediates[i].GetDecayLengthXY(m_calculated_intermediate_decaylength_xy[i], m_calculated_intermediate_decaylength_xy_err[i]);
 
       m_calculated_intermediate_decaytime[i] /= KFParticle_util::speedOfLight;
       m_calculated_intermediate_decaytime_err[i] /= KFParticle_util::speedOfLight;
@@ -467,42 +472,42 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   }
   for (int i = 0; i < m_config.numTracks; ++i)
   {
-    m_calculated_daughter_mass[i] = daughterArray[i].GetMass();
+    m_calculated_daughter_mass[i] = daughters[i].GetMass();
     if (m_config.constrainToPrimaryVertex)
     {
-      m_calculated_daughter_PV_dca[i] = daughterArray[i].GetDistanceFromVertex(vertex_fillbranch);
-      m_calculated_daughter_PV_dca_sig[i] = daughterArray[i].GetDeviationFromVertex(vertex_fillbranch);
+      m_calculated_daughter_PV_dca[i] = daughters[i].GetDistanceFromVertex(vertex_fillbranch);
+      m_calculated_daughter_PV_dca_sig[i] = daughters[i].GetDeviationFromVertex(vertex_fillbranch);
       m_calculated_daughter_PV_dca_err[i] = m_calculated_daughter_PV_dca[i] / std::sqrt(m_calculated_daughter_PV_dca_sig[i]);
-      m_calculated_daughter_PV_dca_xy[i] = daughterArray[i].GetDistanceFromVertexXY(vertex_fillbranch);
-      m_calculated_daughter_PV_dca_xy_sig[i] = daughterArray[i].GetDeviationFromVertexXY(vertex_fillbranch);
+      m_calculated_daughter_PV_dca_xy[i] = daughters[i].GetDistanceFromVertexXY(vertex_fillbranch);
+      m_calculated_daughter_PV_dca_xy_sig[i] = daughters[i].GetDeviationFromVertexXY(vertex_fillbranch);
     }
-    m_calculated_daughter_x[i] = daughterArray[i].GetX();
-    m_calculated_daughter_y[i] = daughterArray[i].GetY();
-    m_calculated_daughter_z[i] = daughterArray[i].GetZ();
-    m_calculated_daughter_px[i] = daughterArray[i].GetPx();
-    m_calculated_daughter_py[i] = daughterArray[i].GetPy();
-    m_calculated_daughter_pz[i] = daughterArray[i].GetPz();
-    m_calculated_daughter_pe[i] = daughterArray[i].GetE();
-    m_calculated_daughter_p[i] = daughterArray[i].GetP();
-    m_calculated_daughter_p_err[i] = daughterArray[i].GetErrP();
-    m_calculated_daughter_pt[i] = daughterArray[i].GetPt();
-    m_calculated_daughter_pt_err[i] = daughterArray[i].GetErrPt();
-    m_calculated_daughter_q[i] = daughterArray[i].Q();
-    daughterArray[i].GetEta(m_calculated_daughter_eta[i], unusedError);
-    m_calculated_daughter_rapidity[i] = daughterArray[i].GetRapidity();
-    m_calculated_daughter_theta[i] = daughterArray[i].GetTheta();
-    daughterArray[i].GetPhi(m_calculated_daughter_phi[i], unusedError);
-    m_calculated_daughter_chi2[i] = daughterArray[i].GetChi2();
-    m_calculated_daughter_ndof[i] = daughterArray[i].GetNDF();
-    m_calculated_daughter_trid[i] = daughterArray[i].Id();
-    m_calculated_daughter_pdgID[i] = daughterArray[i].GetPDG();
+    m_calculated_daughter_x[i] = daughters[i].GetX();
+    m_calculated_daughter_y[i] = daughters[i].GetY();
+    m_calculated_daughter_z[i] = daughters[i].GetZ();
+    m_calculated_daughter_px[i] = daughters[i].GetPx();
+    m_calculated_daughter_py[i] = daughters[i].GetPy();
+    m_calculated_daughter_pz[i] = daughters[i].GetPz();
+    m_calculated_daughter_pe[i] = daughters[i].GetE();
+    m_calculated_daughter_p[i] = daughters[i].GetP();
+    m_calculated_daughter_p_err[i] = daughters[i].GetErrP();
+    m_calculated_daughter_pt[i] = daughters[i].GetPt();
+    m_calculated_daughter_pt_err[i] = daughters[i].GetErrPt();
+    m_calculated_daughter_q[i] = daughters[i].Q();
+    daughters[i].GetEta(m_calculated_daughter_eta[i], unusedError);
+    m_calculated_daughter_rapidity[i] = daughters[i].GetRapidity();
+    m_calculated_daughter_theta[i] = daughters[i].GetTheta();
+    daughters[i].GetPhi(m_calculated_daughter_phi[i], unusedError);
+    m_calculated_daughter_chi2[i] = daughters[i].GetChi2();
+    m_calculated_daughter_ndof[i] = daughters[i].GetNDF();
+    m_calculated_daughter_trid[i] = daughters[i].Id();
+    m_calculated_daughter_pdgID[i] = daughters[i].GetPDG();
     for (int j = 0; j < 21; ++j)
     {
-      m_calculated_daughter_cov[i][j] = daughterArray[i].GetCovariance(j);
+      m_calculated_daughter_cov[i][j] = daughters[i].GetCovariance(j);
     }
 
     // Now get bunch crossing number for the daughter particle
-    SvtxTrack *thisTrack = KFParticle_util::getTrack(daughterArray[i].Id(), thisTrackMap);
+    SvtxTrack *thisTrack = KFParticle_util::getTrack(daughters[i].Id(), thisTrackMap);
     m_calculated_daughter_bunch_crossing[i] = thisTrack->get_crossing();
     if (m_calculated_daughter_bunch_crossing[i] != 0)
     {
@@ -510,16 +515,16 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
     if (m_config.dEdxInfo)
     {
-      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(dedxNodes, daughterArray[i]);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
+      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(dedxNodes, daughters[i]);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
     }
-    // m_calculated_daughter_expected_dedx_pion[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 211);
-    // m_calculated_daughter_expected_dedx_kaon[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 321);
-    // m_calculated_daughter_expected_dedx_proton[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 2212);
+    // m_calculated_daughter_expected_dedx_pion[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 211);
+    // m_calculated_daughter_expected_dedx_kaon[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 321);
+    // m_calculated_daughter_expected_dedx_proton[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 2212);
 
     bool tempEMCalmatch = false;
     if (m_config.caloInfo)
     {
-      m_calo.fill(topNode, daughterArray[i], i, tempEMCalmatch, vertex_fillbranch);
+      m_calo.fill(topNode, daughters[i], i, tempEMCalmatch, vertex_fillbranch);
       if (m_config.requireTrackEMCalMatch && !tempEMCalmatch)
       {
         isTrackEMCalmatch = false;
@@ -546,18 +551,18 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     KFVertex intermediateDecayVertex;
     for (int j = 0; j < m_config.numTracksFromIntermediate[k]; ++j)
     {
-      m_calculated_daughter_jt[iter] = calculateJT(intermediateArray[k], daughterArray[iter]);
-      intermediateDecayVertex += daughterArray[iter];
+      m_calculated_daughter_jt[iter] = calculateJT(intermediates[k], daughters[iter]);
+      intermediateDecayVertex += daughters[iter];
       ++iter;
     }
     m_calculated_intermediate_chi2[k] = intermediateDecayVertex.GetChi2();
     m_calculated_intermediate_ndof[k] = intermediateDecayVertex.GetNDF();
-    motherDecayVertex += intermediateArray[k];
+    motherDecayVertex += intermediates[k];
   }
   for (int k = 0; k < num_remaining_tracks; k++)
   {
-    m_calculated_daughter_jt[iter] = calculateJT(motherParticle, daughterArray[iter]);
-    motherDecayVertex += daughterArray[iter];
+    m_calculated_daughter_jt[iter] = calculateJT(motherParticle, daughters[iter]);
+    motherDecayVertex += daughters[iter];
     ++iter;
   }
 
@@ -569,10 +574,10 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   {
     for (int j = i + 1; j < m_config.numTracks; ++j)
     {
-      m_daughter_dca[iter] = daughterArray[i].GetDistanceFromParticle(daughterArray[j]);
-      m_daughter_dca_xy[iter] = daughterArray[i].GetDistanceFromParticleXY(daughterArray[j]);
-      m_daughter_dca_sig[iter] = daughterArray[i].GetDeviationFromParticle(daughterArray[j]);
-      m_daughter_dca_sig_xy[iter] = daughterArray[i].GetDeviationFromParticleXY(daughterArray[j]);
+      m_daughter_dca[iter] = daughters[i].GetDistanceFromParticle(daughters[j]);
+      m_daughter_dca_xy[iter] = daughters[i].GetDistanceFromParticleXY(daughters[j]);
+      m_daughter_dca_sig[iter] = daughters[i].GetDeviationFromParticle(daughters[j]);
+      m_daughter_dca_sig_xy[iter] = daughters[i].GetDeviationFromParticleXY(daughters[j]);
       ++iter;
     }
   }

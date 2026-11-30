@@ -91,6 +91,10 @@ void KFParticle_detectorInfo::fill(SvtxTrack *track, int daughter_id)
   detector_nHits_INTT[daughter_id] = 0;
   detector_nHits_TPC[daughter_id] = 0;
   detector_nHits_TPOT[daughter_id] = 0;
+  detector_nStates_MVTX[daughter_id] = 0;
+  detector_nStates_INTT[daughter_id] = 0;
+  detector_nStates_TPC[daughter_id] = 0;
+  detector_nStates_TPOT[daughter_id] = 0;
 
   if (!track)
   {
@@ -268,10 +272,5 @@ void KFParticle_detectorInfo::clear(int nTracks)
     intt_ladderPhiID[i].clear();
     tpc_sectorID[i].clear();
     tpc_side[i].clear();
-
-    detector_nStates_MVTX[i] = 0;
-    detector_nStates_INTT[i] = 0;
-    detector_nStates_TPC[i] = 0;
-    detector_nStates_TPOT[i] = 0;
   }
 }

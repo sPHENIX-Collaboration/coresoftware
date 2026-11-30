@@ -292,35 +292,24 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
       motherDecayProducts[i] = potentialIntermediates[i][matchIterators[i]];
     }
 
-    // If there are daughter tracks coming from the mother not an intermediate, need to ensure that the intermeditate decay tracks aren't used again
-    std::vector<int> goodTrackIndexAdv_withoutIntermediates = goodTrackIndexAdv;
-    for (int m = 0; m < num_tracks_used_by_intermediates; ++m)
-    {
-      int trackID_to_remove = finalTracks[m].Id();
-      int trackElement_to_remove = -1;
-
-      auto it = std::find_if(daughterParticlesAdv.begin(), daughterParticlesAdv.end(),
-                             [&trackID_to_remove](const KFParticle &obj)
-                             { return obj.Id() == trackID_to_remove; });
-
-      if (it != daughterParticlesAdv.end())
-      {
-        trackElement_to_remove = std::distance(daughterParticlesAdv.begin(), it);
-      }
-
-      goodTrackIndexAdv_withoutIntermediates.erase(remove(goodTrackIndexAdv_withoutIntermediates.begin(),
-                                                          goodTrackIndexAdv_withoutIntermediates.end(), trackElement_to_remove),
-                                                   goodTrackIndexAdv_withoutIntermediates.end());
-    }
-
     std::vector<std::vector<int>> listOfTracksToAppend;
     if (num_remaining_tracks != 0)
     {
+      // The mother's own tracks must not reuse the intermediates' tracks (track ids are unique)
+      std::set<int> intermediateTrackIds;
+      for (int m = 0; m < num_tracks_used_by_intermediates; ++m)
+      {
+        intermediateTrackIds.insert(finalTracks[m].Id());
+      }
+      std::vector<int> goodTrackIndexAdv_withoutIntermediates = goodTrackIndexAdv;
+      std::erase_if(goodTrackIndexAdv_withoutIntermediates, [&](int index)
+                    { return intermediateTrackIds.contains(daughterParticlesAdv[index].Id()); });
+
       listOfTracksToAppend = appendTracksToIntermediates(eventData, motherDecayProducts.data(), daughterParticlesAdv, goodTrackIndexAdv_withoutIntermediates, num_remaining_tracks);
     }
     else
     {
-      listOfTracksToAppend.push_back({0});
+      listOfTracksToAppend.emplace_back();  // one pass with the intermediates alone
     }
 
     for (auto &n_tracks : listOfTracksToAppend)
