@@ -32,9 +32,11 @@
 #include <TF1.h>
 
 #include <map>      // for map
+#include <string>
 #include <tuple>    // for tuple
 #include <vector>
 
+class KFVertex;
 class SvtxTrack;
 class SvtxTrackMap;
 
@@ -90,6 +92,9 @@ class KFParticle_candidateSelection
   bool checkTrackAndVertexMatch(const KFParticle_eventData &eventData, KFParticle vDaughters[], int nTracks, const KFParticle_eventData::PrimaryVertex &primaryVertex) const;
 
   std::vector<int> getParticleCrossings(const KFParticle_eventData &eventData, const KFParticle &particle) const;
+
+  /// Vertex quality (chi2/nDoF) and radius selection, then isGoodTrack on every track; printout at verbosity >= 10
+  bool passesSVSelection(const KFParticle_eventData &eventData, const KFVertex &vertex, const std::vector<KFParticle> &tracks, const std::string &label) const;
 
   const KFParticle_Config &m_config;
 

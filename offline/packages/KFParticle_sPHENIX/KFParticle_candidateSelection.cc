@@ -64,6 +64,22 @@
 namespace
 {
 using BunchCrossingMode = KFParticle_Config::BunchCrossingMode;
+
+// The tracks moved to their common vertex: a mother is built from them and set as each one's production vertex
+std::vector<KFParticle> propagateToCommonVertex(std::vector<KFParticle> tracks)
+{
+  KFParticle mother;
+  mother.SetConstructMethod(2);
+  for (const auto &track : tracks)
+  {
+    mother.AddDaughter(track);
+  }
+  for (auto &track : tracks)
+  {
+    track.SetProductionVertex(mother);
+  }
+  return tracks;
+}
 }  // namespace
 
 /// KFParticle constructor
@@ -332,93 +348,58 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
   std::vector<int> crossings;  // reused for every pair
   crossings.reserve(16);
 
-  for (std::vector<int>::iterator i_it = goodTrackIndex.begin(); i_it != goodTrackIndex.end(); ++i_it)
+  for (auto i_it = goodTrackIndex.begin(); i_it != goodTrackIndex.end(); ++i_it)
   {
-    for (std::vector<int>::iterator j_it = goodTrackIndex.begin(); j_it != goodTrackIndex.end(); ++j_it)
+    for (auto j_it = i_it + 1; j_it != goodTrackIndex.end(); ++j_it)
     {
-      if (i_it < j_it)
+      if (checkCrossings)
       {
-        if (checkCrossings)
+        crossings.clear();
+        crossings.insert(crossings.end(), particleCrossings[*i_it].begin(), particleCrossings[*i_it].end());
+        crossings.insert(crossings.end(), particleCrossings[*j_it].begin(), particleCrossings[*j_it].end());
+
+        KFParticle_util::removeDuplicates(crossings);
+
+        const bool sameCrossing = crossings.size() == 1;
+        if ((m_config.bunchCrossingMode == BunchCrossingMode::Same && !sameCrossing) || (m_config.bunchCrossingMode == BunchCrossingMode::Mixed && sameCrossing))
         {
-          crossings.clear();
-          crossings.insert(crossings.end(), particleCrossings[*i_it].begin(), particleCrossings[*i_it].end());
-          crossings.insert(crossings.end(), particleCrossings[*j_it].begin(), particleCrossings[*j_it].end());
-
-          KFParticle_util::removeDuplicates(crossings);
-
-          const bool sameCrossing = crossings.size() == 1;
-          if ((m_config.bunchCrossingMode == BunchCrossingMode::Same && !sameCrossing) || (m_config.bunchCrossingMode == BunchCrossingMode::Mixed && sameCrossing))
-          {
-            continue;
-          }
-        }
-
-        std::vector<KFParticle> dummy_tracks = {daughterParticles[*i_it], daughterParticles[*j_it]};
-
-        KFParticle dummy_mother;
-        dummy_mother.SetConstructMethod(2);
-
-        for (auto &track : dummy_tracks)
-        {
-          dummy_mother.AddDaughter(track);
-        }
-        for (auto &track : dummy_tracks)
-        {
-          track.SetProductionVertex(dummy_mother);
-        }
-
-        float dca = dummy_tracks[0].GetDistanceFromParticle(dummy_tracks[1]);
-        float dca_xy = std::abs(dummy_tracks[0].GetDistanceFromParticleXY(dummy_tracks[1]));
-
-        if (m_config.verbosity >= 10)
-        {
-          KFParticle_util::printSelectionCheck("This track pair", "passed", "failed", "the DCA selection", (dca <= m_config.maxDaughterDCA) && (dca_xy <= m_config.maxDaughterDCAXY));
-          if (m_config.verbosity >= 11)
-          {
-            KFParticle_util::printSelectionCheck("Pair DCA", 0., dca, m_config.maxDaughterDCA);
-            KFParticle_util::printSelectionCheck("Pair DCA xy", 0., dca_xy, m_config.maxDaughterDCAXY);
-          }
-        }
-
-        if (dca <= m_config.maxDaughterDCA && dca_xy <= m_config.maxDaughterDCAXY)
-        {
-          KFVertex twoParticleVertex;
-          twoParticleVertex += dummy_tracks[0];
-          twoParticleVertex += dummy_tracks[1];
-          float vertexchi2ndof = twoParticleVertex.GetChi2() / twoParticleVertex.GetNDF();
-          float sv_radial_position = sqrt(pow(twoParticleVertex.GetX(), 2) + pow(twoParticleVertex.GetY(), 2));
-          std::vector<int> combination = {*i_it, *j_it};
-
-          if (nTracks == 2 && m_config.verbosity >= 10)
-          {
-            KFParticle_util::printSelectionCheck("This track pair", "passed", "failed", "the quality and radius selection", (vertexchi2ndof <= m_config.maxVertexChi2nDOF) && (sv_radial_position >= m_config.minRadialSV));
-            if (m_config.verbosity >= 11)
-            {
-              KFParticle_util::printSelectionCheck("SV chi^2/nDoF", 0., vertexchi2ndof, m_config.maxVertexChi2nDOF);
-              KFParticle_util::printSelectionCheck("SV radius", m_config.minRadialSV, sv_radial_position, std::numeric_limits<float>::max());
-            }
-          }
-
-          //Now check if tracks are good as we need full reco to make DCA calc make sense
-          if (nTracks == 2)
-          {
-            if (vertexchi2ndof > m_config.maxVertexChi2nDOF || sv_radial_position < m_config.minRadialSV)
-            {
-              continue;
-            }
-       
-            const bool allTracksPass = std::all_of(dummy_tracks.begin(), dummy_tracks.end(),
-                                                   [&](const KFParticle &track) { return isGoodTrack(eventData, track); });
-            if (!allTracksPass)
-            {
-              continue;
-            }
-
-          }
-
-          goodTracksThatMeet.push_back(combination);
+          continue;
         }
       }
+
+      const std::vector<KFParticle> dummy_tracks = propagateToCommonVertex({daughterParticles[*i_it], daughterParticles[*j_it]});
+
+      float dca = dummy_tracks[0].GetDistanceFromParticle(dummy_tracks[1]);
+      float dca_xy = std::abs(dummy_tracks[0].GetDistanceFromParticleXY(dummy_tracks[1]));
+
+      if (m_config.verbosity >= 10)
+      {
+        KFParticle_util::printSelectionCheck("This track pair", "passed", "failed", "the DCA selection", (dca <= m_config.maxDaughterDCA) && (dca_xy <= m_config.maxDaughterDCAXY));
+        if (m_config.verbosity >= 11)
+        {
+          KFParticle_util::printSelectionCheck("Pair DCA", 0., dca, m_config.maxDaughterDCA);
+          KFParticle_util::printSelectionCheck("Pair DCA xy", 0., dca_xy, m_config.maxDaughterDCAXY);
+        }
+      }
+
+      if (!(dca <= m_config.maxDaughterDCA && dca_xy <= m_config.maxDaughterDCAXY))  // written this way so a NaN DCA still fails
+      {
+        continue;
+      }
+
+      // A full two-track decay: vertex of the propagated tracks, then the track selection (needs the full reco for the DCA)
+      if (nTracks == 2)
+      {
+        KFVertex twoParticleVertex;
+        twoParticleVertex += dummy_tracks[0];
+        twoParticleVertex += dummy_tracks[1];
+        if (!passesSVSelection(eventData, twoParticleVertex, dummy_tracks, "This track pair"))
+        {
+          continue;
+        }
+      }
+
+      goodTracksThatMeet.push_back({*i_it, *j_it});
     }
   }
   return goodTracksThatMeet;
@@ -451,97 +432,67 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
       }
 
       const auto &prong = goodTracksThatMeet[i_prongs];
-      const bool trackNotUsedAlready = std::find(prong.begin(), prong.end(), i_it) == prong.end();
-      if (trackNotUsedAlready)
+      if (std::find(prong.begin(), prong.end(), i_it) != prong.end())
       {
-        bool dcaMet = true;
+        continue;  // the track is already in this prong
+      }
 
-        //Need to propagate all tracks first
-        std::vector<int> combination;
-        combination.reserve(nProngs);
-        combination.push_back(i_it);
-        combination.insert(combination.end(), prong.begin(), prong.end());
+      //Need to propagate all tracks first
+      std::vector<int> combination;
+      combination.reserve(nProngs);
+      combination.push_back(i_it);
+      combination.insert(combination.end(), prong.begin(), prong.end());
 
-        KFParticle dummy_mother;
-        std::vector<KFParticle> dummy_tracks;
-        dummy_tracks.reserve(combination.size());
-        for (auto &id : combination)
+      std::vector<KFParticle> rawTracks;
+      rawTracks.reserve(combination.size());
+      for (const int id : combination)
+      {
+        rawTracks.push_back(daughterParticles[id]);
+      }
+      const std::vector<KFParticle> dummy_tracks = propagateToCommonVertex(rawTracks);
+
+      bool dcaMet = true;
+      for (unsigned int i = 1; i < combination.size(); ++i)
+      {
+        float dca = dummy_tracks[0].GetDistanceFromParticle(dummy_tracks[i]);
+        float dca_xy = dummy_tracks[0].GetDistanceFromParticleXY(dummy_tracks[i]);
+
+        if (m_config.verbosity >= 10)
         {
-          dummy_tracks.push_back(daughterParticles[id]);
-        }
-        dummy_mother.SetConstructMethod(2);
-
-        for (auto &track : dummy_tracks)
-        {
-          dummy_mother.AddDaughter(track);
-        }
-        for (auto &track : dummy_tracks)
-        {
-          track.SetProductionVertex(dummy_mother);
-        }
-
-        for (unsigned int i = 1; i < combination.size(); ++i)
-        {
-          float dca = dummy_tracks[0].GetDistanceFromParticle(dummy_tracks[i]);
-          float dca_xy = dummy_tracks[0].GetDistanceFromParticleXY(dummy_tracks[i]);
-
-         if (m_config.verbosity >= 10)
-         {
-           KFParticle_util::printSelectionCheck("This track", "combined", "did not combine", "with a SV set", (dca <= m_config.maxDaughterDCA) && (dca_xy <= m_config.maxDaughterDCAXY));
-           if (m_config.verbosity >= 11)
-           {
-             KFParticle_util::printSelectionCheck("Pair DCA", 0., dca, m_config.maxDaughterDCA);
-             KFParticle_util::printSelectionCheck("Pair DCA xy", 0., dca_xy, m_config.maxDaughterDCAXY);
-           }
-         }
-
-          if (dca > m_config.maxDaughterDCA || dca_xy > m_config.maxDaughterDCAXY)
+          KFParticle_util::printSelectionCheck("This track", "combined", "did not combine", "with a SV set", (dca <= m_config.maxDaughterDCA) && (dca_xy <= m_config.maxDaughterDCAXY));
+          if (m_config.verbosity >= 11)
           {
-            dcaMet = false;
-            break;  // this combination is rejected, no need to test the remaining tracks
+            KFParticle_util::printSelectionCheck("Pair DCA", 0., dca, m_config.maxDaughterDCA);
+            KFParticle_util::printSelectionCheck("Pair DCA xy", 0., dca_xy, m_config.maxDaughterDCAXY);
           }
         }
 
-        if (dcaMet)
+        if (dca > m_config.maxDaughterDCA || dca_xy > m_config.maxDaughterDCAXY)
         {
-          // The vertex of the raw tracks is only needed for the quality and radius selection, so build it here
-          KFVertex particleVertex;
-          for (const int id : combination)
-          {
-            particleVertex += daughterParticles[id];
-          }
-
-          float vertexchi2ndof = particleVertex.GetChi2() / particleVertex.GetNDF();
-          float sv_radial_position = sqrt(pow(particleVertex.GetX(), 2) + pow(particleVertex.GetY(), 2));
-
-          if ((unsigned int) nRequiredTracks == nProngs && m_config.verbosity >= 10)
-          {
-            KFParticle_util::printSelectionCheck("This SV combination", "passed", "failed", "the quality and radius selection", (vertexchi2ndof <= m_config.maxVertexChi2nDOF) && (sv_radial_position >= m_config.minRadialSV));
-            if (m_config.verbosity >= 11)
-            {
-              KFParticle_util::printSelectionCheck("SV chi^2/nDoF", 0., vertexchi2ndof, m_config.maxVertexChi2nDOF);
-              KFParticle_util::printSelectionCheck("SV radius", m_config.minRadialSV, sv_radial_position, std::numeric_limits<float>::max());
-            }
-          }
-
-          if ((unsigned int) nRequiredTracks == nProngs)
-          {
-            if (vertexchi2ndof > m_config.maxVertexChi2nDOF || sv_radial_position < m_config.minRadialSV)
-            {
-              continue;
-            }
-
-            const bool allTracksPass = std::all_of(dummy_tracks.begin(), dummy_tracks.end(),
-                                                   [&](const KFParticle &track) { return isGoodTrack(eventData, track); });
-            if (!allTracksPass)
-            {
-              continue;
-            }
-          }
-
-          goodTracksThatMeet.push_back(combination);
+          dcaMet = false;
+          break;  // this combination is rejected, no need to test the remaining tracks
         }
       }
+      if (!dcaMet)
+      {
+        continue;
+      }
+
+      // The last prong step (all required tracks): vertex of the raw (not propagated) tracks, then the track selection
+      if ((unsigned int) nRequiredTracks == nProngs)
+      {
+        KFVertex particleVertex;
+        for (const auto &track : rawTracks)
+        {
+          particleVertex += track;
+        }
+        if (!passesSVSelection(eventData, particleVertex, dummy_tracks, "This SV combination"))
+        {
+          continue;
+        }
+      }
+
+      goodTracksThatMeet.push_back(combination);
     }
   }
 
@@ -553,6 +504,30 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
   KFParticle_util::removeDuplicates(goodTracksThatMeet);
 
   return goodTracksThatMeet;
+}
+
+bool KFParticle_candidateSelection::passesSVSelection(const KFParticle_eventData &eventData, const KFVertex &vertex,
+                                                     const std::vector<KFParticle> &tracks, const std::string &label) const
+{
+  const float vertexchi2ndof = vertex.GetChi2() / vertex.GetNDF();
+  const float sv_radial_position = sqrt(pow(vertex.GetX(), 2) + pow(vertex.GetY(), 2));
+
+  if (m_config.verbosity >= 10)
+  {
+    KFParticle_util::printSelectionCheck(label, "passed", "failed", "the quality and radius selection", (vertexchi2ndof <= m_config.maxVertexChi2nDOF) && (sv_radial_position >= m_config.minRadialSV));
+    if (m_config.verbosity >= 11)
+    {
+      KFParticle_util::printSelectionCheck("SV chi^2/nDoF", 0., vertexchi2ndof, m_config.maxVertexChi2nDOF);
+      KFParticle_util::printSelectionCheck("SV radius", m_config.minRadialSV, sv_radial_position, std::numeric_limits<float>::max());
+    }
+  }
+
+  if (vertexchi2ndof > m_config.maxVertexChi2nDOF || sv_radial_position < m_config.minRadialSV)
+  {
+    return false;
+  }
+
+  return std::all_of(tracks.begin(), tracks.end(), [&](const KFParticle &track) { return isGoodTrack(eventData, track); });
 }
 
 std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToIntermediates(const KFParticle_eventData &eventData, KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks) const
