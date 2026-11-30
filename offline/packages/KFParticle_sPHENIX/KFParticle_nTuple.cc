@@ -54,6 +54,8 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
   m_tree->OptimizeBaskets();
   m_tree->SetAutoSave(-5e6);  // Save the output file every 5MB
 
+  resizePerTrackBuffers();
+
   // Note, TBranch will not allow the leaf to contain a forward slash as it is used to define the branch type
   const std::map<std::string, std::string> forbiddenStrings = {
       {"/", "_"}, {"(", "_"}, {")", ""}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
@@ -862,6 +864,40 @@ void KFParticle_nTuple::clearAllPVInfo()
     allPV_intermediates_PV_DCA[i].clear();
     allPV_intermediates_PV_DCA_StdDev[i].clear();
   }
+}
+
+void KFParticle_nTuple::resizePerTrackBuffers()
+{
+  const auto n = static_cast<size_t>(m_config.numTracks);
+  const size_t nPairs = n * (n > 0 ? n - 1 : 0) / 2;
+  for (std::vector<float> *buffer : {&m_calculated_daughter_mass, &m_calculated_daughter_PV_dca, &m_calculated_daughter_PV_dca_err, &m_calculated_daughter_PV_dca_sig, &m_calculated_daughter_PV_dca_xy, &m_calculated_daughter_PV_dca_xy_sig, &m_calculated_daughter_x, &m_calculated_daughter_y, &m_calculated_daughter_z, &m_calculated_daughter_px, &m_calculated_daughter_py, &m_calculated_daughter_pz, &m_calculated_daughter_pe, &m_calculated_daughter_p, &m_calculated_daughter_p_err, &m_calculated_daughter_pt, &m_calculated_daughter_pt_err, &m_calculated_daughter_jt, &m_calculated_daughter_eta, &m_calculated_daughter_rapidity, &m_calculated_daughter_theta, &m_calculated_daughter_phi, &m_calculated_daughter_chi2, &m_calculated_daughter_dedx})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<char> *buffer : {&m_calculated_daughter_q})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<int> *buffer : {&m_calculated_daughter_bunch_crossing, &m_calculated_daughter_ndof, &m_calculated_daughter_trid, &m_calculated_daughter_pdgID})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<std::array<float, 21>> *buffer : {&m_calculated_daughter_cov})
+  {
+    buffer->assign(n, {});
+  }
+  for (std::vector<float> *buffer : {&m_daughter_dca, &m_daughter_dca_xy, &m_daughter_dca_sig, &m_daughter_dca_sig_xy})
+  {
+    buffer->assign(nPairs, 0);
+  }
+  for (std::vector<std::vector<float>> *buffer : {&allPV_daughter_PV_DCA, &allPV_daughter_PV_DCA_StdDev, &allPV_intermediates_PV_DCA, &allPV_intermediates_PV_DCA_StdDev})
+  {
+    buffer->assign(n, {});
+  }
+
+  m_truth.resize(m_config.numTracks);
+  m_detector.resize(m_config.numTracks);
+  m_calo.resize(m_config.numTracks);
 }
 
 void KFParticle_nTuple::getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const

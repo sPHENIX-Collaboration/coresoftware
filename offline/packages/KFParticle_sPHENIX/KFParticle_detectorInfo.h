@@ -25,31 +25,32 @@ class KFParticle_detectorInfo
   void fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id);
   void clear(int nTracks);
 
+  // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
+  void resize(int nTracks);
+
  private:
   void initializeSubDetectorBranches(TTree *m_tree, const std::string &detectorName, int daughter_id, const std::string &daughter_number);
 
-  static constexpr int maxTracks{KFParticle_util::maxTracks};
-
   const KFParticle_Config &m_config;
 
-  unsigned int detector_nHits_MVTX[maxTracks]{0};
-  unsigned int detector_nHits_INTT[maxTracks]{0};
-  unsigned int detector_nHits_TPC[maxTracks]{0};
-  unsigned int detector_nHits_TPOT[maxTracks]{0};
-  unsigned int detector_nStates_MVTX[maxTracks]{0};
-  unsigned int detector_nStates_INTT[maxTracks]{0};
-  unsigned int detector_nStates_TPC[maxTracks]{0};
-  unsigned int detector_nStates_TPOT[maxTracks]{0};
-  std::vector<float> residual_x[maxTracks];
-  std::vector<float> residual_y[maxTracks];
-  std::vector<float> residual_z[maxTracks];
-  std::vector<int> detector_layer[maxTracks];
-  std::vector<int> mvtx_staveID[maxTracks];
-  std::vector<int> mvtx_chipID[maxTracks];
-  std::vector<int> intt_ladderZID[maxTracks];
-  std::vector<int> intt_ladderPhiID[maxTracks];
-  std::vector<int> tpc_sectorID[maxTracks];
-  std::vector<int> tpc_side[maxTracks];
+  std::vector<unsigned int> detector_nHits_MVTX;
+  std::vector<unsigned int> detector_nHits_INTT;
+  std::vector<unsigned int> detector_nHits_TPC;
+  std::vector<unsigned int> detector_nHits_TPOT;
+  std::vector<unsigned int> detector_nStates_MVTX;
+  std::vector<unsigned int> detector_nStates_INTT;
+  std::vector<unsigned int> detector_nStates_TPC;
+  std::vector<unsigned int> detector_nStates_TPOT;
+  std::vector<std::vector<float>> residual_x;
+  std::vector<std::vector<float>> residual_y;
+  std::vector<std::vector<float>> residual_z;
+  std::vector<std::vector<int>> detector_layer;
+  std::vector<std::vector<int>> mvtx_staveID;
+  std::vector<std::vector<int>> mvtx_chipID;
+  std::vector<std::vector<int>> intt_ladderZID;
+  std::vector<std::vector<int>> intt_ladderPhiID;
+  std::vector<std::vector<int>> tpc_sectorID;
+  std::vector<std::vector<int>> tpc_side;
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLEDETECTORINFO_H

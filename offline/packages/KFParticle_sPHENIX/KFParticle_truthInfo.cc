@@ -42,6 +42,7 @@
 #include <iostream>   // for operator<<, endl
 #include <iterator>   // for begin, end
 #include <set>
+#include <limits>
 #include <string>
 
 GlobalVertex *KFParticle_truthInfo::getVertex(unsigned int vertex_id, GlobalVertexMap *vertexmap)
@@ -431,6 +432,32 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
 
   return 0;
 }  // End of function
+
+void KFParticle_truthInfo::resize(int nTracks)
+{
+  // Same start values as the fixed arrays had: element 0 NaN, the rest 0 ({NaN} initialised only element 0)
+  const auto n = static_cast<size_t>(nTracks);
+  for (std::vector<float> *buffer : {&m_true_daughter_vertex_x, &m_true_daughter_vertex_y, &m_true_daughter_vertex_z, &m_true_daughter_ip, &m_true_daughter_ip_xy, &m_true_daughter_px, &m_true_daughter_py, &m_true_daughter_pz, &m_true_daughter_p, &m_true_daughter_pt, &m_true_daughter_pv_x, &m_true_daughter_pv_y, &m_true_daughter_pv_z})
+  {
+    buffer->assign(n, 0);
+    if (n > 0)
+    {
+      buffer->front() = std::numeric_limits<float>::quiet_NaN();
+    }
+  }
+  for (std::vector<int> *buffer : {&m_true_daughter_id})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<std::vector<int>> *buffer : {&m_true_daughter_track_history_PDG_ID})
+  {
+    buffer->assign(n, {});
+  }
+  for (std::vector<std::vector<float>> *buffer : {&m_true_daughter_track_history_PDG_mass, &m_true_daughter_track_history_px, &m_true_daughter_track_history_py, &m_true_daughter_track_history_pz, &m_true_daughter_track_history_pE, &m_true_daughter_track_history_pT})
+  {
+    buffer->assign(n, {});
+  }
+}
 
 void KFParticle_truthInfo::clear(int nTracks)
 {

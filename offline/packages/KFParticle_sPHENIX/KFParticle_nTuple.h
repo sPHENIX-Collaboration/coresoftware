@@ -10,6 +10,7 @@
 
 #include <KFParticle.h>
 
+#include <array>
 #include <limits>
 #include <string>  // for string
 #include <vector>
@@ -63,8 +64,6 @@ class KFParticle_nTuple
   std::string m_qa_tree_path{"DecayTree"};  // name (optionally dir/name) of the tree in the QA histogram manager
 
  private:
-  static constexpr int maxTracks{KFParticle_util::maxTracks};
-
   const KFParticle_Config &m_config;
 
   KFParticle_detectorInfo m_detector;
@@ -87,6 +86,9 @@ class KFParticle_nTuple
   void clearAllPVInfo();
 
   // Event-level counts and jT, moved from KFParticle_Tools, now KFParticle_candidateSelection (only the nTuple uses them)
+  // Sizes every per-track buffer (here and in truth/detector/calo info) once, before any branch is booked
+  void resizePerTrackBuffers();
+
   void getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const;
   int getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex) const;
   static int getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode);
@@ -171,44 +173,44 @@ class KFParticle_nTuple
   // float *m_calculated_intermediate_cov[max_intermediates];
   float m_calculated_intermediate_cov[max_intermediates][21]{{0}, {0}};
 
-  float m_calculated_daughter_mass[maxTracks]{0};
-  float m_calculated_daughter_PV_dca[maxTracks]{0};
-  float m_calculated_daughter_PV_dca_err[maxTracks]{0};
-  float m_calculated_daughter_PV_dca_sig[maxTracks]{0};
-  float m_calculated_daughter_PV_dca_xy[maxTracks]{0};
-  float m_calculated_daughter_PV_dca_xy_sig[maxTracks]{0};
-  float m_calculated_daughter_x[maxTracks]{0};
-  float m_calculated_daughter_y[maxTracks]{0};
-  float m_calculated_daughter_z[maxTracks]{0};
-  float m_calculated_daughter_px[maxTracks]{0};
-  float m_calculated_daughter_py[maxTracks]{0};
-  float m_calculated_daughter_pz[maxTracks]{0};
-  float m_calculated_daughter_pe[maxTracks]{0};
-  float m_calculated_daughter_p[maxTracks]{0};
-  float m_calculated_daughter_p_err[maxTracks]{0};
-  float m_calculated_daughter_pt[maxTracks]{0};
-  float m_calculated_daughter_pt_err[maxTracks]{0};
-  float m_calculated_daughter_jt[maxTracks]{0};
-  char m_calculated_daughter_q[maxTracks]{0};
-  int m_calculated_daughter_bunch_crossing[maxTracks]{0};
-  float m_calculated_daughter_eta[maxTracks]{0};
-  float m_calculated_daughter_rapidity[maxTracks]{0};
-  float m_calculated_daughter_theta[maxTracks]{0};
-  float m_calculated_daughter_phi[maxTracks]{0};
-  float m_calculated_daughter_chi2[maxTracks]{0};
-  int m_calculated_daughter_ndof[maxTracks]{0};
-  int m_calculated_daughter_trid[maxTracks]{0};
-  int m_calculated_daughter_pdgID[maxTracks]{0};
+  std::vector<float> m_calculated_daughter_mass;
+  std::vector<float> m_calculated_daughter_PV_dca;
+  std::vector<float> m_calculated_daughter_PV_dca_err;
+  std::vector<float> m_calculated_daughter_PV_dca_sig;
+  std::vector<float> m_calculated_daughter_PV_dca_xy;
+  std::vector<float> m_calculated_daughter_PV_dca_xy_sig;
+  std::vector<float> m_calculated_daughter_x;
+  std::vector<float> m_calculated_daughter_y;
+  std::vector<float> m_calculated_daughter_z;
+  std::vector<float> m_calculated_daughter_px;
+  std::vector<float> m_calculated_daughter_py;
+  std::vector<float> m_calculated_daughter_pz;
+  std::vector<float> m_calculated_daughter_pe;
+  std::vector<float> m_calculated_daughter_p;
+  std::vector<float> m_calculated_daughter_p_err;
+  std::vector<float> m_calculated_daughter_pt;
+  std::vector<float> m_calculated_daughter_pt_err;
+  std::vector<float> m_calculated_daughter_jt;
+  std::vector<char> m_calculated_daughter_q;
+  std::vector<int> m_calculated_daughter_bunch_crossing;
+  std::vector<float> m_calculated_daughter_eta;
+  std::vector<float> m_calculated_daughter_rapidity;
+  std::vector<float> m_calculated_daughter_theta;
+  std::vector<float> m_calculated_daughter_phi;
+  std::vector<float> m_calculated_daughter_chi2;
+  std::vector<int> m_calculated_daughter_ndof;
+  std::vector<int> m_calculated_daughter_trid;
+  std::vector<int> m_calculated_daughter_pdgID;
   // float *m_calculated_daughter_cov[maxTracks];
-  float m_calculated_daughter_cov[maxTracks][21]{{0}, {0}};
-  float m_calculated_daughter_dedx[maxTracks]{0};
+  std::vector<std::array<float, 21>> m_calculated_daughter_cov;
+  std::vector<float> m_calculated_daughter_dedx;
   // float m_calculated_daughter_expected_dedx_pion[maxTracks] {0};
   // float m_calculated_daughter_expected_dedx_kaon[maxTracks] {0};
   // float m_calculated_daughter_expected_dedx_proton[maxTracks] {0}; 
-  float m_daughter_dca[99]{0};
-  float m_daughter_dca_xy[99]{0};
-  float m_daughter_dca_sig[99]{0};
-  float m_daughter_dca_sig_xy[99]{0};
+  std::vector<float> m_daughter_dca;
+  std::vector<float> m_daughter_dca_xy;
+  std::vector<float> m_daughter_dca_sig;
+  std::vector<float> m_daughter_dca_sig_xy;
 
   float m_calculated_vertex_x{-1};
   float m_calculated_vertex_y{-1};
@@ -240,10 +242,10 @@ class KFParticle_nTuple
   std::vector<float> allPV_z;
   std::vector<float> allPV_mother_PV_DCA;
   std::vector<float> allPV_mother_PV_DCA_StdDev;
-  std::vector<float> allPV_daughter_PV_DCA[maxTracks];
-  std::vector<float> allPV_daughter_PV_DCA_StdDev[maxTracks];
-  std::vector<float> allPV_intermediates_PV_DCA[maxTracks];
-  std::vector<float> allPV_intermediates_PV_DCA_StdDev[maxTracks];
+  std::vector<std::vector<float>> allPV_daughter_PV_DCA;
+  std::vector<std::vector<float>> allPV_daughter_PV_DCA_StdDev;
+  std::vector<std::vector<float>> allPV_intermediates_PV_DCA;
+  std::vector<std::vector<float>> allPV_intermediates_PV_DCA_StdDev;
 };
 
 #endif

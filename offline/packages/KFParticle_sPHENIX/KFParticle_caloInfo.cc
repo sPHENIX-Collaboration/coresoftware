@@ -835,6 +835,32 @@ void KFParticle_caloInfo::Get5x5CellInfo(
   }
 }
 
+void KFParticle_caloInfo::resize(int nTracks)
+{
+  // Same start values as the fixed arrays had: element 0 NaN, the rest 0 ({NaN} initialised only element 0)
+  const auto n = static_cast<size_t>(nTracks);
+  for (std::vector<float> *buffer : {&detector_emcal_deltaphi, &detector_emcal_deltaeta, &detector_emcal_deltaz, &detector_emcal_energy_3x3, &detector_emcal_energy_5x5, &detector_emcal_cluster_energy, &detector_emcal_cluster_prob, &detector_ihcal_deltaphi, &detector_ihcal_deltaeta, &detector_ihcal_energy_3x3, &detector_ihcal_energy_5x5, &detector_ihcal_cluster_energy, &detector_ohcal_deltaphi, &detector_ohcal_deltaeta, &detector_ohcal_energy_3x3, &detector_ohcal_energy_5x5, &detector_ohcal_cluster_energy, &detector_emcal_projection_z, &detector_emcal_projection_eta, &detector_emcal_projection_phi, &detector_emcal_cluster_z, &detector_emcal_cluster_eta, &detector_emcal_cluster_phi, &detector_emcal_chi2})
+  {
+    buffer->assign(n, 0);
+    if (n > 0)
+    {
+      buffer->front() = std::numeric_limits<float>::quiet_NaN();
+    }
+  }
+  for (std::vector<unsigned int> *buffer : {&detector_emcal_ntowers})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<std::vector<unsigned int>> *buffer : {&detector_emcal_5x5Cell_Phi, &detector_emcal_5x5Cell_Eta})
+  {
+    buffer->assign(n, {});
+  }
+  for (std::vector<std::vector<float>> *buffer : {&detector_emcal_5x5Cell_E})
+  {
+    buffer->assign(n, {});
+  }
+}
+
 void KFParticle_caloInfo::clear(int nTracks)
 {
   for (int i = 0; i < nTracks; ++i)

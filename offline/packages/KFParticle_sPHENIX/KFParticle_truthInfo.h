@@ -46,13 +46,14 @@ class KFParticle_truthInfo
   int getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id);
   void clear(int nTracks);
 
+  // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
+  void resize(int nTracks);
+
  private:
   static GlobalVertex *getVertex(unsigned int vertex_id, GlobalVertexMap *vertexmap);
   PHG4Particle *getTruthTrack(SvtxTrack *thisTrack, PHCompositeNode *topNode);
   void fillGeant4Branch(PHG4Particle *particle, int daughter_id);
   void fillHepMCBranch(HepMC::GenParticle *particle, int daughter_id);
-
-  static constexpr int maxTracks{KFParticle_util::maxTracks};
 
   const KFParticle_Config &m_config;
 
@@ -71,28 +72,28 @@ class KFParticle_truthInfo
   PHHepMCGenEventMap *m_geneventmap{nullptr};
   PHHepMCGenEvent *m_genevt{nullptr};
 
-  float m_true_daughter_vertex_x[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_vertex_y[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_vertex_z[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_ip[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_ip_xy[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_px[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_py[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_pz[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_p[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_pt[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  int m_true_daughter_id[maxTracks]{std::numeric_limits<int>::quiet_NaN()};
-  float m_true_daughter_pv_x[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_pv_y[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
-  float m_true_daughter_pv_z[maxTracks]{std::numeric_limits<float>::quiet_NaN()};
+  std::vector<float> m_true_daughter_vertex_x;
+  std::vector<float> m_true_daughter_vertex_y;
+  std::vector<float> m_true_daughter_vertex_z;
+  std::vector<float> m_true_daughter_ip;
+  std::vector<float> m_true_daughter_ip_xy;
+  std::vector<float> m_true_daughter_px;
+  std::vector<float> m_true_daughter_py;
+  std::vector<float> m_true_daughter_pz;
+  std::vector<float> m_true_daughter_p;
+  std::vector<float> m_true_daughter_pt;
+  std::vector<int> m_true_daughter_id;
+  std::vector<float> m_true_daughter_pv_x;
+  std::vector<float> m_true_daughter_pv_y;
+  std::vector<float> m_true_daughter_pv_z;
 
-  std::vector<int> m_true_daughter_track_history_PDG_ID[maxTracks];
-  std::vector<float> m_true_daughter_track_history_PDG_mass[maxTracks];
-  std::vector<float> m_true_daughter_track_history_px[maxTracks];
-  std::vector<float> m_true_daughter_track_history_py[maxTracks];
-  std::vector<float> m_true_daughter_track_history_pz[maxTracks];
-  std::vector<float> m_true_daughter_track_history_pE[maxTracks];
-  std::vector<float> m_true_daughter_track_history_pT[maxTracks];
+  std::vector<std::vector<int>> m_true_daughter_track_history_PDG_ID;
+  std::vector<std::vector<float>> m_true_daughter_track_history_PDG_mass;
+  std::vector<std::vector<float>> m_true_daughter_track_history_px;
+  std::vector<std::vector<float>> m_true_daughter_track_history_py;
+  std::vector<std::vector<float>> m_true_daughter_track_history_pz;
+  std::vector<std::vector<float>> m_true_daughter_track_history_pE;
+  std::vector<std::vector<float>> m_true_daughter_track_history_pT;
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLETRUTHINFO_H

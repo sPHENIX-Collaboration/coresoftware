@@ -262,6 +262,23 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
   }
 }
 
+void KFParticle_detectorInfo::resize(int nTracks)
+{
+  const auto n = static_cast<size_t>(nTracks);
+  for (std::vector<unsigned int> *buffer : {&detector_nHits_MVTX, &detector_nHits_INTT, &detector_nHits_TPC, &detector_nHits_TPOT, &detector_nStates_MVTX, &detector_nStates_INTT, &detector_nStates_TPC, &detector_nStates_TPOT})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<std::vector<float>> *buffer : {&residual_x, &residual_y, &residual_z})
+  {
+    buffer->assign(n, {});
+  }
+  for (std::vector<std::vector<int>> *buffer : {&detector_layer, &mvtx_staveID, &mvtx_chipID, &intt_ladderZID, &intt_ladderPhiID, &tpc_sectorID, &tpc_side})
+  {
+    buffer->assign(n, {});
+  }
+}
+
 void KFParticle_detectorInfo::clear(int nTracks)
 {
   for (int i = 0; i < nTracks; ++i)

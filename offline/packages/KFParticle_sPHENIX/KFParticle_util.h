@@ -27,9 +27,6 @@ namespace KFParticle_util
 {
   // Constants
 
-  // Size of the per-daughter branch arrays
-  inline constexpr int maxTracks{20};
-
   // Speed of light in cm/ps: KFParticle decay times come out as lengths (c*tau, cm), divide by this to get ps
   inline constexpr float speedOfLight{2.99792458e-2};
 
