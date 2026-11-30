@@ -382,7 +382,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
         }
       }
 
-      if (!(dca <= m_config.maxDaughterDCA && dca_xy <= m_config.maxDaughterDCAXY))  // written this way so a NaN DCA still fails
+      if (!(dca <= m_config.maxDaughterDCA && dca_xy <= m_config.maxDaughterDCAXY))
       {
         continue;
       }
