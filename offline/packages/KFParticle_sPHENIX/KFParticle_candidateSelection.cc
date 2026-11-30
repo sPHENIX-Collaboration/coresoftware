@@ -630,35 +630,9 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
 
   for (int i = 0; i < nTracks; ++i)
   {
-    float daughterMass = 0;
-
-    if ((Int_t) vDaughters[i].GetQ() != 0)
-    {
-      // For charged particle, like p+/-, pi+/-, Sigma+/-, etc...
-      // different charged particle has different PDGID
-      // just to protect if they have different mass for different charge
-      // but in EvtGen, there is no C-violation...so this is just a protection
-      daughterMass = constrainMass ? KFParticle_util::getParticleMass((Int_t) vDaughters[i].GetQ() * daughterOrder[i]) : vDaughters[i].GetMass();
-    }
-    else if ((Int_t) vDaughters[i].GetQ() == 0)
-    {
-      // For neutral particle, like pi0, eta, J/psi, etc... who do not have an anti-particle with anti-PDGID
-      // and other neutral particle, like Lambda0/anti-Lambda0 ... who have an anti-particle with anti-PDGID
-      // avoid charge*PDGID=0 case and getting wrong mass
-      daughterMass = constrainMass ? KFParticle_util::getParticleMass(daughterOrder[i]) : vDaughters[i].GetMass();
-    }
-
-    if ((num_remaining_tracks > 0 && i >= m_config.numIntermediateStates) || isIntermediate)
-    {
-      if ((Int_t) vDaughters[i].GetQ() != 0)
-      {
-        daughterMass = KFParticle_util::getParticleMass((Int_t) vDaughters[i].GetQ() * daughterOrder[i]);
-      }
-      else if ((Int_t) vDaughters[i].GetQ() == 0)
-      {
-        daughterMass = KFParticle_util::getParticleMass(daughterOrder[i]);
-      }
-    }
+    // PDG mass for every daughter except an intermediate without constrainMass, which keeps its fitted mass
+    const bool useTableMass = constrainMass || isIntermediate || (num_remaining_tracks > 0 && i >= m_config.numIntermediateStates);
+    const float daughterMass = useTableMass ? KFParticle_util::getParticleMass(daughterOrder[i]) : vDaughters[i].GetMass();
     inputTracks[i].Create(vDaughters[i].Parameters(),
                           vDaughters[i].CovarianceMatrix(),
                           (Int_t) vDaughters[i].GetQ(),
