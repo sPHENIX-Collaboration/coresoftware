@@ -7,7 +7,6 @@
 
 #include <algorithm>  // for remove, stable_sort
 #include <array>
-#include <cstdint>    // for int64_t
 #include <cstddef>    // for size_t
 #include <map>
 #include <numeric>    // for iota
@@ -119,16 +118,12 @@ namespace KFParticle_util
     return nullptr;
   }
 
-  // Branch booking: one value, the leaf named as the branch, the leaf type from the member's type
-  void bookBranch(TTree *tree, const std::string &name, float *address);         // /F
-  void bookBranch(TTree *tree, const std::string &name, int *address);           // /I
-  void bookBranch(TTree *tree, const std::string &name, unsigned int *address);  // /i
-  void bookBranch(TTree *tree, const std::string &name, char *address);          // /B
-  void bookBranch(TTree *tree, const std::string &name, int64_t *address);       // /L
-
-  // The 21 entries of a lower-triangle covariance matrix ([21]/F, buffer size 21)
+  // Branch booking. Single values and std::vectors are booked with TTree::Branch(name, &member), which takes the leaf
+  // type from the member. A fixed-size array needs an explicit leaf list: the entries of a lower-triangle covariance
+  // matrix ([N]/F, buffer size N), 21 for a particle, 6 for a vertex
   void bookCovarianceBranch(TTree *tree, const std::string &name, float (*address)[21]);
   void bookCovarianceBranch(TTree *tree, const std::string &name, std::array<float, 21> *address);
+  void bookCovarianceBranch(TTree *tree, const std::string &name, float (*address)[6]);
 
   // Generic helpers
 

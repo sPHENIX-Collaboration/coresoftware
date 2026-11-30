@@ -62,8 +62,7 @@ bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree 
       }
     }
 
-    std::string branchNameType = branchName + "/O";
-    m_tree->Branch(branchName.c_str(), &m_trigger_bit[i], branchNameType.c_str());
+    m_tree->Branch(branchName.c_str(), &m_trigger_bit[i]);
   }
 
   m_available = true;

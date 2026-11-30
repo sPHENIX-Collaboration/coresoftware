@@ -98,25 +98,25 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
 
 void KFParticle_truthInfo::initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number, bool m_constrain_to_vertex_truthMatch)
 {
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_ID", &m_true_daughter_id[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_ID").c_str(), &m_true_daughter_id[daughter_id]);
   if (m_constrain_to_vertex_truthMatch)
   {
-    KFParticle_util::bookBranch(m_tree, daughter_number + "_true_PV_DCA", &m_true_daughter_ip[daughter_id]);
-    KFParticle_util::bookBranch(m_tree, daughter_number + "_true_PV_DCA_xy", &m_true_daughter_ip_xy[daughter_id]);
+    m_tree->Branch((daughter_number + "_true_PV_DCA").c_str(), &m_true_daughter_ip[daughter_id]);
+    m_tree->Branch((daughter_number + "_true_PV_DCA_xy").c_str(), &m_true_daughter_ip_xy[daughter_id]);
   }
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_px", &m_true_daughter_px[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_py", &m_true_daughter_py[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_pz", &m_true_daughter_pz[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_p", &m_true_daughter_p[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_pT", &m_true_daughter_pt[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_EV_x", &m_true_daughter_vertex_x[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_EV_y", &m_true_daughter_vertex_y[daughter_id]);
-  KFParticle_util::bookBranch(m_tree, daughter_number + "_true_EV_z", &m_true_daughter_vertex_z[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_px").c_str(), &m_true_daughter_px[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_py").c_str(), &m_true_daughter_py[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_pz").c_str(), &m_true_daughter_pz[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_p").c_str(), &m_true_daughter_p[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_pT").c_str(), &m_true_daughter_pt[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_EV_x").c_str(), &m_true_daughter_vertex_x[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_EV_y").c_str(), &m_true_daughter_vertex_y[daughter_id]);
+  m_tree->Branch((daughter_number + "_true_EV_z").c_str(), &m_true_daughter_vertex_z[daughter_id]);
   if (m_constrain_to_vertex_truthMatch)
   {
-    KFParticle_util::bookBranch(m_tree, daughter_number + "_true_PV_x", &m_true_daughter_pv_x[daughter_id]);
-    KFParticle_util::bookBranch(m_tree, daughter_number + "_true_PV_y", &m_true_daughter_pv_y[daughter_id]);
-    KFParticle_util::bookBranch(m_tree, daughter_number + "_true_PV_z", &m_true_daughter_pv_z[daughter_id]);
+    m_tree->Branch((daughter_number + "_true_PV_x").c_str(), &m_true_daughter_pv_x[daughter_id]);
+    m_tree->Branch((daughter_number + "_true_PV_y").c_str(), &m_true_daughter_pv_y[daughter_id]);
+    m_tree->Branch((daughter_number + "_true_PV_z").c_str(), &m_true_daughter_pv_z[daughter_id]);
   }
   m_tree->Branch((daughter_number + "_true_track_history_PDG_ID").c_str(), &m_true_daughter_track_history_PDG_ID[daughter_id]);
   m_tree->Branch((daughter_number + "_true_track_history_PDG_mass").c_str(), &m_true_daughter_track_history_PDG_mass[daughter_id]);
