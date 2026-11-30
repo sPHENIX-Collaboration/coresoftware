@@ -861,11 +861,11 @@ void KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle
   }
 }
 
-std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex, bool constrain_to_vertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const
+std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const
 {
   auto [candidate, isGoodCandidate] = buildMother(vDaughters, daughterOrder, isIntermediate, intermediateNumber, nTracks, constrainMass, required_vertexID, eventData);
 
-  if (constrain_to_vertex && isGoodCandidate && !isIntermediate)
+  if (m_config.constrainToPrimaryVertex && isGoodCandidate && !isIntermediate)
   {
     if (m_config.requireTrackVertexBunchCrossingMatch && m_config.bunchCrossingMode != BunchCrossingMode::Mixed)
     {

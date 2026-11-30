@@ -326,7 +326,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
               for (const auto &i_pv : eventData.primaryVertices)
               {
                 auto [candidate, isGood] = getCombination(motherDecayProducts.data(), uniqueCombination.data(), i_pv,
-                                                          m_config.constrainToPrimaryVertex, false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, required_unique_vertexID, eventData);
+                                                          false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, required_unique_vertexID, eventData);
 
                 if (isGood)
                 {
@@ -373,7 +373,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
 
             if (!goodCandidates.empty())
             {
-              int bestCombinationIndex = selectBestCombination(m_config.constrainToPrimaryVertex, false, goodCandidates, goodVertex);
+              int bestCombinationIndex = selectBestCombination(false, goodCandidates, goodVertex);
 
               selectedMotherAdv.push_back(goodCandidates[bestCombinationIndex]);
               if (m_config.constrainToPrimaryVertex)
@@ -447,7 +447,7 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
       for (const auto &pv : eventData.primaryVertices)  // Loop over all PVs in the event
       {
         int *PDGIDofFirstParticleInCombination = uniqueCombination.data();
-        auto [candidate, isGood] = getCombination(daughterTracks.data(), PDGIDofFirstParticleInCombination, pv, m_config.constrainToPrimaryVertex,
+        auto [candidate, isGood] = getCombination(daughterTracks.data(), PDGIDofFirstParticleInCombination, pv,
                                                   isIntermediate, intermediateNumber, nTracks, constrainMass, required_unique_vertexID, eventData);
         if (isIntermediate && isGood)
         {
@@ -478,7 +478,7 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
 
     if (!goodCandidates.empty())
     {
-      int bestCombinationIndex = selectBestCombination(fixToPV, isIntermediate, goodCandidates, goodVertex);
+      int bestCombinationIndex = selectBestCombination(isIntermediate, goodCandidates, goodVertex);
 
       selectedMotherCand.push_back(goodCandidates[bestCombinationIndex]);
       if (fixToPV)
@@ -503,11 +503,11 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
   }
 }
 
-int KFParticle_eventReconstruction::selectBestCombination(bool PVconstraint, bool isAnInterMother,
+int KFParticle_eventReconstruction::selectBestCombination(bool isIntermediate,
                                                           const std::vector<KFParticle> &possibleCandidates,
                                                           const std::vector<KFParticle> &possibleVertex) const
 {
-  const bool byMassError = !PVconstraint || isAnInterMother || m_config.selectMotherByMassError;
+  const bool byMassError = !m_config.constrainToPrimaryVertex || isIntermediate || m_config.selectMotherByMassError;
   auto score = [&](unsigned int i) -> float
   {
     if (byMassError)

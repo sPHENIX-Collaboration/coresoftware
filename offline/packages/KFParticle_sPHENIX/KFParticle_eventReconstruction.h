@@ -79,7 +79,7 @@ class KFParticle_eventReconstruction : public KFParticle_candidateSelection
                          bool isIntermediate, int intermediateNumber, bool constrainMass, KFParticle_eventData &eventData) const;
 
   /// Method to chose best candidate from a selection of common SV's
-  int selectBestCombination(bool PVconstraint, bool isAnInterMother,
+  int selectBestCombination(bool isIntermediate,
                             const std::vector<KFParticle> &possibleCandidates,
                             const std::vector<KFParticle> &possibleVertex) const;
 
