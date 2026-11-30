@@ -18,8 +18,8 @@ class SvtxTrackMap;
 
 /**
  * The DST nodes the reconstruction reads, fetched once per event in process_event and passed to createDecay.
- * InitRun also calls fetch() once and aborts if a required node is missing, so the pointers are not checked
- * again during the event.
+ * InitRun also calls fetch() once and aborts if a required node is missing, so the reconstruction does not
+ * check the pointers again.
  */
 struct KFParticle_eventNodes
 {

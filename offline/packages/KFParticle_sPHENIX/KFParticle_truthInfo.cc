@@ -393,7 +393,7 @@ void KFParticle_truthInfo::getHepMCInfo(PHG4Particle *g4particle, int daughter_i
 
 void KFParticle_truthInfo::resize(int nTracks)
 {
-  // Same start values as the fixed arrays had: element 0 NaN, the rest 0 ({NaN} initialised only element 0)
+  // Element 0 starts as NaN, the rest as 0 (the start values of the fixed arrays these replaced)
   const auto n = static_cast<size_t>(nTracks);
   for (std::vector<float> *buffer : {&m_true_daughter_vertex_x, &m_true_daughter_vertex_y, &m_true_daughter_vertex_z, &m_true_daughter_ip, &m_true_daughter_ip_xy, &m_true_daughter_px, &m_true_daughter_py, &m_true_daughter_pz, &m_true_daughter_p, &m_true_daughter_pt, &m_true_daughter_pv_x, &m_true_daughter_pv_y, &m_true_daughter_pv_z})
   {

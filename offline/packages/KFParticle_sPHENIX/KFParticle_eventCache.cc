@@ -195,7 +195,7 @@ KFParticle_eventData KFParticle_eventData::make(const KFParticle_eventNodes &nod
     return svtxTrack->get_silicon_seed() == nullptr;
   };
 
-  // every track, not only the daughters: the tables answer for any track id, as the track map did
+  // every track, not only the daughters, so the tables answer for any track id
   for (const auto &[id, track] : *nodes.trackMap)
   {
     eventData.crossingsById[static_cast<int>(id)] = {track->get_crossing()};

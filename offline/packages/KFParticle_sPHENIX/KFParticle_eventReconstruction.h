@@ -58,7 +58,7 @@ class KFParticle_eventReconstruction : public KFParticle_candidateSelection
                        const std::vector<int> &goodTrackIndexBasic,
                        KFParticle_eventData &eventData) const;
 
-  /// Used to reconstruct more complicated decays with up to four intermediate states
+  /// Used to reconstruct more complicated decays with intermediate states
   void buildChain(std::vector<KFParticle> &selectedMotherAdv,
                   std::vector<KFParticle> &selectedVertexAdv,
                   std::vector<std::vector<KFParticle>> &selectedDaughtersAdv,

@@ -183,7 +183,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
   };
 
   const bool nTuple = m_config.saveOutput;
-  const bool dEdx = m_config.usePID || (nTuple && m_config.dEdxInfo);  // KFParticle_util::get_dEdx; without these every track gets dE/dx -1
+  const bool dEdx = m_config.usePID || (nTuple && m_config.dEdxInfo);  // nodes read by KFParticle_util::get_dEdx; without them every track gets dE/dx -1
   const bool notQuiet = Verbosity() > VERBOSITY_QUIET;                 // for nodes absent in every simulation job (GL1 etc.)
 
   if (dEdx || (nTuple && m_config.detectorInfo))

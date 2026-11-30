@@ -219,7 +219,7 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode *topNode)
     KFParticle_util::bookCovarianceBranch(m_tree, daughter_number + "_Covariance", &m_calculated_daughter_cov[i]);
     if (m_config.dEdxInfo)
     {
-      m_tree->Branch((daughter_number + "_calculated_dEdx").c_str(), &m_calculated_daughter_dedx[i]);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
+      m_tree->Branch((daughter_number + "_calculated_dEdx").c_str(), &m_calculated_daughter_dedx[i]);
     }
     // m_tree->Branch(TString(daughter_number) + "_expected_pion_dEdx", &m_calculated_daughter_expected_dedx_pion[i], TString(daughter_number) + "_expected_pion_dEdx/F");
     // m_tree->Branch(TString(daughter_number) + "_expected_kaon_dEdx", &m_calculated_daughter_expected_dedx_kaon[i], TString(daughter_number) + "_expected_kaon_dEdx/F");
@@ -515,7 +515,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
     if (m_config.dEdxInfo)
     {
-      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(dedxNodes, daughters[i]);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
+      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(dedxNodes, daughters[i]);
     }
     // m_calculated_daughter_expected_dedx_pion[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 211);
     // m_calculated_daughter_expected_dedx_kaon[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 321);
@@ -604,8 +604,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     m_calculated_vertex_chi2 = vertex_fillbranch.GetChi2();
     m_calculated_vertex_ndof = vertex_fillbranch.GetNDF();
 
-    // only a real PV has a beam crossing to look up
-    // (this otherwise crashes if m_config.useFakePrimaryVertex is true in an event with no real vertices)
+    // a fake PV has no DST vertex, so no beam crossing
     m_calculated_vertex_ID = m_config.useFakePrimaryVertex ? KFParticle_util::noPVCrossing : KFParticle_util::getPVCrossing(topNode, vertex_fillbranch, m_config);
     for (int j = 0; j < 6; ++j)
     {

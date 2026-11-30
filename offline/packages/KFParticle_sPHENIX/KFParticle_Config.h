@@ -57,15 +57,14 @@ struct KFParticle_Config
   bool useCentrality = false;
   bool dEdxInfo = false;
 
-  // Input node: the name to read (set through the setters in KFParticle_sPHENIX) and, if that is missing, the fallbacks
-  // to try in order (no setter). Read through KFParticle_util::getNode.
+  // Input node: the name to read and, if it is missing, the fallbacks to try in order. Read through KFParticle_util::getNode
   struct NodeName
   {
     std::string name;
     std::vector<std::string> fallbacks;
   };
 
-  // Input nodes and primary vertex source. These are required: no fallback, InitRun aborts if one is missing
+  // Input nodes and primary vertex source. Required, no fallback: InitRun aborts if one is missing (a fake PV needs only the track map)
   NodeName trackMapNode{"SvtxTrackMap", {}};  // also the map the DST output copies tracks from
   NodeName vertexMapNode{"SvtxVertexMap", {}};
   NodeName mbdVertexMapNode{"MbdVertexMap", {}};        // with useMbdVertex
@@ -100,7 +99,7 @@ struct KFParticle_Config
   float trackMinPt = 0;
   float trackMaxPt = 5e3;
   float trackMaxPtChi2 = std::numeric_limits<float>::max();
-  float trackMinPVDCAXY = -100;      // minimum over all PVs
+  float trackMinPVDCAXY = -100;      // minimum over the PVs in the track's bunch crossing
   float trackMinPVDCAStdDevXY = -1;  // XY significance
   float trackMinPVDCA = -1;
   float trackMinPVDCAStdDev = -1;  // 3D: chi2 units (9 = 3 sigma)
@@ -157,7 +156,7 @@ struct KFParticle_Config
   std::vector<std::pair<float, float>> intermediateDecayLengthRangeXY;
   std::vector<std::pair<float, float>> intermediateDecayTimeRange;
   std::vector<std::pair<float, float>> intermediateDecayTimeRangeXY;
-  // PV DCA windows, read by evtReco. A setIntermediateMin… setter also sizes the matching max list (new entries: no cut)
+  // PV DCA windows, read by getCandidateDecay. A setIntermediateMin… setter also sizes the matching max list (new entries: no cut)
   std::vector<float> intermediateMinPVDCA;
   std::vector<float> intermediateMaxPVDCA;
   std::vector<float> intermediateMinPVDCAStdDev;  // 3D: chi2 units (9 = 3 sigma)
