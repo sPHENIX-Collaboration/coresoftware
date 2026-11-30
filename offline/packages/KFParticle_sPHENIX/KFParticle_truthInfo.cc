@@ -28,7 +28,6 @@
 
 #include <KFParticle.h>  // for KFParticle
 
-#include <TSystem.h>  // for gSystem->Exit()
 #include <TTree.h>    // for TTree
 
 #include <HepMC/GenEvent.h>       // for GenEvent::particle_con...
@@ -39,7 +38,7 @@
 
 #include <algorithm>  // for find
 #include <cmath>      // for pow, sqrt
-#include <cstdlib>    // for abs, exit
+#include <cstdlib>    // for abs
 #include <iostream>   // for operator<<, endl
 #include <iterator>   // for begin, end
 #include <set>
@@ -67,11 +66,7 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
   SvtxPHG4ParticleMap *dst_reco_truth_map = findNode::getClass<SvtxPHG4ParticleMap>(topNode, "SvtxPHG4ParticleMap");
   if (dst_reco_truth_map)
   {
-    m_truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");
-    if (!m_truthinfo)
-    {
-      std::cout << "KFParticle truth matching: G4TruthInfo does not exist" << std::endl;
-    }
+    m_truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");  // missing: reported once in InitRun
 
     const auto &truth_set = dst_reco_truth_map->get(thisTrack->get_id());
     if (m_truthinfo && !truth_set.empty())
@@ -81,10 +76,8 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
       particle = m_truthinfo->GetParticle(best_truth_id);
     }
   }
-  else
+  else  // no SvtxPHG4ParticleMap (reported once in InitRun): best match by clusters
   {
-    std::cout << __FILE__ << ": SvtxPHG4ParticleMap not found, reverting to max_truth_particle_by_nclusters()" << std::endl;
-
     if (!m_svtx_evalstack)
     {
       m_svtx_evalstack = new SvtxEvalStack(topNode);
@@ -141,34 +134,20 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
   float true_p;
   float true_pt;
 
+  // InitRun aborts without the track map and (unless a fake PV is used) the vertex maps; a GlobalVertexMap
+  // missing with dontUseGlobalVertex is reported there once and handled below
   auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
-  if (!dst_trackmap)
-  {
-    std::cout << "KFParticle truth matching: " << m_config.trackMapNodeName << " does not exist" << std::endl;
-  }
 
   if (m_config.useMbdVertex)
   {
     dst_mbdvertexmap = findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap");
-    if (!dst_mbdvertexmap)
-    {
-      std::cout << "KFParticle truth matching: MbdVertexMap does not exist" << std::endl;
-    }
   }
   else
   {
     dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
-    if (!dst_vertexmap)
-    {
-      std::cout << "KFParticle truth matching: " << m_config.vertexMapNodeName << " does not exist" << std::endl;
-    }
   }
 
   auto *globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
-  if (!globalvertexmap)
-  {
-    std::cout << "KFParticle truth matching: GlobalVertexMap does not exist" << std::endl;
-  }
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
   g4particle = getTruthTrack(track, topNode);
@@ -215,7 +194,10 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
     GlobalVertex *recoVertex = globalvertexmap ? getVertex(kfvertex.Id(), globalvertexmap) : nullptr;
     if (!recoVertex)
     {
-      std::cout << "KFParticle truth matching: reconstructed vertex " << kfvertex.Id() << " not found, no true PV DCA" << std::endl;
+      if (globalvertexmap)  // a missing map is reported once in InitRun
+      {
+        std::cout << "KFParticle truth matching: reconstructed vertex " << kfvertex.Id() << " not found, no true PV DCA" << std::endl;
+      }
       m_true_daughter_ip[daughter_id] = -99.;
       m_true_daughter_ip_xy[daughter_id] = -99.;
       m_true_daughter_pv_x[daughter_id] = -99.;
@@ -362,11 +344,9 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   dummyParticle.set_generated_mass(0.);
 
   auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
-  if (!dst_trackmap)
+  if (!dst_trackmap)  // unreachable: InitRun aborts without the track map
   {
-    std::cout << "KFParticle truth matching: " << m_config.trackMapNodeName << " does not exist" << std::endl;
-    gSystem->Exit(1);
-    exit(1);
+    return 0;
   }
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
@@ -382,10 +362,8 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   }
 
   m_geneventmap = findNode::getClass<PHHepMCGenEventMap>(topNode, "PHHepMCGenEventMap");
-  if (!m_geneventmap)
+  if (!m_geneventmap)  // reported once in InitRun: no mother information
   {
-    std::cout << "KFParticle truth matching: Missing node PHHepMCGenEventMap" << std::endl;
-    std::cout << "You will have no mother information" << std::endl;
     fillHepMCBranch(&dummyParticle, daughter_id);
     return 0;
   }
@@ -404,11 +382,7 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   // This can happen if you limit the decay volume in the generator
   if (g4particle->get_parent_id() != 0)
   {
-    m_truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");
-    if (!m_truthinfo)
-    {
-      std::cout << "KFParticle truth matching: G4TruthInfo does not exist" << std::endl;
-    }
+    m_truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");  // missing: reported once in InitRun
     while (m_truthinfo && g4particle->get_parent_id() != 0)
     {
       PHG4Particle *parent = m_truthinfo->GetParticle(g4particle->get_parent_id());

@@ -11,7 +11,6 @@
 #include <globalvertex/SvtxVertexMap.h>
 #include <phool/PHNodeIterator.h>  // for PHNodeIterator
 #include <phool/getClass.h>
-#include <phool/phool.h>  // for PHWHERE
 #include <qautils/QAHistManagerDef.h>
 #include <trackbase_historic/SvtxTrack.h>
 #include <trackbase_historic/SvtxTrackMap.h>
@@ -646,7 +645,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
   m_sv_mass = calc_secondary_vertex_mass_noPID(daughters);
 
   getTracksFromBC(topNode, m_calculated_daughter_bunch_crossing[0], m_config.vertexMapNodeName, m_multiplicity, m_nPVs);
-  m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, m_calculated_daughter_bunch_crossing[0], m_config.verbosity);
+  m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, m_calculated_daughter_bunch_crossing[0]);
   // cannot retrieve vertex map info from fake PV, hence the second condition
   if (m_config.constrainToPrimaryVertex && !m_config.useFakePrimaryVertex)
   {
@@ -930,9 +929,8 @@ int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFPar
   {
     auto *dst_globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
     auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMN);
-    if (!dst_globalvertexmap || !dst_vertexmap)
+    if (!dst_globalvertexmap || !dst_vertexmap)  // unreachable: both are required in this mode, InitRun aborts without them
     {
-      std::cout << "Can't continue in KFParticle_nTuple::getTracksFromVertex" << std::endl;
       return 0;
     }
     auto *associated_gvertex = dst_globalvertexmap->get(vertex.Id());
@@ -965,16 +963,12 @@ int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFPar
   return 0;
 }
 
-int KFParticle_nTuple::getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, int verbosity)
+int KFParticle_nTuple::getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing)
 {
   auto *m_siliconSeeds = findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");
   //auto clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
-  if (!m_siliconSeeds)
+  if (!m_siliconSeeds)  // reported once in InitRun (unless VERBOSITY_QUIET)
   {
-    if (verbosity > 0)
-    {
-      std::cout << PHWHERE << " ERROR: Can't find SiliconTrackSeedContainer " << std::endl;
-    }
     return -1;
   }
   //if (!clustermap)

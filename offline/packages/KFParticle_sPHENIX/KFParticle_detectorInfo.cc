@@ -21,7 +21,6 @@
 
 #include <TTree.h>  // for TTree
 
-#include <iostream>  // for operator<<, endl
 #include <limits>
 #include <map>
 #include <string>
@@ -99,27 +98,15 @@ void KFParticle_detectorInfo::initializeSubDetectorBranches(TTree *m_tree, const
 
 void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id)
 {
+  // InitRun aborts without the track map; a missing geometry or cluster map is reported there once and handled below
   auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
-  if (!dst_trackmap)
-  {
-    std::cout << "KFParticle truth matching: " << m_config.trackMapNodeName << " does not exist" << std::endl;
-  }
 
-  std::string geoName = "ActsGeometry";
-  auto *geometry = findNode::getClass<ActsGeometry>(topNode, geoName);
-  if (!geometry)
-  {
-    std::cout << "KFParticle detector info: " << geoName << " does not exist" << std::endl;
-  }
+  auto *geometry = findNode::getClass<ActsGeometry>(topNode, "ActsGeometry");
 
   auto *dst_clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER");
   if (!dst_clustermap)
   {
     dst_clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
-    if (!dst_clustermap)
-    {
-      std::cout << "KFParticle detector info: TRKR_CLUSTER does not exist" << std::endl;
-    }
   }
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
@@ -228,7 +215,7 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
     }
   }
 
-  if (!dst_clustermap || !geometry)  // reported above; the states can't be read without them
+  if (!dst_clustermap || !geometry)  // reported once in InitRun; the states can't be read without them
   {
     return;
   }

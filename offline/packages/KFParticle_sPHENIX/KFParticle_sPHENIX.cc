@@ -22,8 +22,6 @@
 #include "KFParticle_sPHENIX.h"
 #include "KFParticle_eventData.h"
 
-#include <centrality/CentralityInfo.h>
-
 #include <globalvertex/MbdVertex.h>
 #include <globalvertex/MbdVertexMap.h>
 #include <globalvertex/SvtxVertexMap.h>
@@ -31,6 +29,7 @@
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
+#include <phool/PHNodeIterator.h>
 #include <phool/getClass.h>
 #include <ffaobjects/EventHeader.h>
 #include <ffarawobjects/Gl1Packet.h>
@@ -53,6 +52,8 @@
 #include <filesystem>
 #include <iostream>  // for operator<<, endl, basi...
 #include <map>       // for map
+#include <string>
+#include <vector>
 
 class PHCompositeNode;
 
@@ -121,9 +122,61 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
   getField();
 
-  if (m_config.useCentrality && !findNode::getClass<CentralityInfo>(topNode, "CentralityInfo"))
+  // Nodes of the optional features: warned once here, the features fill defaults when they are missing
+  PHNodeIterator nodeIter(topNode);
+  auto warnIfMissing = [&nodeIter](const std::string &type, const std::string &name, const std::string &fallback = "")
   {
-    std::cout << "KFParticle - [WARNING] - can't find CentralityInfo node CentralityInfo" << std::endl;
+    if (!nodeIter.findFirst(name) && (fallback.empty() || !nodeIter.findFirst(fallback)))
+    {
+      std::cout << "KFParticle - [WARNING] - can't find " << type << " node " << name << (fallback.empty() ? "" : " or " + fallback) << std::endl;
+    }
+  };
+
+  const bool nTuple = m_config.saveOutput;
+  const bool dEdx = m_config.usePID || (nTuple && m_config.dEdxInfo);  // KFParticle_util::get_dEdx; without these every track gets dE/dx -1
+  const bool notQuiet = Verbosity() > VERBOSITY_QUIET;  // for nodes absent in every simulation job (GL1 etc.)
+
+  if (dEdx || (nTuple && m_config.detectorInfo))
+  {
+    warnIfMissing("TrkrClusterContainer", "TRKR_CLUSTER", "TRKR_CLUSTER_SEED");
+    warnIfMissing("ActsGeometry", "ActsGeometry");
+  }
+  if (dEdx)
+  {
+    warnIfMissing("PHG4TpcGeomContainer", "TPCGEOMCONTAINER");
+  }
+  if (nTuple && m_config.truthMatching)
+  {
+    warnIfMissing("SvtxPHG4ParticleMap", "SvtxPHG4ParticleMap");
+    warnIfMissing("PHG4TruthInfoContainer", "G4TruthInfo");
+    warnIfMissing("PHHepMCGenEventMap", "PHHepMCGenEventMap");
+    if (m_config.constrainToPrimaryVertex && m_config.dontUseGlobalVertex)  // otherwise required, checked above
+    {
+      warnIfMissing("GlobalVertexMap", "GlobalVertexMap");
+    }
+  }
+  if (nTuple && m_config.caloInfo)  // EMCal only; the HCal reads are unused
+  {
+    warnIfMissing("RawClusterContainer", "CLUSTERINFO_CEMC");
+    warnIfMissing("RawTowerGeomContainer", "TOWERGEOM_CEMC");
+    warnIfMissing("TowerInfoContainer", "TOWERINFO_CALIB_CEMC");
+  }
+  if (nTuple && (m_config.triggerInfo || notQuiet))  // the trigger branches need it; otherwise only the BCO
+  {
+    warnIfMissing("Gl1Packet", "GL1RAWHIT", "GL1Packet");
+  }
+  if (nTuple && m_config.triggerInfo)
+  {
+    warnIfMissing("TriggerRunInfo", "TriggerRunInfo");
+  }
+  if (nTuple && notQuiet)  // run/event number and silicon-seed multiplicity; defaults if missing
+  {
+    warnIfMissing("EventHeader", "EventHeader");
+    warnIfMissing("TrackSeedContainer", "SiliconTrackSeedContainer");
+  }
+  if (m_config.useCentrality)
+  {
+    warnIfMissing("CentralityInfo", "CentralityInfo");
   }
 
   return 0;
