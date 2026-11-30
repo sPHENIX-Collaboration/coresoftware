@@ -67,7 +67,7 @@ class KFParticle_candidateSelection
   std::vector<std::vector<int>> appendTracksToIntermediates(const KFParticle_eventData &eventData, KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks) const;
 
   std::tuple<KFParticle, bool> getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex,
-                                              bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const;
+                                              bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const;
 
   /// Loads the dE/dx bands for the PID cut; false if the file can't be opened or a band is missing
   bool init_dEdx_fits();
@@ -86,9 +86,9 @@ class KFParticle_candidateSelection
                                             std::vector<std::vector<int>> goodTracksThatMeet,
                                             int nRequiredTracks, unsigned int nProngs) const;
 
-  std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const;
+  std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const;
 
-  void constrainToVertex(const KFParticle &particle, bool &goodCandidate, const KFParticle &vertex) const;
+  bool constrainToVertex(const KFParticle &particle, const KFParticle &vertex) const;
 
   double get_dEdx_fitValue(float momentum, int PID) const;
 

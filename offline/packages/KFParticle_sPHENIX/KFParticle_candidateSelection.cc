@@ -115,7 +115,6 @@ KFParticle KFParticle_candidateSelection::makeParticle(const SvtxTrack *track) c
   kfp_particle.Create(f_trackParameters, f_trackCovariance, (Int_t) track->get_charge(), -1);
   kfp_particle.NDF() = track->get_ndf();
   kfp_particle.Chi2() = track->get_chisq();
-  kfp_particle.SetId(track->get_id());
 
   return kfp_particle;
 }
@@ -583,7 +582,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
 
 std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFParticle vDaughters[], int daughterOrder[],
                                                                         bool isIntermediate, int intermediateNumber, int nTracks,
-                                                                        bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const
+                                                                        bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const
 {
   KFParticle mother;
   std::vector<KFParticle> inputTracks(nTracks);
@@ -592,7 +591,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
 
   bool daughterMassCheck = true;
   int particlesWithPID[] = {11, 211, 321, 2212};
-  float unique_vertexID = 0;
+  float chargeMassSum = 0;
 
   for (int i = 0; i < nTracks; ++i)
   {
@@ -629,7 +628,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
 
     mother.AddDaughter(inputTracks[i]);
     mother.AddDaughterId(vDaughters[i].Id());
-    unique_vertexID += (Int_t) vDaughters[i].GetQ() * KFParticle_util::getParticleMass(daughterOrder[i]);
+    chargeMassSum += (Int_t) vDaughters[i].GetQ() * KFParticle_util::getParticleMass(daughterOrder[i]);
   }
 
   if (isIntermediate)
@@ -641,8 +640,8 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
     mother.SetPDG(KFParticle_util::getParticleID(m_config.motherName));
   }
 
-  const bool chargeCheck = m_config.chargeConjugate ? std::abs(unique_vertexID) == std::abs(required_vertexID)
-                                                    : unique_vertexID == required_vertexID;
+  const bool chargeCheck = m_config.chargeConjugate ? std::abs(chargeMassSum) == std::abs(requiredChargeMassSum)
+                                                    : chargeMassSum == requiredChargeMassSum;
 
   for (int j = 0; j < nTracks; ++j)
   {
@@ -788,7 +787,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
   return std::make_tuple(mother, goodCandidate);
 }
 
-void KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle, bool &goodCandidate, const KFParticle &vertex) const
+bool KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle, const KFParticle &vertex) const
 {
   KFParticle particleCopy = particle;
   particleCopy.SetProductionVertex(vertex);
@@ -823,20 +822,20 @@ void KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle
   calculated_decayTime /= KFParticle_util::speedOfLight;
   calculated_decayTime_xy /= KFParticle_util::speedOfLight;  // The pseudo-proper decay time is returned as a length (c*tau), convert it to a time like the 3D one
 
-  goodCandidate = calculated_fdchi2 >= m_config.motherMinFDChi2 &&
-                  calculated_PV_dca <= m_config.motherMaxPVDCA &&
-                  calculated_PV_dca_stddev <= m_config.motherMaxPVDCAStdDev &&
-                  calculated_PV_dca_xy <= m_config.motherMaxPVDCAXY &&
-                  calculated_PV_dca_stddev_xy <= m_config.motherMaxPVDCAStdDevXY &&
-                  calculated_decay_time_significance >= m_config.motherMinDecayTimeSignificance &&
-                  calculated_decay_length_significance >= m_config.motherMinDecayLengthSignificance &&
-                  calculated_decay_length_xy_significance >= m_config.motherMinDecayLengthSignificanceXY &&
-                  KFParticle_util::isInRange(m_config.motherMinDIRA, calculated_dira, m_config.motherMaxDIRA) &&
-                  KFParticle_util::isInRange(m_config.motherMinDIRAXY, calculated_dira_xy, m_config.motherMaxDIRAXY) &&
-                  KFParticle_util::isInRange(m_config.motherMinDecayTime, calculated_decayTime, m_config.motherMaxDecayTime) &&
-                  KFParticle_util::isInRange(m_config.motherMinDecayTimeXY, calculated_decayTime_xy, m_config.motherMaxDecayTimeXY) &&
-                  KFParticle_util::isInRange(m_config.motherMinDecayLength, calculated_decayLength, m_config.motherMaxDecayLength) &&
-                  KFParticle_util::isInRange(m_config.motherMinDecayLengthXY, calculated_decayLength_xy, m_config.motherMaxDecayLengthXY);
+  const bool goodCandidate = calculated_fdchi2 >= m_config.motherMinFDChi2 &&
+                             calculated_PV_dca <= m_config.motherMaxPVDCA &&
+                             calculated_PV_dca_stddev <= m_config.motherMaxPVDCAStdDev &&
+                             calculated_PV_dca_xy <= m_config.motherMaxPVDCAXY &&
+                             calculated_PV_dca_stddev_xy <= m_config.motherMaxPVDCAStdDevXY &&
+                             calculated_decay_time_significance >= m_config.motherMinDecayTimeSignificance &&
+                             calculated_decay_length_significance >= m_config.motherMinDecayLengthSignificance &&
+                             calculated_decay_length_xy_significance >= m_config.motherMinDecayLengthSignificanceXY &&
+                             KFParticle_util::isInRange(m_config.motherMinDIRA, calculated_dira, m_config.motherMaxDIRA) &&
+                             KFParticle_util::isInRange(m_config.motherMinDIRAXY, calculated_dira_xy, m_config.motherMaxDIRAXY) &&
+                             KFParticle_util::isInRange(m_config.motherMinDecayTime, calculated_decayTime, m_config.motherMaxDecayTime) &&
+                             KFParticle_util::isInRange(m_config.motherMinDecayTimeXY, calculated_decayTime_xy, m_config.motherMaxDecayTimeXY) &&
+                             KFParticle_util::isInRange(m_config.motherMinDecayLength, calculated_decayLength, m_config.motherMaxDecayLength) &&
+                             KFParticle_util::isInRange(m_config.motherMinDecayLengthXY, calculated_decayLength_xy, m_config.motherMaxDecayLengthXY);
 
   if (m_config.verbosity >= 10)
   {
@@ -859,11 +858,12 @@ void KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle
       KFParticle_util::printSelectionCheck("Mother Decay Length xy Significance", m_config.motherMinDecayLengthSignificanceXY, calculated_decay_length_xy_significance, std::numeric_limits<float>::max());
     }
   }
+  return goodCandidate;
 }
 
-std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const
+std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const
 {
-  auto [candidate, isGoodCandidate] = buildMother(vDaughters, daughterOrder, isIntermediate, intermediateNumber, nTracks, constrainMass, required_vertexID, eventData);
+  auto [candidate, isGoodCandidate] = buildMother(vDaughters, daughterOrder, isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, eventData);
 
   if (m_config.constrainToPrimaryVertex && isGoodCandidate && !isIntermediate)
   {
@@ -874,7 +874,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFPar
 
     if (isGoodCandidate)
     {
-      constrainToVertex(candidate, isGoodCandidate, primaryVertex.vertex);
+      isGoodCandidate = constrainToVertex(candidate, primaryVertex.vertex);
     }
   }
   return std::make_tuple(candidate, isGoodCandidate);

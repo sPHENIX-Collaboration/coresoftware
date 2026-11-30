@@ -599,9 +599,9 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     m_calculated_vertex_chi2 = vertex_fillbranch.GetChi2();
     m_calculated_vertex_ndof = vertex_fillbranch.GetNDF();
 
-    // it only makes sense to calculate PVID for non-fake vertex
+    // only a real PV has a beam crossing to look up
     // (this otherwise crashes if m_config.useFakePrimaryVertex is true in an event with no real vertices)
-    m_calculated_vertex_ID = m_config.useFakePrimaryVertex ? -100 : KFParticle_util::getPVID(topNode, vertex_fillbranch, m_config);  // -100 is the error value returned by getPVID
+    m_calculated_vertex_ID = m_config.useFakePrimaryVertex ? KFParticle_util::noPVCrossing : KFParticle_util::getPVCrossing(topNode, vertex_fillbranch, m_config);
     for (int j = 0; j < 6; ++j)
     {
       m_calculated_vertex_cov[j] = vertex_fillbranch.GetCovariance(j);
@@ -610,12 +610,12 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
 
   m_sv_mass = calc_secondary_vertex_mass_noPID(daughters);
 
-  getTracksFromBC(topNode, m_calculated_daughter_bunch_crossing[0], m_multiplicity, m_nPVs);
-  const int crossing = m_calculated_daughter_bunch_crossing[0];
-  auto [cached, isNew] = m_siSeedMultiplicityByCrossing.try_emplace(crossing, 0);
+  const int candidateCrossing = m_calculated_daughter_bunch_crossing[0];  // the first daughter's crossing stands for the candidate
+  getTracksFromBC(topNode, candidateCrossing, m_multiplicity, m_nPVs);
+  auto [cached, isNew] = m_siSeedMultiplicityByCrossing.try_emplace(candidateCrossing, 0);
   if (isNew)
   {
-    cached->second = getNchargedSiSeedMultiplicity(topNode, crossing, m_config.siliconSeedNode);
+    cached->second = getNchargedSiSeedMultiplicity(topNode, candidateCrossing, m_config.siliconSeedNode);
   }
   m_ncharged_siseed_multiplicity = cached->second;
   // cannot retrieve vertex map info from fake PV, hence the second condition
@@ -641,7 +641,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
     if (gl1packet)
     {
-      m_bco = gl1packet->lValue(0, "BCO") + m_calculated_daughter_bunch_crossing[0];
+      m_bco = gl1packet->lValue(0, "BCO") + candidateCrossing;
     }
   }
 

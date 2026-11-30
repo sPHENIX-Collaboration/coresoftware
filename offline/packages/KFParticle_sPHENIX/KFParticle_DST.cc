@@ -42,6 +42,10 @@ namespace
   {
     return KFParticle_util::replaceAll(containerName.empty() ? "reconstructedParticles" : containerName, KFParticle_util::nameReplacements);
   }
+
+  // The two output nodes
+  std::string dstTrackNodeName(const std::string &containerName) { return dstBaseName(containerName) + "_SvtxTrackMap"; }
+  std::string dstParticleNodeName(const std::string &containerName) { return dstBaseName(containerName) + "_KFParticle_Container"; }
 }  // namespace
 
 int KFParticle_DST::createParticleNode(PHCompositeNode *topNode)
@@ -63,9 +67,8 @@ int KFParticle_DST::createParticleNode(PHCompositeNode *topNode)
     std::cout << "DST node added" << std::endl;
   }
 
-  const std::string baseName = dstBaseName(m_config.containerName);
-  const std::string trackNodeName = baseName + "_SvtxTrackMap";
-  const std::string particleNodeName = baseName + "_KFParticle_Container";
+  const std::string trackNodeName = dstTrackNodeName(m_config.containerName);
+  const std::string particleNodeName = dstParticleNodeName(m_config.containerName);
 
   if (m_config.writeTrackContainer)
   {
@@ -109,7 +112,7 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
   unsigned int daughterCounter = 0;
   unsigned int resonanceCounter = UINT_MAX;
 
-  const std::string trackNodeName = dstBaseName(m_config.containerName) + "_SvtxTrackMap";
+  const std::string trackNodeName = dstTrackNodeName(m_config.containerName);
 
   m_recoTrackMap = findNode::getClass<SvtxTrackMap>(topNode, trackNodeName);
   if (!m_recoTrackMap)
@@ -173,7 +176,7 @@ void KFParticle_DST::fillParticleNode_Particle(PHCompositeNode *topNode, KFParti
                                                std::vector<KFParticle> daughters,
                                                std::vector<KFParticle> intermediates)
 {
-  const std::string particleNodeName = dstBaseName(m_config.containerName) + "_KFParticle_Container";
+  const std::string particleNodeName = dstParticleNodeName(m_config.containerName);
 
   m_recoParticleMap = findNode::getClass<KFParticle_Container>(topNode, particleNodeName);
 
@@ -256,11 +259,9 @@ SvtxTrack *KFParticle_DST::buildSvtxTrack(const KFParticle &particle)
 
 void KFParticle_DST::printNode(PHCompositeNode *topNode)
 {
-  const std::string baseName = dstBaseName(m_config.containerName);
-
   if (m_config.writeTrackContainer)
   {
-    const std::string trackNodeName = baseName + "_SvtxTrackMap";
+    const std::string trackNodeName = dstTrackNodeName(m_config.containerName);
     std::cout << "----------------";
     std::cout << " KFParticle_DST: " << trackNodeName << " information ";
     std::cout << "----------------" << std::endl;
@@ -275,7 +276,7 @@ void KFParticle_DST::printNode(PHCompositeNode *topNode)
 
   if (m_config.writeParticleContainer)
   {
-    const std::string particleNodeName = baseName + "_KFParticle_Container";
+    const std::string particleNodeName = dstParticleNodeName(m_config.containerName);
     std::cout << "----------------";
     std::cout << " KFParticle_DST: " << particleNodeName << " information ";
     std::cout << "----------------" << std::endl;

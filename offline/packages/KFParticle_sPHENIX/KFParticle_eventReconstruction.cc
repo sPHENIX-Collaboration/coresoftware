@@ -206,10 +206,11 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
   const int num_mother_decay_products = m_config.numIntermediateStates + num_remaining_tracks;
   assert(num_mother_decay_products > 0);
 
-  float required_unique_vertexID = 0;
+  // Sum of charge x PDG mass over the mother's decay products: buildMother's charge/species check
+  float requiredChargeMassSum = 0;
   for (int n = 0; n < m_config.numIntermediateStates; ++n)
   {
-    required_unique_vertexID += m_config.intermediateCharges[n] * KFParticle_util::getParticleMass(m_config.intermediateNames[n]);
+    requiredChargeMassSum += m_config.intermediateCharges[n] * KFParticle_util::getParticleMass(m_config.intermediateNames[n]);
   }
 
   std::vector<std::vector<int>> uniqueCombinations;
@@ -217,7 +218,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
   {
     for (int i = num_tracks_used_by_intermediates; i < m_config.numTracks; ++i)
     {
-      required_unique_vertexID += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
+      requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
     }
 
     uniqueCombinations = findUniqueDaughterCombinations(num_tracks_used_by_intermediates, m_config.numTracks);  // Unique comb of remaining trackIDs
@@ -329,7 +330,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
         for (const auto &i_pv : eventData.primaryVertices)
         {
           auto [candidate, isGood] = getCombination(motherDecayProducts.data(), uniqueCombination.data(), i_pv,
-                                                    false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, required_unique_vertexID, eventData);
+                                                    false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, requiredChargeMassSum, eventData);
 
           if (isGood)
           {
@@ -427,10 +428,10 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
   std::vector<std::vector<KFParticle>> goodDaughters(nTracks);
   bool fixToPV = m_config.constrainToPrimaryVertex && !isIntermediate;
 
-  float required_unique_vertexID = 0;
+  float requiredChargeMassSum = 0;
   for (int i = n_track_start; i < n_track_stop; ++i)
   {
-    required_unique_vertexID += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
+    requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
   }
 
   for (const auto &i_comb : goodTracksThatMeetCand)  // Loop over all good track combinations
@@ -448,7 +449,7 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
       {
         int *PDGIDofFirstParticleInCombination = uniqueCombination.data();
         auto [candidate, isGood] = getCombination(daughterTracks.data(), PDGIDofFirstParticleInCombination, pv,
-                                                  isIntermediate, intermediateNumber, nTracks, constrainMass, required_unique_vertexID, eventData);
+                                                  isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, eventData);
         if (isIntermediate && isGood)
         {
           float min_PV_dca = 0;

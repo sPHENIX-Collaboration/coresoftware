@@ -218,7 +218,7 @@ float KFParticle_util::get_dEdx(const DedxNodes &nodes, const KFParticle &daught
   return TrackAnalysisUtils::calc_dedx(tpcseed, nodes.clusterMap, nodes.geometry, layerThicknesses);
 }
 
-int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)
+int KFParticle_util::getPVCrossing(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)
 {
   if (config.dontUseGlobalVertex)
   {
@@ -228,7 +228,7 @@ int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvert
       if (dst_mbdvertexmap)
       {
         MbdVertex *m_dst_vertex = dst_mbdvertexmap->get(kfpvertex.Id());
-        return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : -100;
+        return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : noPVCrossing;
       }
 
       std::cout << "KFParticle vertex matching: " << config.mbdVertexMapNode.name << " does not exist" << std::endl;
@@ -239,7 +239,7 @@ int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvert
       if (dst_vertexmap)
       {
         SvtxVertex *m_dst_vertex = dst_vertexmap->get(kfpvertex.Id());
-        return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : -100;
+        return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : noPVCrossing;
       }
 
       std::cout << "KFParticle vertex matching: " << config.vertexMapNode.name << " does not exist" << std::endl;
@@ -250,14 +250,14 @@ int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvert
     auto *globalvertexmap = KFParticle_util::getNode<GlobalVertexMap>(topNode, config.globalVertexMapNode);
     if (!globalvertexmap)
     {
-      return -100;
+      return noPVCrossing;
     }
 
     GlobalVertex *gvertex = globalvertexmap->get(kfpvertex.Id());
-    return gvertex ? gvertex->get_beam_crossing() : -100;
+    return gvertex ? gvertex->get_beam_crossing() : noPVCrossing;
   }
 
-  return -100;
+  return noPVCrossing;
 }
 
 void KFParticle_util::identify(const KFParticle &particle)

@@ -111,8 +111,9 @@ namespace KFParticle_util
   // The same, fetching the vertex maps the configuration names from the node tree first
   std::vector<KFParticle> makeAllPrimaryVertices(PHCompositeNode *topNode, const KFParticle_Config &config);
 
-  // Beam crossing of the vertex the candidate was built with; -100 if it can't be found
-  int getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config);
+  // Beam crossing of the vertex the candidate was built with; noPVCrossing if it can't be found
+  inline constexpr int noPVCrossing = -100;
+  int getPVCrossing(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config);
 
   // The node under its configured name, else under its fallbacks in order; nullptr if none exists
   template <class T>
