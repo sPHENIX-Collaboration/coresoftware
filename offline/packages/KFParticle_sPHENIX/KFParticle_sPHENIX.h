@@ -389,22 +389,22 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void setBunchCrossingMode(KFParticle_Config::BunchCrossingMode mode)
   {
     m_config.bunchCrossingMode = mode;
-    m_deprecatedForceMixedEvent = mode == KFParticle_Config::BunchCrossingMode::Mixed;
-    m_deprecatedRequireBunchCrossingMatch = mode != KFParticle_Config::BunchCrossingMode::Any;
+    m_forceMixedEvent = mode == KFParticle_Config::BunchCrossingMode::Mixed;
+    m_requireBunchCrossingMatch = mode != KFParticle_Config::BunchCrossingMode::Any;
   }
 
-  // DEPRECATED: use setBunchCrossingMode(KFParticle_Config::BunchCrossingMode::Mixed). Still wins over
-  // requireBunchCrossingMatch whatever the call order, as before
+  /// Shortcut for setBunchCrossingMode(Mixed) (true) or back to the requireBunchCrossingMatch choice (false);
+  /// wins over requireBunchCrossingMatch whatever the call order
   void forceMixedEvent(bool force = true)
   {
-    m_deprecatedForceMixedEvent = force;
+    m_forceMixedEvent = force;
     updateBunchCrossingMode();
   }
 
-  // DEPRECATED: use setBunchCrossingMode(KFParticle_Config::BunchCrossingMode::Same) or (...::Any)
+  /// Shortcut for setBunchCrossingMode(Same) (true) or (Any) (false), unless forceMixedEvent is on
   void requireBunchCrossingMatch(bool require = true)
   {
-    m_deprecatedRequireBunchCrossingMatch = require;
+    m_requireBunchCrossingMatch = require;
     updateBunchCrossingMode();
   }
 
@@ -463,17 +463,17 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
  private:
   KFParticle_Config m_config;  // the only writable configuration; base classes hold a const reference to it
 
-  // Last values given to the two deprecated crossing setters, kept only so that any call order gives the old result
-  bool m_deprecatedForceMixedEvent{false};
-  bool m_deprecatedRequireBunchCrossingMatch{true};
+  // Last values given to the two shortcut setters, so that any call order gives the same mode
+  bool m_forceMixedEvent{false};
+  bool m_requireBunchCrossingMatch{true};
   void updateBunchCrossingMode()
   {
     using Mode = KFParticle_Config::BunchCrossingMode;
-    if (m_deprecatedForceMixedEvent)
+    if (m_forceMixedEvent)
     {
       m_config.bunchCrossingMode = Mode::Mixed;
     }
-    else if (m_deprecatedRequireBunchCrossingMatch)
+    else if (m_requireBunchCrossingMatch)
     {
       m_config.bunchCrossingMode = Mode::Same;
     }
