@@ -489,6 +489,31 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   /// Use alternate vertex and track fitters
   void setTrackMapNodeName(const std::string &trk_map_node_name) { m_config.trackMapNodeName = trk_map_node_name; }
 
+  /// Required vertex nodes: no fallback, InitRun aborts if the named node is missing
+  void setMbdVertexMapNodeName(const std::string &name) { m_config.mbdVertexMapNodeName = name; }
+  void setGlobalVertexMapNodeName(const std::string &name) { m_config.globalVertexMapNodeName = name; }
+
+  /// Nodes read by the optional features; if the given node is missing, the default one is read (InitRun warns once)
+  void setClusterMapNodeName(const std::string &name) { m_config.clusterMapNode.name = name; }
+  void setActsGeometryNodeName(const std::string &name) { m_config.actsGeometryNode.name = name; }
+  void setTpcGeometryNodeName(const std::string &name) { m_config.tpcGeometryNode.name = name; }
+  void setSiliconSeedNodeName(const std::string &name) { m_config.siliconSeedNode.name = name; }
+  void setTpcSeedNodeName(const std::string &name) { m_config.tpcSeedNode.name = name; }
+  void setTruthParticleMapNodeName(const std::string &name) { m_config.truthParticleMapNode.name = name; }
+  void setTruthInfoNodeName(const std::string &name) { m_config.truthInfoNode.name = name; }
+  void setHepMCEventMapNodeName(const std::string &name) { m_config.hepMCEventMapNode.name = name; }
+  void setGl1NodeName(const std::string &name) { m_config.gl1Node.name = name; }
+  void setTriggerRunInfoNodeName(const std::string &name) { m_config.triggerRunInfoNode.name = name; }
+  void setEventHeaderNodeName(const std::string &name) { m_config.eventHeaderNode.name = name; }
+  void setCentralityNodeName(const std::string &name) { m_config.centralityNode.name = name; }
+  void setEmcalClusterNodeName(const std::string &name) { m_config.emcalClusterNode.name = name; }
+  void setEmcalGeometryNodeName(const std::string &name) { m_config.emcalGeometryNode.name = name; }
+  void setEmcalTowerNodeName(const std::string &name) { m_config.emcalTowerNode.name = name; }
+  void setIhcalClusterNodeName(const std::string &name) { m_config.ihcalClusterNode.name = name; }
+  void setIhcalGeometryNodeName(const std::string &name) { m_config.ihcalGeometryNode.name = name; }
+  void setOhcalClusterNodeName(const std::string &name) { m_config.ohcalClusterNode.name = name; }
+  void setOhcalGeometryNodeName(const std::string &name) { m_config.ohcalGeometryNode.name = name; }
+
   void magFieldFile(const std::string &fname) { m_config.magFieldFile = fname; }
 
   void getField();

@@ -156,24 +156,20 @@ std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(const DstVertice
 std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(PHCompositeNode *topNode, const KFParticle_Config &config)
 {
   const DstVertices vertexById = config.useMbdVertex
-                                     ? dstVertices(findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap"))
+                                     ? dstVertices(findNode::getClass<MbdVertexMap>(topNode, config.mbdVertexMapNodeName))
                                      : dstVertices(findNode::getClass<SvtxVertexMap>(topNode, config.vertexMapNodeName));
 
-  const GlobalVertexMap *globalVertexMap = config.dontUseGlobalVertex ? nullptr : findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
+  const GlobalVertexMap *globalVertexMap = config.dontUseGlobalVertex ? nullptr : findNode::getClass<GlobalVertexMap>(topNode, config.globalVertexMapNodeName);
 
   return makeAllPrimaryVertices(vertexById, globalVertexMap, config);
 }
 
-float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const std::string &trackMapName)
+float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
 {
-  SvtxTrackMap *trackmap = findNode::getClass<SvtxTrackMap>(topNode, trackMapName);
-  TrkrClusterContainer *clusterMap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER");
-  if (!clusterMap)
-  {
-    clusterMap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
-  }
-  auto *geomContainer = findNode::getClass<PHG4TpcGeomContainer>(topNode, "TPCGEOMCONTAINER");
-  auto *geometry = findNode::getClass<ActsGeometry>(topNode, "ActsGeometry");
+  SvtxTrackMap *trackmap = findNode::getClass<SvtxTrackMap>(topNode, config.trackMapNodeName);
+  auto *clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
+  auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
+  auto *geometry = getNode<ActsGeometry>(topNode, config.actsGeometryNode);
   if (!clusterMap || !geomContainer || !geometry)
   {
     return -1.0;
@@ -188,7 +184,7 @@ float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daug
   }
 
   bool isTrack_v5 = daughter_track->InheritsFrom("SvtxTrack_v5");
-  TrackSeedContainer *tpcSeedContainer = isTrack_v5 ? findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer") : nullptr;
+  TrackSeedContainer *tpcSeedContainer = isTrack_v5 ? getNode<TrackSeedContainer>(topNode, config.tpcSeedNode) : nullptr;
 
   TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(tpcSeedContainer, daughter_track->get_tpc_seed_id()) : daughter_track->get_tpc_seed();
   if (!tpcseed)
@@ -207,37 +203,36 @@ float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daug
   return TrackAnalysisUtils::calc_dedx(tpcseed, clusterMap, geometry, layerThicknesses);
 }
 
-int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex,
-                             bool dontUseGlobalVertex, bool useMbdVertex, const std::string &vtxMapName)
+int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)
 {
-  if (dontUseGlobalVertex)
+  if (config.dontUseGlobalVertex)
   {
-    if (useMbdVertex)
+    if (config.useMbdVertex)
     {
-      auto *dst_mbdvertexmap = findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap");
+      auto *dst_mbdvertexmap = findNode::getClass<MbdVertexMap>(topNode, config.mbdVertexMapNodeName);
       if (dst_mbdvertexmap)
       {
         MbdVertex *m_dst_vertex = dst_mbdvertexmap->get(kfpvertex.Id());
         return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : -100;
       }
 
-      std::cout << "KFParticle vertex matching: MbdVertexMap does not exist" << std::endl;
+      std::cout << "KFParticle vertex matching: " << config.mbdVertexMapNodeName << " does not exist" << std::endl;
     }
     else
     {
-      auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMapName);
+      auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, config.vertexMapNodeName);
       if (dst_vertexmap)
       {
         SvtxVertex *m_dst_vertex = dst_vertexmap->get(kfpvertex.Id());
         return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : -100;
       }
 
-      std::cout << "KFParticle vertex matching: " << vtxMapName << " does not exist" << std::endl;
+      std::cout << "KFParticle vertex matching: " << config.vertexMapNodeName << " does not exist" << std::endl;
     }
   }
   else
   {
-    auto *globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
+    auto *globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, config.globalVertexMapNodeName);
     if (!globalvertexmap)
     {
       return -100;

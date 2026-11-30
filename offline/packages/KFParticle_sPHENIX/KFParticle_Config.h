@@ -58,8 +58,39 @@ struct KFParticle_Config
   // Input nodes and primary vertex source
   std::string trackMapNodeName = "SvtxTrackMap";  // also the map the DST output copies tracks from
   std::string vertexMapNodeName = "SvtxVertexMap";
+  std::string mbdVertexMapNodeName = "MbdVertexMap";        // required with useMbdVertex (InitRun aborts without it)
+  std::string globalVertexMapNodeName = "GlobalVertexMap";  // required unless dontUseGlobalVertex
   bool useMbdVertex = false;         // MBD vertex instead of the silicon (SVTX) vertex
   bool dontUseGlobalVertex = false;  // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
+
+  // Nodes read by the optional features (dE/dx, truth, detector, calo and trigger info, event info, centrality).
+  // name is set through the setters in KFParticle_sPHENIX; when it is missing the reads try fallbacks in order,
+  // starting with the node's default name (fallbacks have no setter). InitRun warns once if a node is missing,
+  // or if a custom name is missing and a fallback is read instead.
+  struct NodeName
+  {
+    std::string name;
+    std::vector<std::string> fallbacks;
+  };
+  NodeName clusterMapNode{"TRKR_CLUSTER", {"TRKR_CLUSTER", "TRKR_CLUSTER_SEED"}};
+  NodeName actsGeometryNode{"ActsGeometry", {"ActsGeometry"}};
+  NodeName tpcGeometryNode{"TPCGEOMCONTAINER", {"TPCGEOMCONTAINER"}};
+  NodeName siliconSeedNode{"SiliconTrackSeedContainer", {"SiliconTrackSeedContainer"}};
+  NodeName tpcSeedNode{"TpcTrackSeedContainer", {"TpcTrackSeedContainer"}};
+  NodeName truthParticleMapNode{"SvtxPHG4ParticleMap", {"SvtxPHG4ParticleMap"}};
+  NodeName truthInfoNode{"G4TruthInfo", {"G4TruthInfo"}};
+  NodeName hepMCEventMapNode{"PHHepMCGenEventMap", {"PHHepMCGenEventMap"}};
+  NodeName gl1Node{"GL1RAWHIT", {"GL1RAWHIT", "GL1Packet"}};
+  NodeName triggerRunInfoNode{"TriggerRunInfo", {"TriggerRunInfo"}};
+  NodeName eventHeaderNode{"EventHeader", {"EventHeader"}};
+  NodeName centralityNode{"CentralityInfo", {"CentralityInfo"}};
+  NodeName emcalClusterNode{"CLUSTERINFO_CEMC", {"CLUSTERINFO_CEMC"}};
+  NodeName emcalGeometryNode{"TOWERGEOM_CEMC", {"TOWERGEOM_CEMC"}};
+  NodeName emcalTowerNode{"TOWERINFO_CALIB_CEMC", {"TOWERINFO_CALIB_CEMC"}};
+  NodeName ihcalClusterNode{"CLUSTER_HCALIN", {"CLUSTER_HCALIN"}};
+  NodeName ihcalGeometryNode{"TOWERGEOM_HCALIN", {"TOWERGEOM_HCALIN"}};
+  NodeName ohcalClusterNode{"CLUSTER_HCALOUT", {"CLUSTER_HCALOUT"}};
+  NodeName ohcalGeometryNode{"TOWERGEOM_HCALOUT", {"TOWERGEOM_HCALOUT"}};
 
   // Track selection (KFParticle_candidateSelection::isGoodTrack and the track-quality check before it)
   float trackMinPt = 0;

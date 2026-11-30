@@ -1,4 +1,5 @@
 #include "KFParticle_triggerInfo.h"
+#include "KFParticle_util.h"
 
 #include <calotrigger/TriggerAnalyzer.h>
 #include <calotrigger/TriggerRunInfo.h>
@@ -14,20 +15,16 @@ KFParticle_triggerInfo::KFParticle_triggerInfo() = default;  // Constructor
 
 KFParticle_triggerInfo::~KFParticle_triggerInfo() = default;  // Destructor
 
-bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree *m_tree)
+bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree *m_tree, const KFParticle_Config &config)
 {
   //First, check whether we actually have the right information
-  auto *gl1packet =findNode::getClass<Gl1Packet>(topNode, "GL1RAWHIT");
+  auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, config.gl1Node);
   if (!gl1packet)
   {
-    gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
-    if (!gl1packet)
-    {
-      return false;
-    }
+    return false;
   }
 
-  auto *triggerruninfo =findNode::getClass<TriggerRunInfo>(topNode, "TriggerRunInfo");
+  auto *triggerruninfo = KFParticle_util::getNode<TriggerRunInfo>(topNode, config.triggerRunInfoNode);
   if (!triggerruninfo)
   {
     return false;

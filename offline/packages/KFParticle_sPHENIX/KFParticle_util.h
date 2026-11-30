@@ -1,6 +1,10 @@
 #ifndef KFPARTICLESPHENIX_KFPARTICLEUTIL_H
 #define KFPARTICLESPHENIX_KFPARTICLEUTIL_H
 
+#include "KFParticle_Config.h"
+
+#include <phool/getClass.h>
+
 #include <algorithm>  // for remove, stable_sort
 #include <cstddef>    // for size_t
 #include <map>
@@ -10,7 +14,6 @@
 #include <vector>
 
 class KFParticle;
-struct KFParticle_Config;
 class GlobalVertexMap;
 class PHCompositeNode;
 class SvtxTrack;
@@ -57,7 +60,7 @@ namespace KFParticle_util
 
   // TPC dE/dx of the daughter's track (looked up in the track map trackMapName); -1 if the track, its TPC seed
   // or one of the cluster/geometry nodes is missing
-  float get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const std::string &trackMapName);
+  float get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config);
 
   // MBD or SVTX vertices by id. MbdVertexMap and SvtxVertexMap have no common base class, but both hold
   // id -> vertex; copying the one in use into this map lets the rest of the code treat both alike.
@@ -99,8 +102,25 @@ namespace KFParticle_util
   std::vector<KFParticle> makeAllPrimaryVertices(PHCompositeNode *topNode, const KFParticle_Config &config);
 
   // Beam crossing of the vertex the candidate was built with; -100 if it can't be found
-  int getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex,
-              bool dontUseGlobalVertex, bool useMbdVertex, const std::string &vtxMapName);
+  int getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config);
+
+  // The node under its configured name, else under its fallbacks in order; nullptr if none exists
+  template <class T>
+  T *getNode(PHCompositeNode *topNode, const KFParticle_Config::NodeName &node)
+  {
+    if (T *found = findNode::getClass<T>(topNode, node.name))
+    {
+      return found;
+    }
+    for (const std::string &fallback : node.fallbacks)
+    {
+      if (T *found = findNode::getClass<T>(topNode, fallback))
+      {
+        return found;
+      }
+    }
+    return nullptr;
+  }
 
   // Generic helpers
 

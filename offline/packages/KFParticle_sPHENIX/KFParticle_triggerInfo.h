@@ -1,6 +1,8 @@
 #ifndef KFPARTICLESPHENIX_KFPARTICLETRIGGERINFO_H
 #define KFPARTICLESPHENIX_KFPARTICLETRIGGERINFO_H
 
+#include "KFParticle_Config.h"
+
 #include <limits>
 #include <memory>
 
@@ -22,7 +24,7 @@ class KFParticle_triggerInfo
   KFParticle_triggerInfo &operator=(KFParticle_triggerInfo &&) = delete;
 
   // Books the trigger branches; returns false (and books nothing) if GL1 or TriggerRunInfo is missing
-  bool initializeBranches(PHCompositeNode *topNode, TTree *m_tree);
+  bool initializeBranches(PHCompositeNode *topNode, TTree *m_tree, const KFParticle_Config &config);
   void fill(PHCompositeNode *topNode);
   void clear();
 

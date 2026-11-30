@@ -124,12 +124,30 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
   // Nodes of the optional features: warned once here, the features fill defaults when they are missing
   PHNodeIterator nodeIter(topNode);
-  auto warnIfMissing = [&nodeIter](const std::string &type, const std::string &name, const std::string &fallback = "")
+  auto warnIfMissing = [&nodeIter](const std::string &type, const KFParticle_Config::NodeName &node)
   {
-    if (!nodeIter.findFirst(name) && (fallback.empty() || !nodeIter.findFirst(fallback)))
+    if (nodeIter.findFirst(node.name))
     {
-      std::cout << "KFParticle - [WARNING] - can't find " << type << " node " << name << (fallback.empty() ? "" : " or " + fallback) << std::endl;
+      return;
     }
+    std::string tried = node.name;
+    for (const std::string &fallback : node.fallbacks)
+    {
+      if (fallback == node.name)
+      {
+        continue;
+      }
+      if (nodeIter.findFirst(fallback))
+      {
+        if (node.name != node.fallbacks.front())  // a custom name: say which node is read instead
+        {
+          std::cout << "KFParticle - [WARNING] - can't find " << type << " node " << node.name << ", using " << fallback << std::endl;
+        }
+        return;
+      }
+      tried += " or " + fallback;
+    }
+    std::cout << "KFParticle - [WARNING] - can't find " << type << " node " << tried << std::endl;
   };
 
   const bool nTuple = m_config.saveOutput;
@@ -138,45 +156,46 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
   if (dEdx || (nTuple && m_config.detectorInfo))
   {
-    warnIfMissing("TrkrClusterContainer", "TRKR_CLUSTER", "TRKR_CLUSTER_SEED");
-    warnIfMissing("ActsGeometry", "ActsGeometry");
+    warnIfMissing("TrkrClusterContainer", m_config.clusterMapNode);
+    warnIfMissing("ActsGeometry", m_config.actsGeometryNode);
+    warnIfMissing("TrackSeedContainer", m_config.tpcSeedNode);  // read for SvtxTrack_v5 tracks
   }
   if (dEdx)
   {
-    warnIfMissing("PHG4TpcGeomContainer", "TPCGEOMCONTAINER");
+    warnIfMissing("PHG4TpcGeomContainer", m_config.tpcGeometryNode);
   }
   if (nTuple && m_config.truthMatching)
   {
-    warnIfMissing("SvtxPHG4ParticleMap", "SvtxPHG4ParticleMap");
-    warnIfMissing("PHG4TruthInfoContainer", "G4TruthInfo");
-    warnIfMissing("PHHepMCGenEventMap", "PHHepMCGenEventMap");
+    warnIfMissing("SvtxPHG4ParticleMap", m_config.truthParticleMapNode);
+    warnIfMissing("PHG4TruthInfoContainer", m_config.truthInfoNode);
+    warnIfMissing("PHHepMCGenEventMap", m_config.hepMCEventMapNode);
     if (m_config.constrainToPrimaryVertex && m_config.dontUseGlobalVertex)  // otherwise required, checked above
     {
-      warnIfMissing("GlobalVertexMap", "GlobalVertexMap");
+      warnIfMissing("GlobalVertexMap", {m_config.globalVertexMapNodeName, {}});
     }
   }
   if (nTuple && m_config.caloInfo)  // EMCal only; the HCal reads are unused
   {
-    warnIfMissing("RawClusterContainer", "CLUSTERINFO_CEMC");
-    warnIfMissing("RawTowerGeomContainer", "TOWERGEOM_CEMC");
-    warnIfMissing("TowerInfoContainer", "TOWERINFO_CALIB_CEMC");
+    warnIfMissing("RawClusterContainer", m_config.emcalClusterNode);
+    warnIfMissing("RawTowerGeomContainer", m_config.emcalGeometryNode);
+    warnIfMissing("TowerInfoContainer", m_config.emcalTowerNode);
   }
   if (nTuple && (m_config.triggerInfo || notQuiet))  // the trigger branches need it; otherwise only the BCO
   {
-    warnIfMissing("Gl1Packet", "GL1RAWHIT", "GL1Packet");
+    warnIfMissing("Gl1Packet", m_config.gl1Node);
   }
   if (nTuple && m_config.triggerInfo)
   {
-    warnIfMissing("TriggerRunInfo", "TriggerRunInfo");
+    warnIfMissing("TriggerRunInfo", m_config.triggerRunInfoNode);
   }
   if (nTuple && notQuiet)  // run/event number and silicon-seed multiplicity; defaults if missing
   {
-    warnIfMissing("EventHeader", "EventHeader");
-    warnIfMissing("TrackSeedContainer", "SiliconTrackSeedContainer");
+    warnIfMissing("EventHeader", m_config.eventHeaderNode);
+    warnIfMissing("TrackSeedContainer", m_config.siliconSeedNode);
   }
   if (m_config.useCentrality)
   {
-    warnIfMissing("CentralityInfo", "CentralityInfo");
+    warnIfMissing("CentralityInfo", m_config.centralityNode);
   }
 
   return 0;
@@ -191,13 +210,8 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   int nPVs;
 
   // Adding BCO Matching  
-  auto* evtHeader = findNode::getClass<EventHeader>(topNode, "EventHeader"); // event header node
-  auto* gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1RAWHIT");     // gl1 packet node
-
-  if (!gl1packet)
-  {
-    gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
-  }
+  auto* evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
+  auto* gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
 
   if (evtHeader && gl1packet)
   {
@@ -263,7 +277,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   if (!m_config.useFakePrimaryVertex)
   {
     const bool noVertices = m_config.useMbdVertex
-                                ? findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap")->empty()
+                                ? findNode::getClass<MbdVertexMap>(topNode, m_config.mbdVertexMapNodeName)->empty()
                                 : findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName)->empty();
     if (noVertices)
     {

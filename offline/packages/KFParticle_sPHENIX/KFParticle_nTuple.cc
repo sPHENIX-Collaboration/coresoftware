@@ -9,7 +9,6 @@
 #include <globalvertex/GlobalVertexMap.h>
 #include <globalvertex/SvtxVertex.h>
 #include <globalvertex/SvtxVertexMap.h>
-#include <phool/PHNodeIterator.h>  // for PHNodeIterator
 #include <phool/getClass.h>
 #include <qautils/QAHistManagerDef.h>
 #include <trackbase_historic/SvtxTrack.h>
@@ -327,7 +326,7 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
 
   if (m_config.triggerInfo)
   {
-    m_trigger.initializeBranches(topNode, m_tree);
+    m_trigger.initializeBranches(topNode, m_tree, m_config);
   }
 }
 
@@ -537,7 +536,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     }
     if (m_config.dEdxInfo)
     {
-      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(topNode, daughterArray[i], m_config.trackMapNodeName);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
+      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(topNode, daughterArray[i], m_config);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
     }
     // m_calculated_daughter_expected_dedx_pion[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 211);
     // m_calculated_daughter_expected_dedx_kaon[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 321);
@@ -633,8 +632,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
 
     // it only makes sense to calculate PVID for non-fake vertex
     // (this otherwise crashes if m_config.useFakePrimaryVertex is true in an event with no real vertices)
-    m_calculated_vertex_ID = m_config.useFakePrimaryVertex ? -100 : KFParticle_util::getPVID(topNode, vertex_fillbranch, m_config.dontUseGlobalVertex,
-                                                                                     m_config.useMbdVertex, m_config.vertexMapNodeName);  // -100 is the error value returned by getPVID
+    m_calculated_vertex_ID = m_config.useFakePrimaryVertex ? -100 : KFParticle_util::getPVID(topNode, vertex_fillbranch, m_config);  // -100 is the error value returned by getPVID
     // m_calculated_vertex_cov          = &vertex_fillbranch.CovarianceMatrix()[0];
     for (int j = 0; j < 6; ++j)
     {
@@ -645,7 +643,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
   m_sv_mass = calc_secondary_vertex_mass_noPID(daughters);
 
   getTracksFromBC(topNode, m_calculated_daughter_bunch_crossing[0], m_config.vertexMapNodeName, m_multiplicity, m_nPVs);
-  m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, m_calculated_daughter_bunch_crossing[0]);
+  m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, m_calculated_daughter_bunch_crossing[0], m_config.siliconSeedNode);
   // cannot retrieve vertex map info from fake PV, hence the second condition
   if (m_config.constrainToPrimaryVertex && !m_config.useFakePrimaryVertex)
   {
@@ -656,28 +654,17 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     m_nTracksOfVertex = 0;
   }
 
-  PHNodeIterator nodeIter(topNode);
-
-  PHNode* evtNode = nodeIter.findFirst("EventHeader");
+  EventHeader* evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
 
   m_runNumber = -1;
   m_evtNumber = -1;
   m_bco = -1;
-  if (evtNode)
+  if (evtHeader)
   {
-    EventHeader* evtHeader = findNode::getClass<EventHeader>(topNode, "EventHeader");
-    if (evtHeader)
-    {
-      m_runNumber = evtHeader->get_RunNumber();
-      m_evtNumber = evtHeader->get_EvtSequence();
-    }
+    m_runNumber = evtHeader->get_RunNumber();
+    m_evtNumber = evtHeader->get_EvtSequence();
 
-    auto* gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1RAWHIT");
-    if (!gl1packet)
-    {
-      gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
-    }
-
+    auto* gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
     if (gl1packet)
     {
       m_bco = gl1packet->lValue(0, "BCO") + m_calculated_daughter_bunch_crossing[0];
@@ -686,7 +673,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
 
   if (m_config.useCentrality)
   {
-    m_CentInfo = findNode::getClass<CentralityInfo>(topNode, "CentralityInfo");
+    m_CentInfo = KFParticle_util::getNode<CentralityInfo>(topNode, m_config.centralityNode);
     if (!m_CentInfo)
     {
       m_centrality_mbd = -9999.;
@@ -793,7 +780,7 @@ void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode* topNode,
     }
   }
 
-  EventHeader* evtHeader = findNode::getClass<EventHeader>(topNode, "EventHeader");
+  EventHeader* evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
   m_runNumber = evtHeader ? evtHeader->get_RunNumber() : -1;
 
   m_tree->Fill();
@@ -927,7 +914,7 @@ int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFPar
   }
   else
   {
-    auto *dst_globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
+    auto *dst_globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, m_config.globalVertexMapNodeName);
     auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMN);
     if (!dst_globalvertexmap || !dst_vertexmap)  // unreachable: both are required in this mode, InitRun aborts without them
     {
@@ -963,9 +950,9 @@ int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFPar
   return 0;
 }
 
-int KFParticle_nTuple::getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing)
+int KFParticle_nTuple::getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode)
 {
-  auto *m_siliconSeeds = findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");
+  auto *m_siliconSeeds = KFParticle_util::getNode<TrackSeedContainer>(topNode, siliconSeedNode);
   //auto clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
   if (!m_siliconSeeds)  // reported once in InitRun (unless VERBOSITY_QUIET)
   {

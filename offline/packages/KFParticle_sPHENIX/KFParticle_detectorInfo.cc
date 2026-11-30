@@ -101,13 +101,8 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
   // InitRun aborts without the track map; a missing geometry or cluster map is reported there once and handled below
   auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
 
-  auto *geometry = findNode::getClass<ActsGeometry>(topNode, "ActsGeometry");
-
-  auto *dst_clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER");
-  if (!dst_clustermap)
-  {
-    dst_clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
-  }
+  auto *geometry = KFParticle_util::getNode<ActsGeometry>(topNode, m_config.actsGeometryNode);
+  auto *dst_clustermap = KFParticle_util::getNode<TrkrClusterContainer>(topNode, m_config.clusterMapNode);
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
   detector_nHits_MVTX[daughter_id] = 0;
@@ -126,8 +121,8 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
 
   if (isTrack_v5)
   {
-    siliconSeedContainer = findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");
-    tpcSeedContainer = findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
+    siliconSeedContainer = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.siliconSeedNode);
+    tpcSeedContainer = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.tpcSeedNode);
   }
 
   TrackSeed *silseed = isTrack_v5 ? KFParticle_util::findSeed(siliconSeedContainer, track->get_silicon_seed_id()) : track->get_silicon_seed();

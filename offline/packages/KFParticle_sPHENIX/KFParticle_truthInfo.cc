@@ -63,10 +63,10 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
     return particle;
   }
 
-  SvtxPHG4ParticleMap *dst_reco_truth_map = findNode::getClass<SvtxPHG4ParticleMap>(topNode, "SvtxPHG4ParticleMap");
+  SvtxPHG4ParticleMap *dst_reco_truth_map = KFParticle_util::getNode<SvtxPHG4ParticleMap>(topNode, m_config.truthParticleMapNode);
   if (dst_reco_truth_map)
   {
-    m_truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");  // missing: reported once in InitRun
+    m_truthinfo = KFParticle_util::getNode<PHG4TruthInfoContainer>(topNode, m_config.truthInfoNode);  // missing: reported once in InitRun
 
     const auto &truth_set = dst_reco_truth_map->get(thisTrack->get_id());
     if (m_truthinfo && !truth_set.empty())
@@ -140,14 +140,14 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
 
   if (m_config.useMbdVertex)
   {
-    dst_mbdvertexmap = findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap");
+    dst_mbdvertexmap = findNode::getClass<MbdVertexMap>(topNode, m_config.mbdVertexMapNodeName);
   }
   else
   {
     dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
   }
 
-  auto *globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
+  auto *globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, m_config.globalVertexMapNodeName);
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
   g4particle = getTruthTrack(track, topNode);
@@ -361,7 +361,7 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
     return 0;
   }
 
-  m_geneventmap = findNode::getClass<PHHepMCGenEventMap>(topNode, "PHHepMCGenEventMap");
+  m_geneventmap = KFParticle_util::getNode<PHHepMCGenEventMap>(topNode, m_config.hepMCEventMapNode);
   if (!m_geneventmap)  // reported once in InitRun: no mother information
   {
     fillHepMCBranch(&dummyParticle, daughter_id);
@@ -382,7 +382,7 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   // This can happen if you limit the decay volume in the generator
   if (g4particle->get_parent_id() != 0)
   {
-    m_truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");  // missing: reported once in InitRun
+    m_truthinfo = KFParticle_util::getNode<PHG4TruthInfoContainer>(topNode, m_config.truthInfoNode);  // missing: reported once in InitRun
     while (m_truthinfo && g4particle->get_parent_id() != 0)
     {
       PHG4Particle *parent = m_truthinfo->GetParticle(g4particle->get_parent_id());

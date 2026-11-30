@@ -158,7 +158,7 @@ KFParticle_eventNodes KFParticle_eventNodes::fetch(PHCompositeNode *topNode, con
 
   if (config.useMbdVertex)
   {
-    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", "MbdVertexMap", nodes.missing));
+    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", config.mbdVertexMapNodeName, nodes.missing));
   }
   else
   {
@@ -167,7 +167,7 @@ KFParticle_eventNodes KFParticle_eventNodes::fetch(PHCompositeNode *topNode, con
 
   if (!config.dontUseGlobalVertex)
   {
-    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", "GlobalVertexMap", nodes.missing);
+    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", config.globalVertexMapNodeName, nodes.missing);
   }
 
   return nodes;
@@ -205,7 +205,7 @@ KFParticle_eventData KFParticle_eventData::make(PHCompositeNode *topNode, const 
   {
     for (const KFParticle &daughter : daughterParticles)
     {
-      eventData.dEdxById[daughter.Id()] = KFParticle_util::get_dEdx(topNode, daughter, config.trackMapNodeName);
+      eventData.dEdxById[daughter.Id()] = KFParticle_util::get_dEdx(topNode, daughter, config);
     }
   }
 
