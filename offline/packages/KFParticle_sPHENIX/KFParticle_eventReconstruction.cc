@@ -97,15 +97,14 @@ KFParticle_eventReconstruction::KFParticle_eventReconstruction(const KFParticle_
 {
 }
 
-void KFParticle_eventReconstruction::createDecay(PHCompositeNode *topNode, std::vector<KFParticle> &selectedMother, std::vector<KFParticle> &selectedVertex,
+void KFParticle_eventReconstruction::createDecay(const KFParticle_eventNodes &nodes, std::vector<KFParticle> &selectedMother, std::vector<KFParticle> &selectedVertex,
                                                  std::vector<std::vector<KFParticle>> &selectedDaughters,
                                                  std::vector<std::vector<KFParticle>> &selectedIntermediates,
                                                  int &nPVs) const
 {
   // Everything the search needs from this event, worked out once (see KFParticle_eventData.h)
-  const KFParticle_eventNodes nodes = KFParticle_eventNodes::fetch(topNode, m_config);
   std::vector<KFParticle> daughterParticles = makeAllDaughterParticles(nodes.trackMap);
-  KFParticle_eventData eventData = KFParticle_eventData::make(topNode, nodes, daughterParticles, m_config);
+  KFParticle_eventData eventData = KFParticle_eventData::make(nodes, daughterParticles, m_config);
 
   nPVs = eventData.primaryVertices.size();
 

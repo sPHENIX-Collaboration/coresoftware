@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>  // fixed width integer types used for BCO counters
 #include <limits>
+#include <map>
 #include <string>  // for string
 #include <vector>
 
@@ -55,6 +56,10 @@ class KFParticle_nTuple
   float calc_secondary_vertex_mass_noPID(std::vector<KFParticle> kfp_daughters) const;
 
   bool fillConditionMet() const;
+
+ protected:
+  // Called by KFParticle_sPHENIX once per event, before the candidates are filled
+  void clearEventCache() { m_siSeedMultiplicityByCrossing.clear(); }
 
  private:
   const KFParticle_Config &m_config;
@@ -220,6 +225,7 @@ class KFParticle_nTuple
   int m_nPVs{-1};
   int m_multiplicity{-1};
   int m_ncharged_siseed_multiplicity{-1};
+  std::map<int, int> m_siSeedMultiplicityByCrossing;  // this event's count per bunch crossing (clearEventCache)
   int m_nTracksOfVertex{-1};
 
   int m_runNumber{-1};

@@ -29,8 +29,6 @@
 #include <utility>  // for pair
 #include <vector>
 
-class PHCompositeNode;
-
 class KFParticle_eventReconstruction : public KFParticle_candidateSelection
 {
  public:
@@ -47,7 +45,7 @@ class KFParticle_eventReconstruction : public KFParticle_candidateSelection
    * @param selectedDaughters Input a vector and it will be filled with any tracks associated to your mother
    * @param selectedIntermediates Input a vector and it will be filled with any intermediate states associated to your mother
    */
-  void createDecay(PHCompositeNode *topNode, std::vector<KFParticle> &selectedMother, std::vector<KFParticle> &selectedVertex,
+  void createDecay(const KFParticle_eventNodes &nodes, std::vector<KFParticle> &selectedMother, std::vector<KFParticle> &selectedVertex,
                    std::vector<std::vector<KFParticle>> &selectedDaughters,
                    std::vector<std::vector<KFParticle>> &selectedIntermediates,
                    int &nPVs) const;

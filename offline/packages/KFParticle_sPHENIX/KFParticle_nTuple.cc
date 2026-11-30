@@ -456,6 +456,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   isTrackEMCalmatch = true;
   bool bunchCrossingisZero = true;
   SvtxTrackMap *thisTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
+  const KFParticle_util::DedxNodes dedxNodes = m_config.dEdxInfo ? KFParticle_util::dEdxNodes(topNode, m_config) : KFParticle_util::DedxNodes{};
   if (m_config.truthMatching)
   {
     m_truth.prepare(topNode);
@@ -509,7 +510,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
     if (m_config.dEdxInfo)
     {
-      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(topNode, daughterArray[i], m_config);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
+      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(dedxNodes, daughterArray[i]);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
     }
     // m_calculated_daughter_expected_dedx_pion[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 211);
     // m_calculated_daughter_expected_dedx_kaon[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughterArray[i].GetQ() * daughterArray[i].GetP(), 321);
@@ -610,7 +611,13 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   m_sv_mass = calc_secondary_vertex_mass_noPID(daughters);
 
   getTracksFromBC(topNode, m_calculated_daughter_bunch_crossing[0], m_multiplicity, m_nPVs);
-  m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, m_calculated_daughter_bunch_crossing[0], m_config.siliconSeedNode);
+  const int crossing = m_calculated_daughter_bunch_crossing[0];
+  auto [cached, isNew] = m_siSeedMultiplicityByCrossing.try_emplace(crossing, 0);
+  if (isNew)
+  {
+    cached->second = getNchargedSiSeedMultiplicity(topNode, crossing, m_config.siliconSeedNode);
+  }
+  m_ncharged_siseed_multiplicity = cached->second;
   // cannot retrieve vertex map info from fake PV, hence the second condition
   if (m_config.constrainToPrimaryVertex && !m_config.useFakePrimaryVertex)
   {

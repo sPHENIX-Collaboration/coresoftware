@@ -174,18 +174,25 @@ std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(PHCompositeNode 
   return makeAllPrimaryVertices(vertexById, globalVertexMap, config);
 }
 
-float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
+KFParticle_util::DedxNodes KFParticle_util::dEdxNodes(PHCompositeNode *topNode, const KFParticle_Config &config)
 {
-  SvtxTrackMap *trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, config.trackMapNode);
-  auto *clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
-  auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
-  auto *geometry = getNode<ActsGeometry>(topNode, config.actsGeometryNode);
-  if (!clusterMap || !geomContainer || !geometry)
+  DedxNodes nodes;
+  nodes.trackMap = getNode<SvtxTrackMap>(topNode, config.trackMapNode);
+  nodes.clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
+  nodes.geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
+  nodes.geometry = getNode<ActsGeometry>(topNode, config.actsGeometryNode);
+  nodes.tpcSeeds = getNode<TrackSeedContainer>(topNode, config.tpcSeedNode);
+  return nodes;
+}
+
+float KFParticle_util::get_dEdx(const DedxNodes &nodes, const KFParticle &daughter)
+{
+  if (!nodes.clusterMap || !nodes.geomContainer || !nodes.geometry)
   {
     return -1.0;
   }
 
-  SvtxTrack *daughter_track = KFParticle_util::getTrack(daughter.Id(), trackmap);
+  SvtxTrack *daughter_track = KFParticle_util::getTrack(daughter.Id(), nodes.trackMap);
   if (!daughter_track)
   {
     // No backing SvtxTrack -- e.g. daughter is itself a built intermediate.
@@ -194,9 +201,7 @@ float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daug
   }
 
   bool isTrack_v5 = daughter_track->InheritsFrom("SvtxTrack_v5");
-  TrackSeedContainer *tpcSeedContainer = isTrack_v5 ? getNode<TrackSeedContainer>(topNode, config.tpcSeedNode) : nullptr;
-
-  TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(tpcSeedContainer, daughter_track->get_tpc_seed_id()) : daughter_track->get_tpc_seed();
+  TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(nodes.tpcSeeds, daughter_track->get_tpc_seed_id()) : daughter_track->get_tpc_seed();
   if (!tpcseed)
   {
     return -1;
@@ -205,12 +210,12 @@ float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daug
   float layerThicknesses[4] = {0.0, 0.0, 0.0, 0.0};
   // These are randomly chosen layer thicknesses for the TPC, to get the
   // correct region thicknesses in an easy to pass way to the helper fxn
-  layerThicknesses[0] = geomContainer->GetLayerCellGeom(7)->get_thickness();
-  layerThicknesses[1] = geomContainer->GetLayerCellGeom(8)->get_thickness();
-  layerThicknesses[2] = geomContainer->GetLayerCellGeom(27)->get_thickness();
-  layerThicknesses[3] = geomContainer->GetLayerCellGeom(50)->get_thickness();
+  layerThicknesses[0] = nodes.geomContainer->GetLayerCellGeom(7)->get_thickness();
+  layerThicknesses[1] = nodes.geomContainer->GetLayerCellGeom(8)->get_thickness();
+  layerThicknesses[2] = nodes.geomContainer->GetLayerCellGeom(27)->get_thickness();
+  layerThicknesses[3] = nodes.geomContainer->GetLayerCellGeom(50)->get_thickness();
 
-  return TrackAnalysisUtils::calc_dedx(tpcseed, clusterMap, geometry, layerThicknesses);
+  return TrackAnalysisUtils::calc_dedx(tpcseed, nodes.clusterMap, nodes.geometry, layerThicknesses);
 }
 
 int KFParticle_util::getPVID(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)

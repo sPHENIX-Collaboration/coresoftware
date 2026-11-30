@@ -14,13 +14,16 @@
 #include <utility>  // for move
 #include <vector>
 
+class ActsGeometry;
 class KFParticle;
 class GlobalVertexMap;
+class PHG4TpcGeomContainer;
 class PHCompositeNode;
 class SvtxTrack;
 class SvtxTrackMap;
 class TrackSeed;
 class TrackSeedContainer;
+class TrkrClusterContainer;
 class TTree;
 class Vertex;
 
@@ -57,9 +60,20 @@ namespace KFParticle_util
   // Seed with this index, or nullptr for an unset or out-of-range id
   TrackSeed *findSeed(const TrackSeedContainer *container, unsigned short id);
 
-  // TPC dE/dx of the daughter's track (looked up in the track map trackMapName); -1 if the track, its TPC seed
+  // The nodes get_dEdx reads. Fetch them once (dEdxNodes) to compute the dE/dx of many tracks
+  struct DedxNodes
+  {
+    const SvtxTrackMap *trackMap{nullptr};
+    TrkrClusterContainer *clusterMap{nullptr};
+    PHG4TpcGeomContainer *geomContainer{nullptr};
+    ActsGeometry *geometry{nullptr};
+    TrackSeedContainer *tpcSeeds{nullptr};  // read for SvtxTrack_v5 tracks only
+  };
+  DedxNodes dEdxNodes(PHCompositeNode *topNode, const KFParticle_Config &config);
+
+  // TPC dE/dx of the daughter's track (looked up in the track map); -1 if the track, its TPC seed
   // or one of the cluster/geometry nodes is missing
-  float get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config);
+  float get_dEdx(const DedxNodes &nodes, const KFParticle &daughter);
 
   // MBD or SVTX vertices by id. MbdVertexMap and SvtxVertexMap have no common base class, but both hold
   // id -> vertex; copying the one in use into this map lets the rest of the code treat both alike.

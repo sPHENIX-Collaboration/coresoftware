@@ -151,6 +151,11 @@ KFParticle_eventNodes KFParticle_eventNodes::fetch(PHCompositeNode *topNode, con
 
   nodes.trackMap = fetchNode<SvtxTrackMap>(topNode, "SvtxTrackMap", config.trackMapNode.name, nodes.missing);
 
+  if (config.usePID)
+  {
+    nodes.dEdx = KFParticle_util::dEdxNodes(topNode, config);
+  }
+
   if (config.useFakePrimaryVertex)
   {
     return nodes;
@@ -173,7 +178,7 @@ KFParticle_eventNodes KFParticle_eventNodes::fetch(PHCompositeNode *topNode, con
   return nodes;
 }
 
-KFParticle_eventData KFParticle_eventData::make(PHCompositeNode *topNode, const KFParticle_eventNodes &nodes,
+KFParticle_eventData KFParticle_eventData::make(const KFParticle_eventNodes &nodes,
                                                 const std::vector<KFParticle> &daughterParticles, const KFParticle_Config &config)
 {
   KFParticle_eventData eventData;
@@ -205,7 +210,7 @@ KFParticle_eventData KFParticle_eventData::make(PHCompositeNode *topNode, const 
   {
     for (const KFParticle &daughter : daughterParticles)
     {
-      eventData.dEdxById[daughter.Id()] = KFParticle_util::get_dEdx(topNode, daughter, config);
+      eventData.dEdxById[daughter.Id()] = KFParticle_util::get_dEdx(nodes.dEdx, daughter);
     }
   }
 
