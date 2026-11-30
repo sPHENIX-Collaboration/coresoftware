@@ -11,10 +11,10 @@
 #include <KFParticle.h>
 
 #include <array>
+#include <cstdint>  // fixed width integer types used for BCO counters
 #include <limits>
 #include <string>  // for string
 #include <vector>
-#include <cstdint>  // fixed width integer types used for BCO counters
 
 class PHCompositeNode;
 class TTree;
@@ -90,7 +90,6 @@ class KFParticle_nTuple
   int getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex) const;
   static int getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode);
   static float calculateJT(const KFParticle &mother, const KFParticle &daughter);
-
 
   TTree *m_tree{nullptr};
 
@@ -200,7 +199,7 @@ class KFParticle_nTuple
   std::vector<float> m_calculated_daughter_dedx;
   // float m_calculated_daughter_expected_dedx_pion[maxTracks] {0};
   // float m_calculated_daughter_expected_dedx_kaon[maxTracks] {0};
-  // float m_calculated_daughter_expected_dedx_proton[maxTracks] {0}; 
+  // float m_calculated_daughter_expected_dedx_proton[maxTracks] {0};
   std::vector<float> m_daughter_dca;
   std::vector<float> m_daughter_dca_xy;
   std::vector<float> m_daughter_dca_sig;
@@ -227,8 +226,8 @@ class KFParticle_nTuple
   int m_runNumber{-1};
   int m_evtNumber{-1};
   int64_t m_bco{-1};
-  uint64_t m_event_bco{0};//current event BCO
-  uint64_t m_last_event_bco{0}; //only keeping this, BCO for the last event
+  uint64_t m_event_bco{0};       // current event BCO
+  uint64_t m_last_event_bco{0};  // only keeping this, BCO for the last event
 
   std::vector<float> allPV_x;
   std::vector<float> allPV_y;

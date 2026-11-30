@@ -25,15 +25,15 @@
 #include "KFParticle_Config.h"
 #include "KFParticle_eventData.h"
 
-#include <dedxfitter/bethe_bloch.h> // included here so inline functions are defined on user end
+#include <dedxfitter/bethe_bloch.h>  // included here so inline functions are defined on user end
 
 #include <KFParticle.h>
 
 #include <TF1.h>
 
-#include <map>      // for map
+#include <map>  // for map
 #include <string>
-#include <tuple>    // for tuple
+#include <tuple>  // for tuple
 #include <vector>
 
 class KFVertex;

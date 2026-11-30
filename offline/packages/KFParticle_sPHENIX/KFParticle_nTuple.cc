@@ -11,12 +11,12 @@
 #include <globalvertex/SvtxVertexMap.h>
 #include <phool/getClass.h>
 #include <qautils/QAHistManagerDef.h>
+#include <trackbase/TrkrDefs.h>
 #include <trackbase_historic/SvtxTrack.h>
 #include <trackbase_historic/SvtxTrackMap.h>
 #include <trackbase_historic/TrackAnalysisUtils.h>
 #include <trackbase_historic/TrackSeed.h>
 #include <trackbase_historic/TrackSeedContainer.h>
-#include <trackbase/TrkrDefs.h>
 
 #include <KFParticle.h>
 #include <KFVertex.h>
@@ -38,7 +38,7 @@
 class PHCompositeNode;
 class PHNode;
 
-void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
+void KFParticle_nTuple::initializeBranches(PHCompositeNode *topNode)
 {
   // KFParticle_candidateSelection::init_dEdx_fits(); //Cant do this! Two trees open at once!
 
@@ -55,7 +55,7 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
   auto sanitize = [&forbiddenStrings](std::string name)
   {
     size_t pos;
-    for (const auto& [badString, goodString] : forbiddenStrings)
+    for (const auto &[badString, goodString] : forbiddenStrings)
     {
       while ((pos = name.find(badString)) != std::string::npos)
       {
@@ -66,8 +66,8 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
   };
 
   std::string mother_name = sanitize(m_config.motherName.empty() ? "mother" : m_config.motherName);
-  //setup only the momentum calibration branches
-  
+  // setup only the momentum calibration branches
+
   if (m_config.lightweightNTuple)
   {
     initializeMomentumCalibrationBranches(mother_name);
@@ -304,9 +304,9 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
 
   m_tree->Branch("runNumber", &m_runNumber);
   m_tree->Branch("eventNumber", &m_evtNumber);
-  m_tree->Branch("Collision_BCO", &m_bco, "Collision_BCO/L"); //already there, this is shifted BCO
-  m_tree->Branch("GL1_BCO", &m_event_bco, "GL1_BCO/L"); //adding for the current event BCO, not shifted
-  m_tree->Branch("last_GL1_BCO", &m_last_event_bco, "last_GL1_BCO/L"); //BCO for the last event 
+  m_tree->Branch("Collision_BCO", &m_bco, "Collision_BCO/L");           // already there, this is shifted BCO
+  m_tree->Branch("GL1_BCO", &m_event_bco, "GL1_BCO/L");                 // adding for the current event BCO, not shifted
+  m_tree->Branch("last_GL1_BCO", &m_last_event_bco, "last_GL1_BCO/L");  // BCO for the last event
 
   if (m_config.triggerInfo)
   {
@@ -314,14 +314,14 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
   }
 }
 
-void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
+void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
                                    KFParticle motherParticle,
-                                   const KFParticle& vertex_fillbranch,
+                                   const KFParticle &vertex_fillbranch,
                                    std::vector<KFParticle> daughters,
                                    std::vector<KFParticle> intermediates)
 {
   float unusedError;  // GetEta/GetPhi also return an error, not stored
-  KFParticle* daughterArray = daughters.data();
+  KFParticle *daughterArray = daughters.data();
 
   int num_tracks_used_by_intermediates = 0;
 
@@ -373,8 +373,8 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
       daughter.SetProductionVertex(motherParticle);
     }
   }
-  //This is the setup for filling only the momentum calibration branches
-  //It is placed here after the daughters are prepared but before the branches are filled
+  // This is the setup for filling only the momentum calibration branches
+  // It is placed here after the daughters are prepared but before the branches are filled
   if (m_config.lightweightNTuple)
   {
     fillMomentumCalibrationBranch(topNode, motherParticle, daughterArray);
@@ -416,7 +416,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
 
   motherParticle.GetMass(m_calculated_mother_mass, m_calculated_mother_mass_err);
 
-  KFParticle* intermediateArray = intermediates.data();
+  KFParticle *intermediateArray = intermediates.data();
   if (m_config.hasIntermediates)
   {
     for (int i = 0; i < m_config.numIntermediateStates; ++i)
@@ -503,8 +503,8 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     }
 
     // Now get bunch crossing number for the daughter particle
-    SvtxTrackMap* thisTrackMap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
-    SvtxTrack* thisTrack = KFParticle_util::getTrack(daughterArray[i].Id(), thisTrackMap);
+    SvtxTrackMap *thisTrackMap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+    SvtxTrack *thisTrack = KFParticle_util::getTrack(daughterArray[i].Id(), thisTrackMap);
     m_calculated_daughter_bunch_crossing[i] = thisTrack->get_crossing();
     if (m_calculated_daughter_bunch_crossing[i] != 0)
     {
@@ -629,7 +629,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     m_nTracksOfVertex = 0;
   }
 
-  EventHeader* evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
+  EventHeader *evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
 
   m_runNumber = -1;
   m_evtNumber = -1;
@@ -639,7 +639,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
     m_runNumber = evtHeader->get_RunNumber();
     m_evtNumber = evtHeader->get_EvtSequence();
 
-    auto* gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
+    auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
     if (gl1packet)
     {
       m_bco = gl1packet->lValue(0, "BCO") + m_calculated_daughter_bunch_crossing[0];
@@ -706,8 +706,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
   }
 }
 
-
-void KFParticle_nTuple::initializeMomentumCalibrationBranches(const std::string& mother_name)
+void KFParticle_nTuple::initializeMomentumCalibrationBranches(const std::string &mother_name)
 {
   m_tree->Branch((mother_name + "_mass").c_str(), &m_calculated_mother_mass);
   m_tree->Branch((mother_name + "_pT").c_str(), &m_calculated_mother_pt);
@@ -731,9 +730,9 @@ void KFParticle_nTuple::initializeMomentumCalibrationBranches(const std::string&
   m_tree->Branch("runNumber", &m_runNumber);
 }
 
-void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode* topNode,
-                                                      KFParticle& motherParticle,
-                                                      KFParticle* daughterArray)
+void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode *topNode,
+                                                      KFParticle &motherParticle,
+                                                      KFParticle *daughterArray)
 {
   float unusedError;  // GetEta/GetPhi also return an error, not stored
   motherParticle.GetMass(m_calculated_mother_mass, m_calculated_mother_mass_err);
@@ -756,7 +755,7 @@ void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode* topNode,
     }
   }
 
-  EventHeader* evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
+  EventHeader *evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
   m_runNumber = evtHeader ? evtHeader->get_RunNumber() : -1;
 
   m_tree->Fill();
@@ -765,7 +764,7 @@ void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode* topNode,
 float KFParticle_nTuple::calc_secondary_vertex_mass_noPID(std::vector<KFParticle> kfp_daughters) const
 {
   KFParticle mother_noPID;
-  KFParticle* daughterArray = kfp_daughters.data();
+  KFParticle *daughterArray = kfp_daughters.data();
 
   for (int i = 0; i < m_config.numTracks; ++i)
   {
@@ -962,24 +961,24 @@ int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFPar
 int KFParticle_nTuple::getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode)
 {
   auto *m_siliconSeeds = KFParticle_util::getNode<TrackSeedContainer>(topNode, siliconSeedNode);
-  //auto clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
+  // auto clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");
   if (!m_siliconSeeds)  // reported once in InitRun (unless VERBOSITY_QUIET)
   {
     return -1;
   }
-  //if (!clustermap)
+  // if (!clustermap)
   //{
-  //  std::cout << " ERROR: Can't find TRKR_CLUSTER " << std::endl;
-  //  return -1;
-  //}
+  //   std::cout << " ERROR: Can't find TRKR_CLUSTER " << std::endl;
+  //   return -1;
+  // }
 
   TrackSeed *_tracklet_si;
   int ncharged_multiplicity = 0;
   const int nMapsCut = 1;
   const int nInttCut = 1;
   for (unsigned int phtrk_iter_si = 0;
-         phtrk_iter_si < m_siliconSeeds->size();
-         ++phtrk_iter_si)
+       phtrk_iter_si < m_siliconSeeds->size();
+       ++phtrk_iter_si)
   {
     _tracklet_si = m_siliconSeeds->get(phtrk_iter_si);
     if (!_tracklet_si)
@@ -988,8 +987,8 @@ int KFParticle_nTuple::getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, c
     }
     if (_tracklet_si->get_crossing() == bunch_crossing)
     {
-      if (TrackAnalysisUtils::get_cluster_count(_tracklet_si,TrkrDefs::mvtxId) >= nMapsCut &&
-          TrackAnalysisUtils::get_cluster_count(_tracklet_si,TrkrDefs::inttId) >= nInttCut)
+      if (TrackAnalysisUtils::get_cluster_count(_tracklet_si, TrkrDefs::mvtxId) >= nMapsCut &&
+          TrackAnalysisUtils::get_cluster_count(_tracklet_si, TrkrDefs::inttId) >= nInttCut)
       {
         ncharged_multiplicity++;
       }

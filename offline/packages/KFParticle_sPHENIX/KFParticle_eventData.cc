@@ -15,7 +15,7 @@
 
 #include <phool/getClass.h>
 
-#include <cmath>   // for abs
+#include <cmath>  // for abs
 #include <limits>
 
 namespace

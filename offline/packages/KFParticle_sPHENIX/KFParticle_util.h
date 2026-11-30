@@ -7,11 +7,11 @@
 
 #include <algorithm>  // for remove, stable_sort
 #include <array>
-#include <cstddef>    // for size_t
+#include <cstddef>  // for size_t
 #include <map>
-#include <numeric>    // for iota
+#include <numeric>  // for iota
 #include <string>
-#include <utility>    // for move
+#include <utility>  // for move
 #include <vector>
 
 class KFParticle;
@@ -153,7 +153,8 @@ namespace KFParticle_util
 
     std::vector<std::size_t> idx(n);
     std::iota(idx.begin(), idx.end(), 0);
-    std::stable_sort(idx.begin(), idx.end(), [&v](std::size_t a, std::size_t b) { return v[a] < v[b]; });
+    std::stable_sort(idx.begin(), idx.end(), [&v](std::size_t a, std::size_t b)
+                     { return v[a] < v[b]; });
 
     // In each run of equal elements the first entry of the stable sort has the smallest original position
     std::vector<char> keep(n, 0);

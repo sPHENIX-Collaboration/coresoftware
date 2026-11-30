@@ -39,4 +39,4 @@ class KFParticle_triggerInfo
   bool m_trigger_bit[nTriggerBits] = {std::numeric_limits<bool>::quiet_NaN()};
 };
 
-#endif // KFPARTICLESPHENIX_KFPARTICLETRIGGERINFO_H
+#endif  // KFPARTICLESPHENIX_KFPARTICLETRIGGERINFO_H

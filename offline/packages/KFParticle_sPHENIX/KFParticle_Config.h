@@ -46,11 +46,11 @@ struct KFParticle_Config
   bool truthMatching = false;
   bool triggerInfo = false;
   bool detectorInfo = false;
-  bool detailedTracking = true;        // residuals, layers and sensor IDs, when detectorInfo is on
+  bool detailedTracking = true;  // residuals, layers and sensor IDs, when detectorInfo is on
   bool caloInfo = false;
-  bool detailedCalorimetry = false;    // EMCal projection and cluster position, chi2, nTowers, when caloInfo is on
-  bool calo5x5CellInfo = false;        // towers in the 5x5 cell around the matched EMCal cluster, when caloInfo is on
-  bool requireTrackEMCalMatch = false; // only fill candidates whose tracks all match an EMCal cluster
+  bool detailedCalorimetry = false;     // EMCal projection and cluster position, chi2, nTowers, when caloInfo is on
+  bool calo5x5CellInfo = false;         // towers in the 5x5 cell around the matched EMCal cluster, when caloInfo is on
+  bool requireTrackEMCalMatch = false;  // only fill candidates whose tracks all match an EMCal cluster
   bool allPVInfo = false;
   bool useCentrality = false;
   bool dEdxInfo = false;
@@ -60,8 +60,8 @@ struct KFParticle_Config
   std::string vertexMapNodeName = "SvtxVertexMap";
   std::string mbdVertexMapNodeName = "MbdVertexMap";        // required with useMbdVertex (InitRun aborts without it)
   std::string globalVertexMapNodeName = "GlobalVertexMap";  // required unless dontUseGlobalVertex
-  bool useMbdVertex = false;         // MBD vertex instead of the silicon (SVTX) vertex
-  bool dontUseGlobalVertex = false;  // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
+  bool useMbdVertex = false;                                // MBD vertex instead of the silicon (SVTX) vertex
+  bool dontUseGlobalVertex = false;                         // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
 
   // Nodes read by the optional features (dE/dx, truth, detector, calo and trigger info, event info, centrality).
   // name is set through the setters in KFParticle_sPHENIX; when it is missing the reads try fallbacks in order,
@@ -96,16 +96,16 @@ struct KFParticle_Config
   float trackMinPt = 0;
   float trackMaxPt = 5e3;
   float trackMaxPtChi2 = std::numeric_limits<float>::max();
-  float trackMinPVDCAXY = -100;       // minimum over all PVs
-  float trackMinPVDCAStdDevXY = -1;   // XY significance
+  float trackMinPVDCAXY = -100;      // minimum over all PVs
+  float trackMinPVDCAStdDevXY = -1;  // XY significance
   float trackMinPVDCA = -1;
-  float trackMinPVDCAStdDev = -1;     // 3D: chi2 units (9 = 3 sigma)
+  float trackMinPVDCAStdDev = -1;  // 3D: chi2 units (9 = 3 sigma)
   float trackMaxChi2nDOF = 100;
-  int minMVTXStates = 3;              // track states, although the setters say hits
+  int minMVTXStates = 3;  // track states, although the setters say hits
   int minINTTStates = 1;
   int minTPCStates = 20;
   int minTPOTStates = 0;
-  bool useTPCOnlyTracks = false;      // skip the MVTX/INTT/TPOT minimums and reject tracks with MVTX or INTT states
+  bool useTPCOnlyTracks = false;  // skip the MVTX/INTT/TPOT minimums and reject tracks with MVTX or INTT states
 
   // Vertex combination: applied to every track pair and N-prong vertex (findTwoProngs, findNProngs)
   float maxDaughterDCA = 0.5;
@@ -167,12 +167,12 @@ struct KFParticle_Config
 
   // Vertexing and candidate selection
   bool constrainToPrimaryVertex = false;
-  bool selectMotherByMassError = true;  // best candidate = smallest mass error; false = closest to its PV (only with the PV constraint, mother only)
-  bool useFakePrimaryVertex = false;   // use one fake PV (createFakePV) instead of the vertex map
-  bool extrapolateTracksToSV = true;   // set each daughter's production vertex to the candidate's decay vertex
-  bool allowZeroMassTracks = false;    // otherwise a daughter with mass 0 fails the candidate
-  bool use2DMatching = false;          // best-candidate PV association uses the XY deviation (selectBestCombination)
-  bool bunchCrossingZeroOnly = false;  // only tracks with crossing 0
+  bool selectMotherByMassError = true;      // best candidate = smallest mass error; false = closest to its PV (only with the PV constraint, mother only)
+  bool useFakePrimaryVertex = false;        // use one fake PV (createFakePV) instead of the vertex map
+  bool extrapolateTracksToSV = true;        // set each daughter's production vertex to the candidate's decay vertex
+  bool allowZeroMassTracks = false;         // otherwise a daughter with mass 0 fails the candidate
+  bool use2DMatching = false;               // best-candidate PV association uses the XY deviation (selectBestCombination)
+  bool bunchCrossingZeroOnly = false;       // only tracks with crossing 0
   bool useOrderedProngCombinations = true;  // see the setter for the speed/acceptance trade-off
   // Bunch-crossing requirement between the tracks of a combination (findTwoProngs, buildMother)
   enum class BunchCrossingMode
@@ -189,8 +189,8 @@ struct KFParticle_Config
 
   // Track-EMCal matching
   int track2CaloVerbosity = 0;
-  float emcalRadius = 100.70;      // radius of the track state used for the match
-  float emcalEnergyLowCut = 0.2;   // minimum cluster energy
+  float emcalRadius = 100.70;     // radius of the track state used for the match
+  float emcalEnergyLowCut = 0.2;  // minimum cluster energy
   float emcalDPhiCutLow = -0.15;
   float emcalDPhiCutHigh = 0.15;
   float emcalDZCutLow = -10;

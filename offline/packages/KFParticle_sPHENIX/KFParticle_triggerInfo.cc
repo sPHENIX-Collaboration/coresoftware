@@ -17,7 +17,7 @@ KFParticle_triggerInfo::~KFParticle_triggerInfo() = default;  // Destructor
 
 bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree *m_tree, const KFParticle_Config &config)
 {
-  //First, check whether we actually have the right information
+  // First, check whether we actually have the right information
   auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, config.gl1Node);
   if (!gl1packet)
   {
@@ -32,8 +32,7 @@ bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree 
 
   size_t pos;
   const std::map<std::string, std::string> forbiddenStrings = {
-      {" ", "_"}, {",", ""}, {"/", "_"}, {"&", "and"}, {"=", "eq"},
-      {"<", "l"}, {">", "g"}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
+      {" ", "_"}, {",", ""}, {"/", "_"}, {"&", "and"}, {"=", "eq"}, {"<", "l"}, {">", "g"}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
 
   std::string trigger_header = "trigger_";
 
@@ -54,7 +53,7 @@ bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree 
 
     std::string branchName = trigger_header + triggerName;
 
-    for (const auto& [badString, goodString] : forbiddenStrings)
+    for (const auto &[badString, goodString] : forbiddenStrings)
     {
       while ((pos = branchName.find(badString)) != std::string::npos)
       {

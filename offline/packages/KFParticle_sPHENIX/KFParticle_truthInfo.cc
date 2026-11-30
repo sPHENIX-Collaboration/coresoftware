@@ -28,7 +28,7 @@
 
 #include <KFParticle.h>  // for KFParticle
 
-#include <TTree.h>    // for TTree
+#include <TTree.h>  // for TTree
 
 #include <HepMC/GenEvent.h>       // for GenEvent::particle_con...
 #include <HepMC/GenParticle.h>    // for GenParticle
@@ -41,8 +41,8 @@
 #include <cstdlib>    // for abs
 #include <iostream>   // for operator<<, endl
 #include <iterator>   // for begin, end
-#include <set>
 #include <limits>
+#include <set>
 #include <string>
 
 GlobalVertex *KFParticle_truthInfo::getVertex(unsigned int vertex_id, GlobalVertexMap *vertexmap)

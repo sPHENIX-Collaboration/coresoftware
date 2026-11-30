@@ -40,12 +40,12 @@
 #include <KFParticle.h>
 
 #include <algorithm>  // for max
+#include <cstdint>    // fixed width integer types used for BCO counters
 #include <iostream>
-#include <memory>     // for allocator_traits<>::valu...
+#include <memory>  // for allocator_traits<>::valu...
 #include <string>
 #include <utility>  // for pair
 #include <vector>   // for vector
-#include <cstdint>  // fixed width integer types used for BCO counters
 
 class PHCompositeNode;
 class TFile;
@@ -135,20 +135,20 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setMaximumTrackchi2nDOF(float trackchi2ndof) { m_config.trackMaxChi2nDOF = trackchi2ndof; }
 
-  void setMinMVTXhits(int nHits) { m_config.minMVTXStates = nHits; } //Actually state counting but use this for backwards compatibility!
+  void setMinMVTXhits(int nHits) { m_config.minMVTXStates = nHits; }  // Actually state counting but use this for backwards compatibility!
 
-  void setMinINTThits(int nHits) { m_config.minINTTStates = nHits; } //Actually state counting but use this for backwards compatibility!
+  void setMinINTThits(int nHits) { m_config.minINTTStates = nHits; }  // Actually state counting but use this for backwards compatibility!
 
-  void setMinTPChits(int nHits) { m_config.minTPCStates = nHits; } //Actually state counting but use this for backwards compatibility!
+  void setMinTPChits(int nHits) { m_config.minTPCStates = nHits; }  // Actually state counting but use this for backwards compatibility!
 
-  void setMinTPOThits(int nHits) { m_config.minTPOTStates = nHits; } //Actually state counting but use this for backwards compatibility!
+  void setMinTPOThits(int nHits) { m_config.minTPOTStates = nHits; }  // Actually state counting but use this for backwards compatibility!
 
   void useTPConlyTracks(bool use = true) { m_config.useTPCOnlyTracks = use; }
 
   void setMaximumDaughterDCA_XY(float dca) { m_config.maxDaughterDCAXY = dca; }
 
   void setMaximumDaughterDCA(float dca) { m_config.maxDaughterDCA = dca; }
- 
+
   void setMinimumRadialSV(float min_rad_sv) { m_config.minRadialSV = min_rad_sv; }
 
   void setMaximumVertexchi2nDOF(float vertexchi2nDOF) { m_config.maxVertexChi2nDOF = vertexchi2nDOF; }
@@ -393,15 +393,15 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     m_deprecatedRequireBunchCrossingMatch = mode != KFParticle_Config::BunchCrossingMode::Any;
   }
 
-  //DEPRECATED: use setBunchCrossingMode(KFParticle_Config::BunchCrossingMode::Mixed). Still wins over
-  //requireBunchCrossingMatch whatever the call order, as before
+  // DEPRECATED: use setBunchCrossingMode(KFParticle_Config::BunchCrossingMode::Mixed). Still wins over
+  // requireBunchCrossingMatch whatever the call order, as before
   void forceMixedEvent(bool force = true)
   {
     m_deprecatedForceMixedEvent = force;
     updateBunchCrossingMode();
   }
 
-  //DEPRECATED: use setBunchCrossingMode(KFParticle_Config::BunchCrossingMode::Same) or (...::Any)
+  // DEPRECATED: use setBunchCrossingMode(KFParticle_Config::BunchCrossingMode::Same) or (...::Any)
   void requireBunchCrossingMatch(bool require = true)
   {
     m_deprecatedRequireBunchCrossingMatch = require;
@@ -417,13 +417,13 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void selectMotherByMassError(bool select = true) { m_config.selectMotherByMassError = select; }
 
-  void usePID(bool use = true){ m_config.usePID = use; }
+  void usePID(bool use = true) { m_config.usePID = use; }
 
-  void useLocalPIDFile(bool use = true){ m_config.useLocalPIDFile = use; }
+  void useLocalPIDFile(bool use = true) { m_config.useLocalPIDFile = use; }
 
-  void setLocalPIDFilename(const std::string &filename){ m_config.localPIDFilename = filename; }
- 
-  void setPIDacceptFraction(float frac = 0.2){ m_config.dEdxBandWidth = frac; }
+  void setLocalPIDFilename(const std::string &filename) { m_config.localPIDFilename = filename; }
+
+  void setPIDacceptFraction(float frac = 0.2) { m_config.dEdxBandWidth = frac; }
 
   /// Vertex and track maps to read (e.g. from an alternative vertex or track fitter); InitRun aborts if missing
   void setVertexMapNodeName(const std::string &name) { m_config.vertexMapNodeName = name; }
@@ -458,7 +458,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void getField();
 
-  void incrementCandidateCounter(){ candidateCounter += 1; }
+  void incrementCandidateCounter() { candidateCounter += 1; }
   void setCandidateCounter(int countNum) { candidateCounter = countNum; }
   int getCandidateCounter() const { return candidateCounter; }
 
@@ -486,12 +486,12 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   }
 
   int candidateCounter = 0;
-  //Adding member variables for BCO matching
+  // Adding member variables for BCO matching
   uint64_t m_this_event_bco{0};
   uint64_t m_last_event_bco{0};
   uint64_t m_prev_event_bco{0};
   int64_t m_prev_runNumber{-1};
-  int64_t m_prev_eventNumber{-1}; //till here
+  int64_t m_prev_eventNumber{-1};  // till here
   TFile *m_outfile;
 };
 

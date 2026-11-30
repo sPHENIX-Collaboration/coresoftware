@@ -32,8 +32,8 @@
 #include <TParticlePDG.h>
 #include <TTree.h>
 
-#include <cmath>     // for sqrt
-#include <cstdlib>   // for abs
+#include <cmath>    // for sqrt
+#include <cstdlib>  // for abs
 #include <iostream>
 
 namespace
@@ -264,7 +264,8 @@ void KFParticle_util::identify(const KFParticle &particle)
   std::cout << particle.GetPz() << " +/- " << std::sqrt(particle.GetCovariance(5, 5)) << ") GeV" << std::endl;
   std::cout << "(x,y,z) = (" << particle.GetX() << " +/- " << std::sqrt(particle.GetCovariance(0, 0)) << ", ";
   std::cout << particle.GetY() << " +/- " << std::sqrt(particle.GetCovariance(1, 1)) << ", ";
-  std::cout << particle.GetZ() << " +/- " << std::sqrt(particle.GetCovariance(2, 2)) << ") cm\n" << std::endl;
+  std::cout << particle.GetZ() << " +/- " << std::sqrt(particle.GetCovariance(2, 2)) << ") cm\n"
+            << std::endl;
 }
 
 float KFParticle_util::eventDIRA(const KFParticle &particle, const KFParticle &vertex, bool do3D)
@@ -378,7 +379,7 @@ bool KFParticle_util::findParticle(const std::string &particle)
   return particleFound;
 }
 
-//Taken from PHTrackCleaner.cc but this was declared private there
+// Taken from PHTrackCleaner.cc but this was declared private there
 TrackSeed *KFParticle_util::findSeed(const TrackSeedContainer *container, unsigned short id)
 {
   // find() does no bounds checking, so guard against unset (USHRT_MAX) or stale ids
@@ -399,7 +400,7 @@ void KFParticle_util::printSelectionCheck(const std::string &parameter, float mi
   std::string trailer = "the " + parameter + " requirement\033[0m";
   std::string passOrFail = isInRange(min, val, max) ? "\033[1;" + accept_colour + "mPassed " + trailer
                                                     : "\033[1;" + reject_colour + "mFailed " + trailer;
-  std::cout << passOrFail << ". Lower bound = " << min << ", measured value =  " << val << ", upper bound = " << max << std::endl; 
+  std::cout << passOrFail << ". Lower bound = " << min << ", measured value =  " << val << ", upper bound = " << max << std::endl;
 }
 
 void KFParticle_util::printSelectionCheck(const std::string &start, const std::string &accept, const std::string &reject, const std::string &end, bool equality)

@@ -29,10 +29,10 @@
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
-#include <phool/PHNodeIterator.h>
-#include <phool/getClass.h>
 #include <ffaobjects/EventHeader.h>
 #include <ffarawobjects/Gl1Packet.h>
+#include <phool/PHNodeIterator.h>
+#include <phool/getClass.h>
 
 #include <TEntryList.h>
 #include <TFile.h>
@@ -58,12 +58,15 @@
 class PHCompositeNode;
 
 /// KFParticle constructor
-KFParticle_sPHENIX::KFParticle_sPHENIX() : KFParticle_sPHENIX("KFPARTICLE"){}
+KFParticle_sPHENIX::KFParticle_sPHENIX()
+  : KFParticle_sPHENIX("KFPARTICLE")
+{
+}
 
 KFParticle_sPHENIX::KFParticle_sPHENIX(const std::string &name)
   : SubsysReco(name)
-  , KFParticle_nTuple(m_config)  // binds only; m_config is constructed before any of it is read
-  , KFParticle_DST(m_config)  // same
+  , KFParticle_nTuple(m_config)               // binds only; m_config is constructed before any of it is read
+  , KFParticle_DST(m_config)                  // same
   , KFParticle_eventReconstruction(m_config)  // same
   , m_outfile(nullptr)
 {
@@ -73,7 +76,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 {
   m_config.verbosity = Verbosity();
   m_qa_tree_path = Name() + "/DecayTree";  // one directory per module so several KFParticle modules do not clash
-  
+
   if (m_config.saveOutput && !m_config.lightweightNTupleToQA && Verbosity() >= VERBOSITY_SOME)
   {
     std::cout << "Output nTuple: " << m_config.outputName << std::endl;
@@ -151,7 +154,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
   const bool nTuple = m_config.saveOutput;
   const bool dEdx = m_config.usePID || (nTuple && m_config.dEdxInfo);  // KFParticle_util::get_dEdx; without these every track gets dE/dx -1
-  const bool notQuiet = Verbosity() > VERBOSITY_QUIET;  // for nodes absent in every simulation job (GL1 etc.)
+  const bool notQuiet = Verbosity() > VERBOSITY_QUIET;                 // for nodes absent in every simulation job (GL1 etc.)
 
   if (dEdx || (nTuple && m_config.detectorInfo))
   {
@@ -201,16 +204,16 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 }
 
 int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
-{ 
+{
   std::vector<KFParticle> mother;
   std::vector<KFParticle> vertex_kfparticle;
   std::vector<std::vector<KFParticle>> daughters;
   std::vector<std::vector<KFParticle>> intermediates;
   int nPVs;
 
-  // Adding BCO Matching  
-  auto* evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
-  auto* gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
+  // Adding BCO Matching
+  auto *evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
+  auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
 
   if (evtHeader && gl1packet)
   {
@@ -225,13 +228,12 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
 
     if (run != m_prev_runNumber || evn != m_prev_eventNumber)
     {
-
       if (Verbosity() >= VERBOSITY_A_LOT)
       {
         std::cout << "New event detected" << std::endl;
-      	std::cout << "Previous event BCO: " << m_prev_event_bco << std::endl;
+        std::cout << "Previous event BCO: " << m_prev_event_bco << std::endl;
       }
- 
+
       m_last_event_bco = (run == m_prev_runNumber) ? m_prev_event_bco : -1;
       m_prev_event_bco = m_this_event_bco;
 
@@ -248,7 +250,6 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   }
   else
   {
-	
     if (Verbosity() >= VERBOSITY_MORE)
     {
       std::cout << "KFParticle: EventHeader or GL1 packet not found" << std::endl;
@@ -287,7 +288,6 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
       return Fun4AllReturnCodes::EVENT_OK;
     }
   }
-  
 
   createDecay(topNode, mother, vertex_kfparticle, daughters, intermediates, nPVs);
   if (!m_config.hasIntermediates)
@@ -301,7 +301,6 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
 
   for (unsigned int i = 0; i < mother.size(); ++i)
   {
-    
     if (m_config.saveOutput && getCandidateCounter() == 0)
     {
       if (!m_config.lightweightNTupleToQA)
@@ -315,7 +314,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
 
     if (m_config.saveOutput)
     {
-      set_event_bcos(m_this_event_bco, m_last_event_bco); //filling nTuple for BCO Matching
+      set_event_bcos(m_this_event_bco, m_last_event_bco);  // filling nTuple for BCO Matching
       fillBranch(topNode, mother[i], vertex_kfparticle[i], daughters[i], intermediates[i]);
     }
     if (m_config.saveDST)
@@ -557,7 +556,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
 
 void KFParticle_sPHENIX::getField()
 {
-  //This sweeps the sPHENIX magnetic field map from some point radially then grabs the first event that passes the selection
+  // This sweeps the sPHENIX magnetic field map from some point radially then grabs the first event that passes the selection
   m_config.magFieldFile = std::filesystem::exists(m_config.magFieldFile) ? m_config.magFieldFile : CDBInterface::instance()->getUrl(m_config.magFieldFile);
 
   if (Verbosity() > 0)
@@ -572,7 +571,7 @@ void KFParticle_sPHENIX::getField()
   unsigned int r = 0.;
   float z = 0.;
 
-  double arc = M_PI/2;
+  double arc = M_PI / 2;
   unsigned int n = 0;
 
   while (Bz == 0)
@@ -582,21 +581,21 @@ void KFParticle_sPHENIX::getField()
       ++r;
     }
 
-    if (r == 3) //Dont go too far out radially
+    if (r == 3)  // Dont go too far out radially
     {
       ++z;
     }
 
-    n = n & 0x3U; //Constrains n from 0 to 3
+    n = n & 0x3U;  // Constrains n from 0 to 3
     r = r & 0x2U;
 
-    double x = r*std::cos(n*arc);
-    double y = r*std::sin(n*arc);
+    double x = r * std::cos(n * arc);
+    double y = r * std::sin(n * arc);
 
     std::string sweep = "x == " + std::to_string(x) + " && y == " + std::to_string(y) + " && z == " + std::to_string(z);
 
     fieldmap->Draw(">>elist", sweep.c_str(), "entrylist");
-    TEntryList *elist = (TEntryList*)gDirectory->Get("elist");
+    TEntryList *elist = (TEntryList *) gDirectory->Get("elist");
     if (elist->GetEntry(0))
     {
       TLeaf *fieldValue = fieldmap->GetLeaf("bz");
@@ -606,7 +605,7 @@ void KFParticle_sPHENIX::getField()
 
     ++n;
 
-    if (r == 0) // No point in rescanning (0,0)
+    if (r == 0)  // No point in rescanning (0,0)
     {
       ++r;
       n = 0;
