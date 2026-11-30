@@ -832,10 +832,13 @@ void KFParticle_nTuple::allPVInfo(PHCompositeNode *topNode,
       allPV_daughter_PV_DCA_StdDev[j].push_back(daughters[j].GetDeviationFromVertex(primaryVertice));
     }
 
-    for (unsigned int j = 0; j < intermediates.size(); ++j)
+    if (m_config.hasIntermediates)  // without intermediates, intermediates holds the daughters and nothing is booked for them
     {
-      allPV_intermediates_PV_DCA[j].push_back(intermediates[j].GetDistanceFromVertex(primaryVertice));
-      allPV_intermediates_PV_DCA_StdDev[j].push_back(intermediates[j].GetDeviationFromVertex(primaryVertice));
+      for (unsigned int j = 0; j < intermediates.size(); ++j)
+      {
+        allPV_intermediates_PV_DCA[j].push_back(intermediates[j].GetDistanceFromVertex(primaryVertice));
+        allPV_intermediates_PV_DCA_StdDev[j].push_back(intermediates[j].GetDeviationFromVertex(primaryVertice));
+      }
     }
   }
 }

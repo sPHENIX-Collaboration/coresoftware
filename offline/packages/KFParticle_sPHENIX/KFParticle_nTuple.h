@@ -85,10 +85,10 @@ class KFParticle_nTuple
                  std::vector<KFParticle> intermediates);
   void clearAllPVInfo();
 
-  // Event-level counts and jT, moved from KFParticle_Tools, now KFParticle_candidateSelection (only the nTuple uses them)
   // Sizes every per-track buffer (here and in truth/detector/calo info) once, before any branch is booked
   void resizePerTrackBuffers();
 
+  // Event-level counts and jT, moved from KFParticle_Tools, now KFParticle_candidateSelection (only the nTuple uses them)
   void getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const;
   int getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex) const;
   static int getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode);
