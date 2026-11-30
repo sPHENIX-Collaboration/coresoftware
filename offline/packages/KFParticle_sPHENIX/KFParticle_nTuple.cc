@@ -636,12 +636,12 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
 
   m_sv_mass = calc_secondary_vertex_mass_noPID(daughters);
 
-  getTracksFromBC(topNode, m_calculated_daughter_bunch_crossing[0], m_config.vertexMapNodeName, m_multiplicity, m_nPVs);
+  getTracksFromBC(topNode, m_calculated_daughter_bunch_crossing[0], m_multiplicity, m_nPVs);
   m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, m_calculated_daughter_bunch_crossing[0], m_config.siliconSeedNode);
   // cannot retrieve vertex map info from fake PV, hence the second condition
   if (m_config.constrainToPrimaryVertex && !m_config.useFakePrimaryVertex)
   {
-    m_nTracksOfVertex = getTracksFromVertex(topNode, vertex_fillbranch, m_config.vertexMapNodeName);
+    m_nTracksOfVertex = getTracksFromVertex(topNode, vertex_fillbranch);
   }
   else
   {
@@ -864,18 +864,16 @@ void KFParticle_nTuple::clearAllPVInfo()
   }
 }
 
-void KFParticle_nTuple::getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, const std::string &vertexMapName, int &nTracks, int &nPVs) const
+void KFParticle_nTuple::getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const
 {
   if (m_config.useMbdVertex)  // If you're using the MBD vertex then there is no way to know which tracks are associated to it
   {
     return;
   }
 
-  const std::string &vtxMN = vertexMapName.empty() ? m_config.vertexMapNodeName : vertexMapName;
-
   nTracks = 0;
   nPVs = 0;
-  auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMN);
+  auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
   if (!dst_vertexmap)  // not checked in InitRun with a fake PV
   {
     return;
@@ -891,25 +889,23 @@ void KFParticle_nTuple::getTracksFromBC(PHCompositeNode *topNode, const int &bun
   }
 }
 
-int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex, const std::string &vertexMapName) const
+int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex) const
 {
   if (m_config.useMbdVertex)  // If you're using the MBD vertex then there is no way to know which tracks are associated to it
   {
     return 0;
   }
 
-  const std::string &vtxMN = vertexMapName.empty() ? m_config.vertexMapNodeName : vertexMapName;
-
   SvtxVertex *associated_vertex = nullptr;
   if (m_config.dontUseGlobalVertex)
   {
-    auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMN);
+    auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
     associated_vertex = dst_vertexmap ? dst_vertexmap->get(vertex.Id()) : nullptr;
   }
   else
   {
     auto *dst_globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, m_config.globalVertexMapNodeName);
-    auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, vtxMN);
+    auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
     if (!dst_globalvertexmap || !dst_vertexmap)  // unreachable: both are required in this mode, InitRun aborts without them
     {
       return 0;

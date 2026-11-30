@@ -87,8 +87,8 @@ class KFParticle_nTuple
   void clearAllPVInfo();
 
   // Event-level counts and jT, moved from KFParticle_Tools, now KFParticle_candidateSelection (only the nTuple uses them)
-  void getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, const std::string &vertexMapName, int &nTracks, int &nPVs) const;
-  int getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex, const std::string &vertexMapName) const;
+  void getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const;
+  int getTracksFromVertex(PHCompositeNode *topNode, const KFParticle &vertex) const;
   static int getNchargedSiSeedMultiplicity(PHCompositeNode *topNode, const int &bunch_crossing, const KFParticle_Config::NodeName &siliconSeedNode);
   static float calculateJT(const KFParticle &mother, const KFParticle &daughter);
 
