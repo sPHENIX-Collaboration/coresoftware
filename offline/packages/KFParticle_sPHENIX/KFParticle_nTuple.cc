@@ -86,50 +86,50 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
     return;
   }
 
-  m_tree->Branch(TString(mother_name) + "_mass", &m_calculated_mother_mass, TString(mother_name) + "_mass/F");
-  m_tree->Branch(TString(mother_name) + "_massErr", &m_calculated_mother_mass_err, TString(mother_name) + "_massErr/F");
+  KFParticle_util::bookBranch(m_tree, mother_name + "_mass", &m_calculated_mother_mass);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_massErr", &m_calculated_mother_mass_err);
   if (m_config.constrainToPrimaryVertex)
   {
-    m_tree->Branch(TString(mother_name) + "_decayTime", &m_calculated_mother_decaytime, TString(mother_name) + "_decayTime/F");
-    m_tree->Branch(TString(mother_name) + "_decayTimeErr", &m_calculated_mother_decaytime_err, TString(mother_name) + "_decayTimeErr/F");
-    m_tree->Branch(TString(mother_name) + "_decayLength", &m_calculated_mother_decaylength, TString(mother_name) + "_decayLength/F");
-    m_tree->Branch(TString(mother_name) + "_decayLengthErr", &m_calculated_mother_decaylength_err, TString(mother_name) + "_decayLengthErr/F");
-    m_tree->Branch(TString(mother_name) + "_decayLength_xy", &m_calculated_mother_decaylength_xy, TString(mother_name) + "_decayLength_xy/F");
-    m_tree->Branch(TString(mother_name) + "_decayLengthErr_xy", &m_calculated_mother_decaylength_xy_err, TString(mother_name) + "_decayLengthErr_xy/F");
-    m_tree->Branch(TString(mother_name) + "_DIRA", &m_calculated_mother_dira, TString(mother_name) + "_DIRA/F");
-    m_tree->Branch(TString(mother_name) + "_DIRA_xy", &m_calculated_mother_dira_xy, TString(mother_name) + "_DIRA_xy/F");
-    m_tree->Branch(TString(mother_name) + "_FDchi2", &m_calculated_mother_fdchi2, TString(mother_name) + "_FDchi2/F");
-    m_tree->Branch(TString(mother_name) + "_PV_DCA", &m_calculated_mother_PV_dca, TString(mother_name) + "_PV_DCA/F");
-    m_tree->Branch(TString(mother_name) + "_PV_DCA_StdDev", &m_calculated_mother_PV_dca_sig, TString(mother_name) + "_PV_DCA_StdDev/F");
-    m_tree->Branch(TString(mother_name) + "_PV_DCA_Err", &m_calculated_mother_PV_dca_err, TString(mother_name) + "_PV_DCA_Err/F");
-    m_tree->Branch(TString(mother_name) + "_PV_DCA_xy", &m_calculated_mother_PV_dca_xy, TString(mother_name) + "_PV_DCA_xy/F");
+    KFParticle_util::bookBranch(m_tree, mother_name + "_decayTime", &m_calculated_mother_decaytime);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_decayTimeErr", &m_calculated_mother_decaytime_err);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_decayLength", &m_calculated_mother_decaylength);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_decayLengthErr", &m_calculated_mother_decaylength_err);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_decayLength_xy", &m_calculated_mother_decaylength_xy);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_decayLengthErr_xy", &m_calculated_mother_decaylength_xy_err);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_DIRA", &m_calculated_mother_dira);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_DIRA_xy", &m_calculated_mother_dira_xy);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_FDchi2", &m_calculated_mother_fdchi2);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_PV_DCA", &m_calculated_mother_PV_dca);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_PV_DCA_StdDev", &m_calculated_mother_PV_dca_sig);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_PV_DCA_Err", &m_calculated_mother_PV_dca_err);
+    KFParticle_util::bookBranch(m_tree, mother_name + "_PV_DCA_xy", &m_calculated_mother_PV_dca_xy);
   }
   if (m_config.allPVInfo)
   {
     m_tree->Branch(TString(mother_name) + "_PV_DCA_allPV", &allPV_mother_PV_DCA);
     m_tree->Branch(TString(mother_name) + "_PV_DCA_StdDev_allPV", &allPV_mother_PV_DCA_StdDev);
   }
-  m_tree->Branch(TString(mother_name) + "_x", &m_calculated_mother_x, TString(mother_name) + "_x/F");
-  m_tree->Branch(TString(mother_name) + "_y", &m_calculated_mother_y, TString(mother_name) + "_y/F");
-  m_tree->Branch(TString(mother_name) + "_z", &m_calculated_mother_z, TString(mother_name) + "_z/F");
-  m_tree->Branch(TString(mother_name) + "_px", &m_calculated_mother_px, TString(mother_name) + "_px/F");
-  m_tree->Branch(TString(mother_name) + "_py", &m_calculated_mother_py, TString(mother_name) + "_py/F");
-  m_tree->Branch(TString(mother_name) + "_pz", &m_calculated_mother_pz, TString(mother_name) + "_pz/F");
-  m_tree->Branch(TString(mother_name) + "_pE", &m_calculated_mother_pe, TString(mother_name) + "_pE/F");
-  m_tree->Branch(TString(mother_name) + "_p", &m_calculated_mother_p, TString(mother_name) + "_p/F");
-  m_tree->Branch(TString(mother_name) + "_pErr", &m_calculated_mother_p_err, TString(mother_name) + "_pErr/F");
-  m_tree->Branch(TString(mother_name) + "_pT", &m_calculated_mother_pt, TString(mother_name) + "_pT/F");
-  m_tree->Branch(TString(mother_name) + "_pTErr", &m_calculated_mother_pt_err, TString(mother_name) + "_pTErr/F");
-  m_tree->Branch(TString(mother_name) + "_charge", &m_calculated_mother_q, TString(mother_name) + "_charge/B");
-  m_tree->Branch(TString(mother_name) + "_pseudorapidity", &m_calculated_mother_eta, TString(mother_name) + "_pseudorapidity/F");
-  m_tree->Branch(TString(mother_name) + "_rapidity", &m_calculated_mother_rapidity, TString(mother_name) + "_rapidity/F");
-  m_tree->Branch(TString(mother_name) + "_theta", &m_calculated_mother_theta, TString(mother_name) + "_theta/F");
-  m_tree->Branch(TString(mother_name) + "_phi", &m_calculated_mother_phi, TString(mother_name) + "_phi/F");
-  m_tree->Branch(TString(mother_name) + "_vertex_volume", &m_calculated_mother_v, TString(mother_name) + "_vertex_volume/F");
-  m_tree->Branch(TString(mother_name) + "_chi2", &m_calculated_mother_chi2, TString(mother_name) + "_chi2/F");
+  KFParticle_util::bookBranch(m_tree, mother_name + "_x", &m_calculated_mother_x);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_y", &m_calculated_mother_y);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_z", &m_calculated_mother_z);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_px", &m_calculated_mother_px);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_py", &m_calculated_mother_py);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pz", &m_calculated_mother_pz);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pE", &m_calculated_mother_pe);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_p", &m_calculated_mother_p);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pErr", &m_calculated_mother_p_err);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pT", &m_calculated_mother_pt);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pTErr", &m_calculated_mother_pt_err);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_charge", &m_calculated_mother_q);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pseudorapidity", &m_calculated_mother_eta);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_rapidity", &m_calculated_mother_rapidity);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_theta", &m_calculated_mother_theta);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_phi", &m_calculated_mother_phi);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_vertex_volume", &m_calculated_mother_v);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_chi2", &m_calculated_mother_chi2);
   m_tree->Branch(TString(mother_name) + "_nDoF", &m_calculated_mother_ndof, TString(mother_name) + "_nDoF/i");
-  m_tree->Branch(TString(mother_name) + "_PDG_ID", &m_calculated_mother_pdgID, TString(mother_name) + "_PDG_ID/I");
-  m_tree->Branch(TString(mother_name) + "_Covariance", &m_calculated_mother_cov, TString(mother_name) + "_Covariance[21]/F", 21);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_PDG_ID", &m_calculated_mother_pdgID);
+  KFParticle_util::bookCovarianceBranch(m_tree, mother_name + "_Covariance", &m_calculated_mother_cov);
 
   std::vector<std::string> intermediateNameMapping;  // What intermediate is associate to what track
   if (m_config.hasIntermediates)
@@ -138,49 +138,49 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
     {
       std::string intermediate_name = sanitize(m_config.intermediateNames[i]);
 
-      m_tree->Branch(TString(intermediate_name) + "_mass", &m_calculated_intermediate_mass[i], TString(intermediate_name) + "_mass/F");
-      m_tree->Branch(TString(intermediate_name) + "_massErr", &m_calculated_intermediate_mass_err[i], TString(intermediate_name) + "_massErr/F");
-      m_tree->Branch(TString(intermediate_name) + "_decayTime", &m_calculated_intermediate_decaytime[i], TString(intermediate_name) + "_decayTime/F");
-      m_tree->Branch(TString(intermediate_name) + "_decayTimeErr", &m_calculated_intermediate_decaytime_err[i], TString(intermediate_name) + "_decayTimeErr/F");
-      m_tree->Branch(TString(intermediate_name) + "_decayLength", &m_calculated_intermediate_decaylength[i], TString(intermediate_name) + "_decayLength/F");
-      m_tree->Branch(TString(intermediate_name) + "_decayLengthErr", &m_calculated_intermediate_decaylength_err[i], TString(intermediate_name) + "_decayLengthErr/F");
-      m_tree->Branch(TString(intermediate_name) + "_decayLength_xy", &m_calculated_intermediate_decaylength_xy[i], TString(intermediate_name) + "_decayLength_xy/F");
-      m_tree->Branch(TString(intermediate_name) + "_decayLengthErr_xy", &m_calculated_intermediate_decaylength_xy_err[i], TString(intermediate_name) + "_decayLengthErr_xy/F");
-      m_tree->Branch(TString(intermediate_name) + "_DIRA", &m_calculated_intermediate_dira[i], TString(intermediate_name) + "_DIRA/F");
-      m_tree->Branch(TString(intermediate_name) + "_FDchi2", &m_calculated_intermediate_fdchi2[i], TString(intermediate_name) + "_FDchi2/F");
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_mass", &m_calculated_intermediate_mass[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_massErr", &m_calculated_intermediate_mass_err[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_decayTime", &m_calculated_intermediate_decaytime[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_decayTimeErr", &m_calculated_intermediate_decaytime_err[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_decayLength", &m_calculated_intermediate_decaylength[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_decayLengthErr", &m_calculated_intermediate_decaylength_err[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_decayLength_xy", &m_calculated_intermediate_decaylength_xy[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_decayLengthErr_xy", &m_calculated_intermediate_decaylength_xy_err[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_DIRA", &m_calculated_intermediate_dira[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_FDchi2", &m_calculated_intermediate_fdchi2[i]);
       if (m_config.constrainToPrimaryVertex)
       {
-        m_tree->Branch(TString(intermediate_name) + "_PV_DCA", &m_calculated_intermediate_PV_dca[i], TString(intermediate_name) + "_PV_DCA/F");
-        m_tree->Branch(TString(intermediate_name) + "_PV_DCA_StdDev", &m_calculated_intermediate_PV_dca_sig[i], TString(intermediate_name) + "_PV_DCA_StdDev/F");
-        m_tree->Branch(TString(intermediate_name) + "_PV_DCA_Err", &m_calculated_intermediate_PV_dca_err[i], TString(intermediate_name) + "_PV_DCA_Err/F");
-        m_tree->Branch(TString(intermediate_name) + "_PV_DCA_xy", &m_calculated_intermediate_PV_dca_xy[i], TString(intermediate_name) + "_PV_DCA_xy/F");
+        KFParticle_util::bookBranch(m_tree, intermediate_name + "_PV_DCA", &m_calculated_intermediate_PV_dca[i]);
+        KFParticle_util::bookBranch(m_tree, intermediate_name + "_PV_DCA_StdDev", &m_calculated_intermediate_PV_dca_sig[i]);
+        KFParticle_util::bookBranch(m_tree, intermediate_name + "_PV_DCA_Err", &m_calculated_intermediate_PV_dca_err[i]);
+        KFParticle_util::bookBranch(m_tree, intermediate_name + "_PV_DCA_xy", &m_calculated_intermediate_PV_dca_xy[i]);
       }
       if (m_config.allPVInfo)
       {
         m_tree->Branch(TString(intermediate_name) + "_PV_DCA_allPV", &allPV_intermediates_PV_DCA[i]);
         m_tree->Branch(TString(intermediate_name) + "_PV_DCA_StdDev_allPV", &allPV_intermediates_PV_DCA_StdDev[i]);
       }
-      m_tree->Branch(TString(intermediate_name) + "_x", &m_calculated_intermediate_x[i], TString(intermediate_name) + "_x/F");
-      m_tree->Branch(TString(intermediate_name) + "_y", &m_calculated_intermediate_y[i], TString(intermediate_name) + "_y/F");
-      m_tree->Branch(TString(intermediate_name) + "_z", &m_calculated_intermediate_z[i], TString(intermediate_name) + "_z/F");
-      m_tree->Branch(TString(intermediate_name) + "_px", &m_calculated_intermediate_px[i], TString(intermediate_name) + "_px/F");
-      m_tree->Branch(TString(intermediate_name) + "_py", &m_calculated_intermediate_py[i], TString(intermediate_name) + "_py/F");
-      m_tree->Branch(TString(intermediate_name) + "_pz", &m_calculated_intermediate_pz[i], TString(intermediate_name) + "_pz/F");
-      m_tree->Branch(TString(intermediate_name) + "_pE", &m_calculated_intermediate_pe[i], TString(intermediate_name) + "_pE/F");
-      m_tree->Branch(TString(intermediate_name) + "_p", &m_calculated_intermediate_p[i], TString(intermediate_name) + "_p/F");
-      m_tree->Branch(TString(intermediate_name) + "_pErr", &m_calculated_intermediate_p_err[i], TString(intermediate_name) + "_pErr/F");
-      m_tree->Branch(TString(intermediate_name) + "_pT", &m_calculated_intermediate_pt[i], TString(intermediate_name) + "_pT/F");
-      m_tree->Branch(TString(intermediate_name) + "_pTErr", &m_calculated_intermediate_pt_err[i], TString(intermediate_name) + "_pTErr/F");
-      m_tree->Branch(TString(intermediate_name) + "_charge", &m_calculated_intermediate_q[i], TString(intermediate_name) + "_charge/B");
-      m_tree->Branch(TString(intermediate_name) + "_pseudorapidity", &m_calculated_intermediate_eta[i], TString(intermediate_name) + "_pseudorapidity/F");
-      m_tree->Branch(TString(intermediate_name) + "_rapidity", &m_calculated_intermediate_rapidity[i], TString(intermediate_name) + "_rapidity/F");
-      m_tree->Branch(TString(intermediate_name) + "_theta", &m_calculated_intermediate_theta[i], TString(intermediate_name) + "_theta/F");
-      m_tree->Branch(TString(intermediate_name) + "_phi", &m_calculated_intermediate_phi[i], TString(intermediate_name) + "_phi/F");
-      m_tree->Branch(TString(intermediate_name) + "_vertex_volume", &m_calculated_intermediate_v[i], TString(intermediate_name) + "_vertex_volume/F");
-      m_tree->Branch(TString(intermediate_name) + "_chi2", &m_calculated_intermediate_chi2[i], TString(intermediate_name) + "_chi2/F");
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_x", &m_calculated_intermediate_x[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_y", &m_calculated_intermediate_y[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_z", &m_calculated_intermediate_z[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_px", &m_calculated_intermediate_px[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_py", &m_calculated_intermediate_py[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_pz", &m_calculated_intermediate_pz[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_pE", &m_calculated_intermediate_pe[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_p", &m_calculated_intermediate_p[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_pErr", &m_calculated_intermediate_p_err[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_pT", &m_calculated_intermediate_pt[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_pTErr", &m_calculated_intermediate_pt_err[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_charge", &m_calculated_intermediate_q[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_pseudorapidity", &m_calculated_intermediate_eta[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_rapidity", &m_calculated_intermediate_rapidity[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_theta", &m_calculated_intermediate_theta[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_phi", &m_calculated_intermediate_phi[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_vertex_volume", &m_calculated_intermediate_v[i]);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_chi2", &m_calculated_intermediate_chi2[i]);
       m_tree->Branch(TString(intermediate_name) + "_nDoF", &m_calculated_intermediate_ndof[i], TString(intermediate_name) + "_nDoF/i");
-      m_tree->Branch(TString(intermediate_name) + "_PDG_ID", &m_calculated_intermediate_pdgID[i], TString(intermediate_name) + "_PDG_ID/I");
-      m_tree->Branch(TString(intermediate_name) + "_Covariance", &m_calculated_intermediate_cov[i], TString(intermediate_name) + "_Covariance[21]/F", 21);
+      KFParticle_util::bookBranch(m_tree, intermediate_name + "_PDG_ID", &m_calculated_intermediate_pdgID[i]);
+      KFParticle_util::bookCovarianceBranch(m_tree, intermediate_name + "_Covariance", &m_calculated_intermediate_cov[i]);
 
       for (int j = 0; j < m_config.numTracksFromIntermediate[i]; ++j)
       {
@@ -198,46 +198,46 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
       daughter_number.insert(0, intermediateNameMapping[i]);
     }
 
-    m_tree->Branch(TString(daughter_number) + "_mass", &m_calculated_daughter_mass[i], TString(daughter_number) + "_mass/F");
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_mass", &m_calculated_daughter_mass[i]);
     if (m_config.constrainToPrimaryVertex)
     {
-      m_tree->Branch(TString(daughter_number) + "_PV_DCA", &m_calculated_daughter_PV_dca[i], TString(daughter_number) + "_PV_DCA/F");
-      m_tree->Branch(TString(daughter_number) + "_PV_DCA_Err", &m_calculated_daughter_PV_dca_err[i], TString(daughter_number) + "_PV_DCA_Err/F");
-      m_tree->Branch(TString(daughter_number) + "_PV_DCA_xy", &m_calculated_daughter_PV_dca_xy[i], TString(daughter_number) + "_PV_DCA_xy/F");
-      m_tree->Branch(TString(daughter_number) + "_PV_DCA_sig", &m_calculated_daughter_PV_dca_sig[i], TString(daughter_number) + "_PV_DCA_sig/F");
-      m_tree->Branch(TString(daughter_number) + "_PV_DCA_sig_xy", &m_calculated_daughter_PV_dca_xy_sig[i], TString(daughter_number) + "_PV_DCA_sig_xy/F");
+      KFParticle_util::bookBranch(m_tree, daughter_number + "_PV_DCA", &m_calculated_daughter_PV_dca[i]);
+      KFParticle_util::bookBranch(m_tree, daughter_number + "_PV_DCA_Err", &m_calculated_daughter_PV_dca_err[i]);
+      KFParticle_util::bookBranch(m_tree, daughter_number + "_PV_DCA_xy", &m_calculated_daughter_PV_dca_xy[i]);
+      KFParticle_util::bookBranch(m_tree, daughter_number + "_PV_DCA_sig", &m_calculated_daughter_PV_dca_sig[i]);
+      KFParticle_util::bookBranch(m_tree, daughter_number + "_PV_DCA_sig_xy", &m_calculated_daughter_PV_dca_xy_sig[i]);
     }
     if (m_config.allPVInfo)
     {
       m_tree->Branch(TString(daughter_number) + "_PV_DCA_allPV", &allPV_daughter_PV_DCA[i]);
       m_tree->Branch(TString(daughter_number) + "_PV_DCA_StdDev_allPV", &allPV_daughter_PV_DCA_StdDev[i]);
     }
-    m_tree->Branch(TString(daughter_number) + "_x", &m_calculated_daughter_x[i], TString(daughter_number) + "_x/F");
-    m_tree->Branch(TString(daughter_number) + "_y", &m_calculated_daughter_y[i], TString(daughter_number) + "_y/F");
-    m_tree->Branch(TString(daughter_number) + "_z", &m_calculated_daughter_z[i], TString(daughter_number) + "_z/F");
-    m_tree->Branch(TString(daughter_number) + "_px", &m_calculated_daughter_px[i], TString(daughter_number) + "_px/F");
-    m_tree->Branch(TString(daughter_number) + "_py", &m_calculated_daughter_py[i], TString(daughter_number) + "_py/F");
-    m_tree->Branch(TString(daughter_number) + "_pz", &m_calculated_daughter_pz[i], TString(daughter_number) + "_pz/F");
-    m_tree->Branch(TString(daughter_number) + "_pE", &m_calculated_daughter_pe[i], TString(daughter_number) + "_pE/F");
-    m_tree->Branch(TString(daughter_number) + "_p", &m_calculated_daughter_p[i], TString(daughter_number) + "_p/F");
-    m_tree->Branch(TString(daughter_number) + "_pErr", &m_calculated_daughter_p_err[i], TString(daughter_number) + "_pErr/F");
-    m_tree->Branch(TString(daughter_number) + "_pT", &m_calculated_daughter_pt[i], TString(daughter_number) + "_pT/F");
-    m_tree->Branch(TString(daughter_number) + "_pTErr", &m_calculated_daughter_pt_err[i], TString(daughter_number) + "_pTErr/F");
-    m_tree->Branch(TString(daughter_number) + "_jT", &m_calculated_daughter_jt[i], TString(daughter_number) + "_jT/F");
-    m_tree->Branch(TString(daughter_number) + "_charge", &m_calculated_daughter_q[i], TString(daughter_number) + "_charge/B");
-    m_tree->Branch(TString(daughter_number) + "_bunch_crossing", &m_calculated_daughter_bunch_crossing[i], TString(daughter_number) + "_bunch_crossing/I");
-    m_tree->Branch(TString(daughter_number) + "_pseudorapidity", &m_calculated_daughter_eta[i], TString(daughter_number) + "_pseudorapidity/F");
-    m_tree->Branch(TString(daughter_number) + "_rapidity", &m_calculated_daughter_rapidity[i], TString(daughter_number) + "_rapidity/F");
-    m_tree->Branch(TString(daughter_number) + "_theta", &m_calculated_daughter_theta[i], TString(daughter_number) + "_theta/F");
-    m_tree->Branch(TString(daughter_number) + "_phi", &m_calculated_daughter_phi[i], TString(daughter_number) + "_phi/F");
-    m_tree->Branch(TString(daughter_number) + "_chi2", &m_calculated_daughter_chi2[i], TString(daughter_number) + "_chi2/F");
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_x", &m_calculated_daughter_x[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_y", &m_calculated_daughter_y[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_z", &m_calculated_daughter_z[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_px", &m_calculated_daughter_px[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_py", &m_calculated_daughter_py[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pz", &m_calculated_daughter_pz[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pE", &m_calculated_daughter_pe[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_p", &m_calculated_daughter_p[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pErr", &m_calculated_daughter_p_err[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pT", &m_calculated_daughter_pt[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pTErr", &m_calculated_daughter_pt_err[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_jT", &m_calculated_daughter_jt[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_charge", &m_calculated_daughter_q[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_bunch_crossing", &m_calculated_daughter_bunch_crossing[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pseudorapidity", &m_calculated_daughter_eta[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_rapidity", &m_calculated_daughter_rapidity[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_theta", &m_calculated_daughter_theta[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_phi", &m_calculated_daughter_phi[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_chi2", &m_calculated_daughter_chi2[i]);
     m_tree->Branch(TString(daughter_number) + "_nDoF", &m_calculated_daughter_ndof[i], TString(daughter_number) + "_nDoF/i");
-    m_tree->Branch(TString(daughter_number) + "_track_ID", &m_calculated_daughter_trid[i], TString(daughter_number) + "_track_ID/I");
-    m_tree->Branch(TString(daughter_number) + "_PDG_ID", &m_calculated_daughter_pdgID[i], TString(daughter_number) + "_PDG_ID/I");
-    m_tree->Branch(TString(daughter_number) + "_Covariance", &m_calculated_daughter_cov[i], TString(daughter_number) + "_Covariance[21]/F", 21);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_track_ID", &m_calculated_daughter_trid[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_PDG_ID", &m_calculated_daughter_pdgID[i]);
+    KFParticle_util::bookCovarianceBranch(m_tree, daughter_number + "_Covariance", &m_calculated_daughter_cov[i]);
     if (m_config.dEdxInfo)
     {
-      m_tree->Branch(TString(daughter_number) + "_calculated_dEdx", &m_calculated_daughter_dedx[i], TString(daughter_number) + "_calculated_dEdx/F");  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
+      KFParticle_util::bookBranch(m_tree, daughter_number + "_calculated_dEdx", &m_calculated_daughter_dedx[i]);  // m_config.dEdxInfo defaults to false; run get_dEdx_info() to change this
     }
     // m_tree->Branch(TString(daughter_number) + "_expected_pion_dEdx", &m_calculated_daughter_expected_dedx_pion[i], TString(daughter_number) + "_expected_pion_dEdx/F");
     // m_tree->Branch(TString(daughter_number) + "_expected_kaon_dEdx", &m_calculated_daughter_expected_dedx_kaon[i], TString(daughter_number) + "_expected_kaon_dEdx/F");
@@ -263,20 +263,16 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
     {
       const std::string branch_name_base = "track_" + std::to_string(i + 1) + "_track_" + std::to_string(j + 1);
       std::string dca_branch_name = branch_name_base + "_DCA";
-      std::string dca_leaf_name = dca_branch_name + "/F";
-      m_tree->Branch(dca_branch_name.c_str(), &m_daughter_dca[iter], dca_leaf_name.c_str());
+      KFParticle_util::bookBranch(m_tree, dca_branch_name, &m_daughter_dca[iter]);
 
       std::string dca_branch_name_xy = dca_branch_name + "_xy";
-      std::string dca_leaf_name_xy = dca_branch_name_xy + "/F";
-      m_tree->Branch(dca_branch_name_xy.c_str(), &m_daughter_dca_xy[iter], dca_leaf_name_xy.c_str());
+      KFParticle_util::bookBranch(m_tree, dca_branch_name_xy, &m_daughter_dca_xy[iter]);
 
       std::string dca_sig_branch_name = branch_name_base + "_DCA_sig";
-      std::string dca_sig_leaf_name = dca_sig_branch_name + "/F";
-      m_tree->Branch(dca_sig_branch_name.c_str(), &m_daughter_dca_sig[iter], dca_sig_leaf_name.c_str());
+      KFParticle_util::bookBranch(m_tree, dca_sig_branch_name, &m_daughter_dca_sig[iter]);
 
       std::string dca_sig_branch_name_xy = dca_sig_branch_name + "_xy";
-      std::string dca_sig_leaf_name_xy = dca_sig_branch_name_xy + "/F";
-      m_tree->Branch(dca_sig_branch_name_xy.c_str(), &m_daughter_dca_sig_xy[iter], dca_sig_leaf_name_xy.c_str());
+      KFParticle_util::bookBranch(m_tree, dca_sig_branch_name_xy, &m_daughter_dca_sig_xy[iter]);
 
       ++iter;
     }
@@ -284,13 +280,13 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
 
   if (m_config.constrainToPrimaryVertex)
   {
-    m_tree->Branch("primary_vertex_x", &m_calculated_vertex_x, "primary_vertex_x/F");
-    m_tree->Branch("primary_vertex_y", &m_calculated_vertex_y, "primary_vertex_y/F");
-    m_tree->Branch("primary_vertex_z", &m_calculated_vertex_z, "primary_vertex_z/F");
-    m_tree->Branch("primary_vertex_volume", &m_calculated_vertex_v, "primary_vertex_volume/F");
-    m_tree->Branch("primary_vertex_chi2", &m_calculated_vertex_chi2, "primary_vertex_chi2/F");
-    m_tree->Branch("primary_vertex_nDoF", &m_calculated_vertex_ndof, "primary_vertex_nDoF/i");
-    m_tree->Branch("primary_vertex_ID", &m_calculated_vertex_ID, "primary_vertex_ID/I");
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_x", &m_calculated_vertex_x);
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_y", &m_calculated_vertex_y);
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_z", &m_calculated_vertex_z);
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_volume", &m_calculated_vertex_v);
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_chi2", &m_calculated_vertex_chi2);
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_nDoF", &m_calculated_vertex_ndof);
+    KFParticle_util::bookBranch(m_tree, "primary_vertex_ID", &m_calculated_vertex_ID);
     // m_tree->Branch( "primary_vertex_Covariance",   m_calculated_vertex_cov, "primary_vertex_Covariance[6]/F", 6 );
     m_tree->Branch("primary_vertex_Covariance", &m_calculated_vertex_cov, "primary_vertex_Covariance[6]/F", 6);
   }
@@ -307,16 +303,16 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode* topNode)
     m_tree->Branch("all_primary_vertex_z", &allPV_z);
   }
 
-  m_tree->Branch("secondary_vertex_mass_pionPID", &m_sv_mass, "secondary_vertex_mass_pionPID/F");
+  KFParticle_util::bookBranch(m_tree, "secondary_vertex_mass_pionPID", &m_sv_mass);
 
-  m_tree->Branch("nPrimaryVerticesOfBC", &m_nPVs, "nPrimaryVerticesOfBC/I");
-  m_tree->Branch("nTracksOfBC", &m_multiplicity, "nTracksOfBC/I");
-  m_tree->Branch("nSiSeedMultiplicity", &m_ncharged_siseed_multiplicity, "nSiSeedMultiplicity/I");
-  m_tree->Branch("nTracksOfVertex", &m_nTracksOfVertex, "nTracksOfVertex/I");
+  KFParticle_util::bookBranch(m_tree, "nPrimaryVerticesOfBC", &m_nPVs);
+  KFParticle_util::bookBranch(m_tree, "nTracksOfBC", &m_multiplicity);
+  KFParticle_util::bookBranch(m_tree, "nSiSeedMultiplicity", &m_ncharged_siseed_multiplicity);
+  KFParticle_util::bookBranch(m_tree, "nTracksOfVertex", &m_nTracksOfVertex);
 
-  m_tree->Branch("runNumber", &m_runNumber, "runNumber/I");
-  m_tree->Branch("eventNumber", &m_evtNumber, "eventNumber/I");
-  m_tree->Branch("Collision_BCO", &m_bco, "Collision_BCO/L"); //already there, this is shifted BCO
+  KFParticle_util::bookBranch(m_tree, "runNumber", &m_runNumber);
+  KFParticle_util::bookBranch(m_tree, "eventNumber", &m_evtNumber);
+  KFParticle_util::bookBranch(m_tree, "Collision_BCO", &m_bco); //already there, this is shifted BCO
   m_tree->Branch("GL1_BCO", &m_event_bco, "GL1_BCO/L"); //adding for the current event BCO, not shifted
   m_tree->Branch("last_GL1_BCO", &m_last_event_bco, "last_GL1_BCO/L"); //BCO for the last event 
 
@@ -730,26 +726,26 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode* topNode,
 
 void KFParticle_nTuple::initializeMomentumCalibrationBranches(const std::string& mother_name)
 {
-  m_tree->Branch(TString(mother_name) + "_mass", &m_calculated_mother_mass, TString(mother_name) + "_mass/F");
-  m_tree->Branch(TString(mother_name) + "_pT", &m_calculated_mother_pt, TString(mother_name) + "_pT/F");
-  m_tree->Branch(TString(mother_name) + "_pseudorapidity", &m_calculated_mother_eta, TString(mother_name) + "_pseudorapidity/F");
-  m_tree->Branch(TString(mother_name) + "_phi", &m_calculated_mother_phi, TString(mother_name) + "_phi/F");
-  m_tree->Branch(TString(mother_name) + "_PDG_ID", &m_calculated_mother_pdgID, TString(mother_name) + "_PDG_ID/I");
+  KFParticle_util::bookBranch(m_tree, mother_name + "_mass", &m_calculated_mother_mass);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pT", &m_calculated_mother_pt);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_pseudorapidity", &m_calculated_mother_eta);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_phi", &m_calculated_mother_phi);
+  KFParticle_util::bookBranch(m_tree, mother_name + "_PDG_ID", &m_calculated_mother_pdgID);
 
   for (int i = 0; i < m_config.numTracks; ++i)
   {
     std::string daughter_number = "track_" + std::to_string(i + 1);
 
-    m_tree->Branch(TString(daughter_number) + "_pT", &m_calculated_daughter_pt[i], TString(daughter_number) + "_pT/F");
-    m_tree->Branch(TString(daughter_number) + "_pTErr", &m_calculated_daughter_pt_err[i], TString(daughter_number) + "_pTErr/F");
-    m_tree->Branch(TString(daughter_number) + "_pseudorapidity", &m_calculated_daughter_eta[i], TString(daughter_number) + "_pseudorapidity/F");
-    m_tree->Branch(TString(daughter_number) + "_phi", &m_calculated_daughter_phi[i], TString(daughter_number) + "_phi/F");
-    m_tree->Branch(TString(daughter_number) + "_charge", &m_calculated_daughter_q[i], TString(daughter_number) + "_charge/B");
-    m_tree->Branch(TString(daughter_number) + "_PDG_ID", &m_calculated_daughter_pdgID[i], TString(daughter_number) + "_PDG_ID/I");
-    m_tree->Branch(TString(daughter_number) + "_Covariance", &m_calculated_daughter_cov[i], TString(daughter_number) + "_Covariance[21]/F", 21);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pT", &m_calculated_daughter_pt[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pTErr", &m_calculated_daughter_pt_err[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_pseudorapidity", &m_calculated_daughter_eta[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_phi", &m_calculated_daughter_phi[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_charge", &m_calculated_daughter_q[i]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_PDG_ID", &m_calculated_daughter_pdgID[i]);
+    KFParticle_util::bookCovarianceBranch(m_tree, daughter_number + "_Covariance", &m_calculated_daughter_cov[i]);
   }
 
-  m_tree->Branch("runNumber", &m_runNumber, "runNumber/I");
+  KFParticle_util::bookBranch(m_tree, "runNumber", &m_runNumber);
 }
 
 void KFParticle_nTuple::fillMomentumCalibrationBranch(PHCompositeNode* topNode,

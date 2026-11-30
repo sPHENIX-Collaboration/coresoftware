@@ -30,6 +30,7 @@
 #include <TMatrixDfwd.h>  // for TMatrixD
 #include <TMatrixT.h>     // for TMatrixT, operator*
 #include <TParticlePDG.h>
+#include <TTree.h>
 
 #include <cmath>     // for sqrt
 #include <cstdlib>   // for abs
@@ -37,6 +38,17 @@
 
 namespace
 {
+  // tree->Branch(name, address, "<name>/<type>"): a single value whose leaf has the branch's name
+  void bookValue(TTree *tree, const std::string &name, void *address, const char *type)
+  {
+    tree->Branch(name.c_str(), address, (name + "/" + type).c_str());
+  }
+
+  void bookCovariance(TTree *tree, const std::string &name, void *address)
+  {
+    tree->Branch(name.c_str(), address, (name + "[21]/F").c_str(), 21);
+  }
+
   // ANSI colour codes for printSelectionCheck
   const std::string accept_colour = "32";
   const std::string reject_colour = "31";
@@ -405,3 +417,12 @@ void KFParticle_util::printSelectionCheck(const std::string &info, unsigned int 
   std::string colour = value > 0 ? accept_colour : reject_colour;
   std::cout << info << " = \033[1;" << colour << "m" << value << "\033[0m" << std::endl;
 }
+
+void KFParticle_util::bookBranch(TTree *tree, const std::string &name, float *address) { bookValue(tree, name, address, "F"); }
+void KFParticle_util::bookBranch(TTree *tree, const std::string &name, int *address) { bookValue(tree, name, address, "I"); }
+void KFParticle_util::bookBranch(TTree *tree, const std::string &name, unsigned int *address) { bookValue(tree, name, address, "i"); }
+void KFParticle_util::bookBranch(TTree *tree, const std::string &name, char *address) { bookValue(tree, name, address, "B"); }
+void KFParticle_util::bookBranch(TTree *tree, const std::string &name, int64_t *address) { bookValue(tree, name, address, "L"); }
+
+void KFParticle_util::bookCovarianceBranch(TTree *tree, const std::string &name, float (*address)[21]) { bookCovariance(tree, name, address); }
+void KFParticle_util::bookCovarianceBranch(TTree *tree, const std::string &name, std::array<float, 21> *address) { bookCovariance(tree, name, address); }

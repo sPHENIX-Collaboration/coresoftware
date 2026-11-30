@@ -31,25 +31,25 @@
 
 void KFParticle_caloInfo::initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number)
 {
-  m_tree->Branch((daughter_number + "_EMCAL_DeltaPhi").c_str(), &detector_emcal_deltaphi[daughter_id], (daughter_number + "_EMCAL_DeltaPhi/F").c_str());
-  m_tree->Branch((daughter_number + "_EMCAL_DeltaEta").c_str(), &detector_emcal_deltaeta[daughter_id], (daughter_number + "_EMCAL_DeltaEta/F").c_str());
-  m_tree->Branch((daughter_number + "_EMCAL_DeltaZ").c_str(), &detector_emcal_deltaz[daughter_id], (daughter_number + "_EMCAL_DeltaZ/F").c_str());
-  m_tree->Branch((daughter_number + "_EMCAL_energy_3x3").c_str(), &detector_emcal_energy_3x3[daughter_id], (daughter_number + "_EMCAL_energy_3x3/F").c_str());
-  m_tree->Branch((daughter_number + "_EMCAL_energy_5x5").c_str(), &detector_emcal_energy_5x5[daughter_id], (daughter_number + "_EMCAL_energy_5x5/F").c_str());
-  m_tree->Branch((daughter_number + "_EMCAL_energy_cluster").c_str(), &detector_emcal_cluster_energy[daughter_id], (daughter_number + "_EMCAL_energy_cluster/F").c_str());
-  m_tree->Branch((daughter_number + "_EMCAL_cluster_prob").c_str(), &detector_emcal_cluster_prob[daughter_id], (daughter_number + "_EMCAL_cluster_prob/F").c_str());
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_DeltaPhi", &detector_emcal_deltaphi[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_DeltaEta", &detector_emcal_deltaeta[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_DeltaZ", &detector_emcal_deltaz[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_energy_3x3", &detector_emcal_energy_3x3[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_energy_5x5", &detector_emcal_energy_5x5[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_energy_cluster", &detector_emcal_cluster_energy[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_cluster_prob", &detector_emcal_cluster_prob[daughter_id]);
 
   // Detailed calo info
   if (m_config.detailedCalorimetry)
   {
-    m_tree->Branch((daughter_number + "_EMCAL_projection_z").c_str(),   &detector_emcal_projection_z[daughter_id], (daughter_number + "_EMCAL_projection_z/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_projection_eta").c_str(), &detector_emcal_projection_eta[daughter_id], (daughter_number + "_EMCAL_projection_eta/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_projection_phi").c_str(), &detector_emcal_projection_phi[daughter_id], (daughter_number + "_EMCAL_projection_phi/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_cluster_z").c_str(),   &detector_emcal_cluster_z[daughter_id], (daughter_number + "_EMCAL_cluster_z/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_cluster_eta").c_str(), &detector_emcal_cluster_eta[daughter_id], (daughter_number + "_EMCAL_cluster_eta/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_cluster_phi").c_str(), &detector_emcal_cluster_phi[daughter_id], (daughter_number + "_EMCAL_cluster_phi/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_Chi2").c_str(), &detector_emcal_chi2[daughter_id], (daughter_number + "_EMCAL_Chi2/F").c_str());
-    m_tree->Branch((daughter_number + "_EMCAL_nTowers").c_str(), &detector_emcal_ntowers[daughter_id], (daughter_number + "_EMCAL_nTowers/i").c_str());
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_projection_z", &detector_emcal_projection_z[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_projection_eta", &detector_emcal_projection_eta[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_projection_phi", &detector_emcal_projection_phi[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_cluster_z", &detector_emcal_cluster_z[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_cluster_eta", &detector_emcal_cluster_eta[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_cluster_phi", &detector_emcal_cluster_phi[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_Chi2", &detector_emcal_chi2[daughter_id]);
+    KFParticle_util::bookBranch(m_tree, daughter_number + "_EMCAL_nTowers", &detector_emcal_ntowers[daughter_id]);
   }
 
   // 5x5 cell info
@@ -61,16 +61,16 @@ void KFParticle_caloInfo::initializeBranches(TTree *m_tree, int daughter_id, con
   }
 
   // Inner and outer HCal -- not yet functional; fills with NAN by default until software is developed
-  m_tree->Branch((daughter_number + "_IHCAL_DeltaPhi").c_str(), &detector_ihcal_deltaphi[daughter_id], (daughter_number + "_IHCAL_DeltaPhi/F").c_str());
-  m_tree->Branch((daughter_number + "_IHCAL_DeltaEta").c_str(), &detector_ihcal_deltaeta[daughter_id], (daughter_number + "_IHCAL_DeltaEta/F").c_str());
-  m_tree->Branch((daughter_number + "_IHCAL_energy_3x3").c_str(), &detector_ihcal_energy_3x3[daughter_id], (daughter_number + "_IHCAL_energy_3x3/F").c_str());
-  m_tree->Branch((daughter_number + "_IHCAL_energy_5x5").c_str(), &detector_ihcal_energy_5x5[daughter_id], (daughter_number + "_IHCAL_energy_5x5/F").c_str());
-  m_tree->Branch((daughter_number + "_IHCAL_energy_cluster").c_str(), &detector_ihcal_cluster_energy[daughter_id], (daughter_number + "_IHCAL_energy_cluster/F").c_str());
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_IHCAL_DeltaPhi", &detector_ihcal_deltaphi[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_IHCAL_DeltaEta", &detector_ihcal_deltaeta[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_IHCAL_energy_3x3", &detector_ihcal_energy_3x3[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_IHCAL_energy_5x5", &detector_ihcal_energy_5x5[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_IHCAL_energy_cluster", &detector_ihcal_cluster_energy[daughter_id]);
   m_tree->Branch((daughter_number + "_OHCAL_DeltaPhi").c_str(), &detector_ohcal_deltaphi[daughter_id], (daughter_number + "_OHCAL_DeltaEta/F").c_str());
-  m_tree->Branch((daughter_number + "_OHCAL_DeltaEta").c_str(), &detector_ohcal_deltaeta[daughter_id], (daughter_number + "_OHCAL_DeltaEta/F").c_str());
-  m_tree->Branch((daughter_number + "_OHCAL_energy_3x3").c_str(), &detector_ohcal_energy_3x3[daughter_id], (daughter_number + "_OHCAL_energy_3x3/F").c_str());
-  m_tree->Branch((daughter_number + "_OHCAL_energy_5x5").c_str(), &detector_ohcal_energy_5x5[daughter_id], (daughter_number + "_OHCAL_energy_5x5/F").c_str());
-  m_tree->Branch((daughter_number + "_OHCAL_energy_cluster").c_str(), &detector_ohcal_cluster_energy[daughter_id], (daughter_number + "_OHCAL_energy_cluster/F").c_str());
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_OHCAL_DeltaEta", &detector_ohcal_deltaeta[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_OHCAL_energy_3x3", &detector_ohcal_energy_3x3[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_OHCAL_energy_5x5", &detector_ohcal_energy_5x5[daughter_id]);
+  KFParticle_util::bookBranch(m_tree, daughter_number + "_OHCAL_energy_cluster", &detector_ohcal_cluster_energy[daughter_id]);
 }
 
 /*
