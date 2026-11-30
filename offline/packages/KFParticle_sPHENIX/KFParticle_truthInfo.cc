@@ -361,37 +361,32 @@ void KFParticle_truthInfo::getHepMCInfo(PHG4Particle *g4particle, int daughter_i
   }
 
   HepMC::GenEvent *theEvent = m_genevt->getEvent();
-  HepMC::GenParticle *prevParticle = nullptr;
+  HepMC::GenParticle *prevParticle = theEvent->barcode_to_particle(g4particle->get_barcode());
+  if (!prevParticle)
+  {
+    return;  // not in the HepMC record
+  }
 
   int forbiddenPDGIDs[] = {0};  // 20230921 - Request made to have gluon information to see about gluon-splitting
 
-  for (HepMC::GenEvent::particle_const_iterator p = theEvent->particles_begin(); p != theEvent->particles_end(); ++p)
+  while (!prevParticle->is_beam())
   {
-    if (((*p)->barcode() == g4particle->get_barcode()))
+    HepMC::GenVertex *productionVertex = prevParticle->production_vertex();
+    if (!productionVertex || productionVertex->particles_in_size() == 0)
     {
-      prevParticle = *p;
-      while (!prevParticle->is_beam())
+      return;  // no production vertex or no parents: the record ends here
+    }
+    for (HepMC::GenVertex::particle_iterator mother = productionVertex->particles_begin(HepMC::parents);
+         mother != productionVertex->particles_end(HepMC::parents); ++mother)
+    {
+      if (std::find(std::begin(forbiddenPDGIDs), std::end(forbiddenPDGIDs),
+                    std::abs((*mother)->pdg_id())) != std::end(forbiddenPDGIDs))
       {
-        bool breakOut = false;
-        for (HepMC::GenVertex::particle_iterator mother = prevParticle->production_vertex()->particles_begin(HepMC::parents);
-             mother != prevParticle->production_vertex()->particles_end(HepMC::parents); ++mother)
-        {
-          if (std::find(std::begin(forbiddenPDGIDs), std::end(forbiddenPDGIDs),
-                        std::abs((*mother)->pdg_id())) != std::end(forbiddenPDGIDs))
-          {
-            breakOut = true;
-            break;
-          }
-
-          fillHepMCBranch((*mother), daughter_id);
-          prevParticle = *mother;
-        }
-        if (breakOut)
-        {
-          break;
-        }
+        return;
       }
-      break;  // barcodes are unique
+
+      fillHepMCBranch((*mother), daughter_id);
+      prevParticle = *mother;  // every parent gets an entry; the walk continues from the last one
     }
   }
 }  // End of function
