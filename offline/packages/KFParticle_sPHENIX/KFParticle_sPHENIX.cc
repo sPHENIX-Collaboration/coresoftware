@@ -505,7 +505,8 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   }
 
   // Now find any remaining reconstructable tracks from the mother
-  nTracks += parseDaughters(manipulateDecayDescriptor);
+  const int nTracksFromMother = parseDaughters(manipulateDecayDescriptor);
+  nTracks += nTracksFromMother;
 
   // Stop here if anything could not be parsed: the name and charge lists may then be out of step with the track counts
   if (!ddCanBeParsed)
@@ -544,6 +545,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   m_config.intermediateNames = intermediates_name;
   m_config.intermediateCharges = intermediates_charge;
   m_config.numTracksFromIntermediate = m_nTracksFromIntermediates;
+  m_config.numTracksFromMother = nTracksFromMother;
 
   if (Verbosity() >= VERBOSITY_MORE)
   {

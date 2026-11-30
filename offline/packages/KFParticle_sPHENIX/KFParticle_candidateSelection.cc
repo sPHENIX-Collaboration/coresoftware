@@ -35,7 +35,6 @@
 
 #include <trackbase/TrkrDefs.h>
 
-
 #include <phool/getClass.h>
 
 #include <ffamodules/CDBInterface.h>
@@ -56,6 +55,7 @@
 #include <map>      // for _Rb_tree_iterator, map
 #include <memory>   // for allocator_traits<>::va...
 #include <numeric>  // for iota
+#include <utility>
 
 namespace
 {
@@ -275,7 +275,7 @@ bool KFParticle_candidateSelection::isTPConlyAtZeroCrossing(const KFParticle_eve
 }
 
 void KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track,
-                                                 float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D) const
+                                                  float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D) const
 {
   std::vector<float> ip;
   std::vector<float> ip_significance;
@@ -330,7 +330,7 @@ std::vector<int> KFParticle_candidateSelection::getParticleCrossings(const KFPar
   return entry == eventData.crossingsById.end() ? std::vector<int>{} : entry->second;
 }
 
-std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, std::vector<int> goodTrackIndex, int nTracks) const
+std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks) const
 {
   std::vector<std::vector<int>> goodTracksThatMeet;
 
@@ -530,6 +530,16 @@ bool KFParticle_candidateSelection::passesSVSelection(const KFParticle_eventData
                      { return isGoodTrack(eventData, track); });
 }
 
+std::vector<std::vector<int>> KFParticle_candidateSelection::findAllProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks) const
+{
+  std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(eventData, daughterParticles, goodTrackIndex, nTracks);
+  for (int p = 3; p <= nTracks; ++p)
+  {
+    goodTracksThatMeet = findNProngs(eventData, daughterParticles, goodTrackIndex, std::move(goodTracksThatMeet), nTracks, p);
+  }
+  return goodTracksThatMeet;
+}
+
 std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToIntermediates(const KFParticle_eventData &eventData, KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks) const
 {
   std::vector<std::vector<int>> goodTracksThatMeetIntermediates;
@@ -544,12 +554,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
     }
     std::vector<int> dummyTrackID(v_intermediateResonances.size());
     std::iota(dummyTrackID.begin(), dummyTrackID.end(), 0);
-    std::vector<std::vector<int>> dummyTrackList = findTwoProngs(eventData, v_intermediateResonances, dummyTrackID, (int) v_intermediateResonances.size());
-    for (unsigned int p = 3; p <= v_intermediateResonances.size(); ++p)
-    {
-      dummyTrackList = findNProngs(eventData, v_intermediateResonances, dummyTrackID, dummyTrackList, (int) v_intermediateResonances.size(), (int) p);
-    }
-    return !dummyTrackList.empty();
+    return !findAllProngs(eventData, v_intermediateResonances, dummyTrackID, (int) v_intermediateResonances.size()).empty();
   };
 
   if (num_remaining_tracks == 1)
@@ -564,13 +569,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
   }
   else
   {
-    std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(eventData, daughterParticles, goodTrackIndex, num_remaining_tracks);
-    for (int p = 3; p <= num_remaining_tracks; ++p)
-    {
-      goodTracksThatMeet = findNProngs(eventData, daughterParticles, goodTrackIndex, goodTracksThatMeet, num_remaining_tracks, p);
-    }
-
-    for (const auto &i : goodTracksThatMeet)
+    for (const auto &i : findAllProngs(eventData, daughterParticles, goodTrackIndex, num_remaining_tracks))
     {
       if (combinesWithIntermediates(i))
       {
@@ -595,18 +594,10 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
   int particlesWithPID[] = {11, 211, 321, 2212};
   float unique_vertexID = 0;
 
-  // Figure out if the decay has reco. tracks mixed with resonances
-  int num_tracks_used_by_intermediates = 0;
-  for (int i = 0; i < m_config.numIntermediateStates; ++i)
-  {
-    num_tracks_used_by_intermediates += m_config.numTracksFromIntermediate[i];
-  }
-  int num_remaining_tracks = m_config.numTracks - num_tracks_used_by_intermediates;
-
   for (int i = 0; i < nTracks; ++i)
   {
     // PDG mass for every daughter except an intermediate without constrainMass, which keeps its fitted mass
-    const bool useTableMass = constrainMass || isIntermediate || (num_remaining_tracks > 0 && i >= m_config.numIntermediateStates);
+    const bool useTableMass = constrainMass || isIntermediate || (m_config.numTracksFromMother > 0 && i >= m_config.numIntermediateStates);
     const float daughterMass = useTableMass ? KFParticle_util::getParticleMass(daughterOrder[i]) : vDaughters[i].GetMass();
     inputTracks[i].Create(vDaughters[i].Parameters(),
                           vDaughters[i].CovarianceMatrix(),
@@ -797,7 +788,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
   return std::make_tuple(mother, goodCandidate);
 }
 
-void KFParticle_candidateSelection::constrainToVertex(KFParticle &particle, bool &goodCandidate, KFParticle &vertex) const
+void KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle, bool &goodCandidate, const KFParticle &vertex) const
 {
   KFParticle particleCopy = particle;
   particleCopy.SetProductionVertex(vertex);
@@ -883,8 +874,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFPar
 
     if (isGoodCandidate)
     {
-      KFParticle vertex = primaryVertex.vertex;  // constrainToVertex takes a non-const reference
-      constrainToVertex(candidate, isGoodCandidate, vertex);
+      constrainToVertex(candidate, isGoodCandidate, primaryVertex.vertex);
     }
   }
   return std::make_tuple(candidate, isGoodCandidate);

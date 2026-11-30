@@ -14,8 +14,7 @@
 #include <globalvertex/SvtxVertexMap.h>  // for SvtxVertexMap, SvtxVer...
 
 #include <trackbase_historic/SvtxPHG4ParticleMap.h>
-#include <trackbase_historic/SvtxTrack.h>     // for SvtxTrack
-#include <trackbase_historic/SvtxTrackMap.h>  // for SvtxTrackMap
+#include <trackbase_historic/SvtxTrack.h>  // for SvtxTrack
 
 #include <g4main/PHG4Particle.h>            // for PHG4Particle
 #include <g4main/PHG4TruthInfoContainer.h>  // for PHG4TruthInfoContainer
@@ -45,7 +44,36 @@
 #include <set>
 #include <string>
 
-PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompositeNode *topNode)
+void KFParticle_truthInfo::prepare(PHCompositeNode *topNode)
+{
+  // InitRun aborts without the vertex maps (unless a fake PV is used); any other node missing here was reported there once
+  if (m_config.useMbdVertex)
+  {
+    dst_mbdvertexmap = KFParticle_util::getNode<MbdVertexMap>(topNode, m_config.mbdVertexMapNode);
+  }
+  else
+  {
+    dst_vertexmap = KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode);
+  }
+  m_globalvertexmap = KFParticle_util::getNode<GlobalVertexMap>(topNode, m_config.globalVertexMapNode);
+  m_truthParticleMap = KFParticle_util::getNode<SvtxPHG4ParticleMap>(topNode, m_config.truthParticleMapNode);
+  m_truthinfo = KFParticle_util::getNode<PHG4TruthInfoContainer>(topNode, m_config.truthInfoNode);
+  m_geneventmap = KFParticle_util::getNode<PHHepMCGenEventMap>(topNode, m_config.hepMCEventMapNode);
+  m_genevt = m_geneventmap ? m_geneventmap->get(1) : nullptr;
+
+  if (!m_svtx_evalstack)
+  {
+    m_svtx_evalstack = new SvtxEvalStack(topNode);
+    // clustereval = m_svtx_evalstack->get_cluster_eval();
+    // hiteval = m_svtx_evalstack->get_hit_eval();
+    trackeval = m_svtx_evalstack->get_track_eval();
+    trutheval = m_svtx_evalstack->get_truth_eval();
+    vertexeval = m_svtx_evalstack->get_vertex_eval();
+  }
+  m_svtx_evalstack->next_event(topNode);
+}
+
+PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack) const
 {
   /*
    * There are two methods for getting the truth rack from the reco track
@@ -59,12 +87,9 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
     return particle;
   }
 
-  SvtxPHG4ParticleMap *dst_reco_truth_map = KFParticle_util::getNode<SvtxPHG4ParticleMap>(topNode, m_config.truthParticleMapNode);
-  if (dst_reco_truth_map)
+  if (m_truthParticleMap)
   {
-    m_truthinfo = KFParticle_util::getNode<PHG4TruthInfoContainer>(topNode, m_config.truthInfoNode);  // missing: reported once in InitRun
-
-    const auto &truth_set = dst_reco_truth_map->get(thisTrack->get_id());
+    const auto &truth_set = m_truthParticleMap->get(thisTrack->get_id());
     if (m_truthinfo && !truth_set.empty())
     {
       const auto &best_weight = *truth_set.rbegin();
@@ -74,18 +99,6 @@ PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompos
   }
   else  // no SvtxPHG4ParticleMap (reported once in InitRun): best match by clusters
   {
-    if (!m_svtx_evalstack)
-    {
-      m_svtx_evalstack = new SvtxEvalStack(topNode);
-      // clustereval = m_svtx_evalstack->get_cluster_eval();
-      // hiteval = m_svtx_evalstack->get_hit_eval();
-      trackeval = m_svtx_evalstack->get_track_eval();
-      trutheval = m_svtx_evalstack->get_truth_eval();
-      vertexeval = m_svtx_evalstack->get_vertex_eval();
-    }
-
-    m_svtx_evalstack->next_event(topNode);
-
     particle = trackeval->max_truth_particle_by_nclusters(thisTrack);
   }
   return particle;
@@ -122,31 +135,13 @@ void KFParticle_truthInfo::initializeBranches(TTree *m_tree, int daughter_id, co
   m_tree->Branch((daughter_number + "_true_track_history_pT").c_str(), &m_true_daughter_track_history_pT[daughter_id]);
 }
 
-void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, const KFParticle &kfvertex, bool m_constrain_to_vertex_truthMatch)
+void KFParticle_truthInfo::fill(PHG4Particle *g4particle, int daughter_id, const KFParticle &kfvertex, bool m_constrain_to_vertex_truthMatch)
 {
   float true_px;
   float true_py;
   float true_pz;
   float true_p;
   float true_pt;
-
-  // InitRun aborts without the track map and (unless a fake PV is used) the vertex maps; a GlobalVertexMap
-  // missing with dontUseGlobalVertex is reported there once and handled below
-  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
-
-  if (m_config.useMbdVertex)
-  {
-    dst_mbdvertexmap = KFParticle_util::getNode<MbdVertexMap>(topNode, m_config.mbdVertexMapNode);
-  }
-  else
-  {
-    dst_vertexmap = KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode);
-  }
-
-  auto *globalvertexmap = KFParticle_util::getNode<GlobalVertexMap>(topNode, m_config.globalVertexMapNode);
-
-  SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
-  g4particle = getTruthTrack(track, topNode);
 
   const bool isParticleValid = g4particle != nullptr;
 
@@ -163,17 +158,6 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
   m_true_daughter_pt[daughter_id] = true_pt;
   m_true_daughter_id[daughter_id] = isParticleValid ? g4particle->get_pid() : 0;
 
-  if (!m_svtx_evalstack)
-  {
-    m_svtx_evalstack = new SvtxEvalStack(topNode);
-    // clustereval = m_svtx_evalstack->get_cluster_eval();
-    // hiteval = m_svtx_evalstack->get_hit_eval();
-    trackeval = m_svtx_evalstack->get_track_eval();
-    trutheval = m_svtx_evalstack->get_truth_eval();
-    vertexeval = m_svtx_evalstack->get_vertex_eval();
-  }
-
-  m_svtx_evalstack->next_event(topNode);
   if (isParticleValid)
   {
     g4vertex_point = trutheval->get_vertex(g4particle);
@@ -187,10 +171,10 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
   if (m_constrain_to_vertex_truthMatch)
   {
     // Calculate true DCA
-    GlobalVertex *recoVertex = globalvertexmap ? globalvertexmap->get(kfvertex.Id()) : nullptr;
+    GlobalVertex *recoVertex = m_globalvertexmap ? m_globalvertexmap->get(kfvertex.Id()) : nullptr;
     if (!recoVertex)
     {
-      if (globalvertexmap)  // a missing map is reported once in InitRun
+      if (m_globalvertexmap)  // a missing map is reported once in InitRun
       {
         std::cout << "KFParticle truth matching: reconstructed vertex " << kfvertex.Id() << " not found, no true PV DCA" << std::endl;
       }
@@ -330,7 +314,7 @@ void KFParticle_truthInfo::fillHepMCBranch(HepMC::GenParticle *particle, int dau
   m_true_daughter_track_history_pT[daughter_id].push_back((Float_t) myFourVector.perp());
 }
 
-void KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id)
+void KFParticle_truthInfo::getHepMCInfo(PHG4Particle *g4particle, int daughter_id)
 {
   // Make dummy particle for null pointers and missing nodes
   HepMC::GenParticle dummyParticle;
@@ -338,15 +322,6 @@ void KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFPartic
   dummyParticle.set_momentum(dummyFourVector);
   dummyParticle.set_pdg_id(0);
   dummyParticle.set_generated_mass(0.);
-
-  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
-  if (!dst_trackmap)  // unreachable: InitRun aborts without the track map
-  {
-    return;
-  }
-
-  SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
-  g4particle = getTruthTrack(track, topNode);
 
   const bool isParticleValid = g4particle != nullptr;
 
@@ -357,14 +332,12 @@ void KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFPartic
     return;
   }
 
-  m_geneventmap = KFParticle_util::getNode<PHHepMCGenEventMap>(topNode, m_config.hepMCEventMapNode);
   if (!m_geneventmap)  // reported once in InitRun: no mother information
   {
     fillHepMCBranch(&dummyParticle, daughter_id);
     return;
   }
 
-  m_genevt = m_geneventmap->get(1);
   if (!m_genevt)
   {
     std::cout << "KFParticle truth matching: Missing node PHHepMCGenEvent" << std::endl;
@@ -376,19 +349,15 @@ void KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFPartic
   // Start by looking for our particle in the Geant record
   // Any decay that Geant4 handles will not be in the HepMC record
   // This can happen if you limit the decay volume in the generator
-  if (g4particle->get_parent_id() != 0)
+  while (m_truthinfo && g4particle->get_parent_id() != 0)
   {
-    m_truthinfo = KFParticle_util::getNode<PHG4TruthInfoContainer>(topNode, m_config.truthInfoNode);  // missing: reported once in InitRun
-    while (m_truthinfo && g4particle->get_parent_id() != 0)
+    PHG4Particle *parent = m_truthinfo->GetParticle(g4particle->get_parent_id());
+    if (!parent)
     {
-      PHG4Particle *parent = m_truthinfo->GetParticle(g4particle->get_parent_id());
-      if (!parent)
-      {
-        break;  // ancestor not in the truth record: the walk stops here
-      }
-      g4particle = parent;
-      fillGeant4Branch(g4particle, daughter_id);
+      break;  // ancestor not in the truth record: the walk stops here
     }
+    g4particle = parent;
+    fillGeant4Branch(g4particle, daughter_id);
   }
 
   HepMC::GenEvent *theEvent = m_genevt->getEvent();
@@ -422,6 +391,7 @@ void KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFPartic
           break;
         }
       }
+      break;  // barcodes are unique
     }
   }
 }  // End of function

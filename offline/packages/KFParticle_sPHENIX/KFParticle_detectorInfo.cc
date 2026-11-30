@@ -9,34 +9,17 @@
 #include <trackbase/TrkrClusterContainer.h>  // for TrkrClusterContainer
 #include <trackbase/TrkrDefs.h>              // for getLayer, getTrkrId
 
-#include <trackbase_historic/SvtxTrack.h>     // for SvtxTrack, SvtxTrack::...
-#include <trackbase_historic/SvtxTrackMap.h>  // for SvtxTrackMap, SvtxTrac...
+#include <trackbase_historic/SvtxTrack.h>  // for SvtxTrack, SvtxTrack::...
 #include <trackbase_historic/SvtxTrackState.h>
 #include <trackbase_historic/TrackSeed.h>
 #include <trackbase_historic/TrackSeedContainer.h>
 
 #include <phool/getClass.h>  // for getClass
 
-#include <KFParticle.h>  // for KFParticle
-
 #include <TTree.h>  // for TTree
 
 #include <limits>
-#include <map>
 #include <string>
-
-namespace
-{
-  std::map<std::string, int> Use =
-      {
-          {"MVTX", 1},
-          {"INTT", 1},
-          {"TPC", 1},
-          {"TPOT", 1},
-          {"EMCAL", 0},
-          {"OHCAL", 0},
-          {"IHCAL", 0}};
-}  // namespace
 
 void KFParticle_detectorInfo::initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number)
 {
@@ -48,13 +31,10 @@ void KFParticle_detectorInfo::initializeBranches(TTree *m_tree, int daughter_id,
     m_tree->Branch((daughter_number + "_layer").c_str(), &detector_layer[daughter_id]);
   }
 
-  for (const auto &subdetector : Use)
-  {
-    if (subdetector.second)
-    {
-      initializeSubDetectorBranches(m_tree, subdetector.first, daughter_id, daughter_number);
-    }
-  }
+  initializeSubDetectorBranches(m_tree, "INTT", daughter_id, daughter_number);
+  initializeSubDetectorBranches(m_tree, "MVTX", daughter_id, daughter_number);
+  initializeSubDetectorBranches(m_tree, "TPC", daughter_id, daughter_number);
+  initializeSubDetectorBranches(m_tree, "TPOT", daughter_id, daughter_number);
 }
 void KFParticle_detectorInfo::initializeSubDetectorBranches(TTree *m_tree, const std::string &detectorName, int daughter_id, const std::string &daughter_number)
 {
@@ -96,15 +76,17 @@ void KFParticle_detectorInfo::initializeSubDetectorBranches(TTree *m_tree, const
   }
 }
 
-void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id)
+void KFParticle_detectorInfo::prepare(PHCompositeNode *topNode)
 {
-  // InitRun aborts without the track map; a missing geometry or cluster map is reported there once and handled below
-  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
+  // a missing geometry, cluster map or seed container is reported once in InitRun and handled in fill
+  m_geometry = KFParticle_util::getNode<ActsGeometry>(topNode, m_config.actsGeometryNode);
+  m_clusterMap = KFParticle_util::getNode<TrkrClusterContainer>(topNode, m_config.clusterMapNode);
+  m_siliconSeeds = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.siliconSeedNode);
+  m_tpcSeeds = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.tpcSeedNode);
+}
 
-  auto *geometry = KFParticle_util::getNode<ActsGeometry>(topNode, m_config.actsGeometryNode);
-  auto *dst_clustermap = KFParticle_util::getNode<TrkrClusterContainer>(topNode, m_config.clusterMapNode);
-
-  SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
+void KFParticle_detectorInfo::fill(SvtxTrack *track, int daughter_id)
+{
   detector_nHits_MVTX[daughter_id] = 0;
   detector_nHits_INTT[daughter_id] = 0;
   detector_nHits_TPC[daughter_id] = 0;
@@ -116,17 +98,9 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
   }
 
   bool isTrack_v5 = track->InheritsFrom("SvtxTrack_v5");
-  TrackSeedContainer *siliconSeedContainer = nullptr;
-  TrackSeedContainer *tpcSeedContainer = nullptr;
 
-  if (isTrack_v5)
-  {
-    siliconSeedContainer = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.siliconSeedNode);
-    tpcSeedContainer = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.tpcSeedNode);
-  }
-
-  TrackSeed *silseed = isTrack_v5 ? KFParticle_util::findSeed(siliconSeedContainer, track->get_silicon_seed_id()) : track->get_silicon_seed();
-  TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(tpcSeedContainer, track->get_tpc_seed_id()) : track->get_tpc_seed();
+  TrackSeed *silseed = isTrack_v5 ? KFParticle_util::findSeed(m_siliconSeeds, track->get_silicon_seed_id()) : track->get_silicon_seed();
+  TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(m_tpcSeeds, track->get_tpc_seed_id()) : track->get_tpc_seed();
 
   if (silseed)
   {
@@ -145,13 +119,13 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
       unsigned int side;
       staveId = chipId = ladderZId = ladderPhiId = sectorId = side = std::numeric_limits<unsigned int>::quiet_NaN();
 
-      if (Use["MVTX"] && trackerID == TrkrDefs::mvtxId)
+      if (trackerID == TrkrDefs::mvtxId)
       {
         staveId = MvtxDefs::getStaveId(cluster_key);
         chipId = MvtxDefs::getChipId(cluster_key);
         ++detector_nHits_MVTX[daughter_id];
       }
-      else if (Use["INTT"] && trackerID == TrkrDefs::inttId)
+      else if (trackerID == TrkrDefs::inttId)
       {
         ladderZId = InttDefs::getLadderZId(cluster_key);
         ladderPhiId = InttDefs::getLadderPhiId(cluster_key);
@@ -187,13 +161,13 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
       unsigned int side;
       staveId = chipId = ladderZId = ladderPhiId = sectorId = side = std::numeric_limits<unsigned int>::quiet_NaN();
 
-      if (Use["TPC"] && trackerID == TrkrDefs::tpcId)
+      if (trackerID == TrkrDefs::tpcId)
       {
         sectorId = TpcDefs::getSectorId(cluster_key);
         side = TpcDefs::getSide(cluster_key);
         ++detector_nHits_TPC[daughter_id];
       }
-      else if (Use["TPOT"] && trackerID == TrkrDefs::micromegasId)
+      else if (trackerID == TrkrDefs::micromegasId)
       {
         ++detector_nHits_TPOT[daughter_id];
       }
@@ -210,7 +184,7 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
     }
   }
 
-  if (!dst_clustermap || !geometry)  // reported once in InitRun; the states can't be read without them
+  if (!m_clusterMap || !m_geometry)  // reported once in InitRun; the states can't be read without them
   {
     return;
   }
@@ -223,13 +197,13 @@ void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &d
     if (tstate->get_pathlength() != 0)  // The first track state is an extrapolation so has no cluster
     {
       auto stateckey = tstate->get_cluskey();
-      TrkrCluster *cluster = dst_clustermap->findCluster(stateckey);
+      TrkrCluster *cluster = m_clusterMap->findCluster(stateckey);
       if (!cluster)
       {
         // do not have associated cluster, could be track states projected to calo system
         continue;
       }
-      auto global = geometry->getGlobalPosition(stateckey, cluster);
+      auto global = m_geometry->getGlobalPosition(stateckey, cluster);
 
       if (m_config.detailedTracking)
       {

@@ -61,12 +61,8 @@ class KFParticle_candidateSelection
 
   void calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track, float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D = true) const;
 
-  std::vector<std::vector<int>> findTwoProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, std::vector<int> goodTrackIndex, int nTracks) const;
-
-  std::vector<std::vector<int>> findNProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles,
-                                            const std::vector<int> &goodTrackIndex,
-                                            std::vector<std::vector<int>> goodTracksThatMeet,
-                                            int nRequiredTracks, unsigned int nProngs) const;
+  /// Every set of nTracks tracks that passes the two-prong selection and then each N-prong step up to nTracks
+  std::vector<std::vector<int>> findAllProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks) const;
 
   std::vector<std::vector<int>> appendTracksToIntermediates(const KFParticle_eventData &eventData, KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks) const;
 
@@ -83,9 +79,16 @@ class KFParticle_candidateSelection
 
   bool isTPConlyAtZeroCrossing(const KFParticle_eventData &eventData, const KFParticle &track) const;
 
+  std::vector<std::vector<int>> findTwoProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks) const;
+
+  std::vector<std::vector<int>> findNProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles,
+                                            const std::vector<int> &goodTrackIndex,
+                                            std::vector<std::vector<int>> goodTracksThatMeet,
+                                            int nRequiredTracks, unsigned int nProngs) const;
+
   std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float required_vertexID, KFParticle_eventData &eventData) const;
 
-  void constrainToVertex(KFParticle &particle, bool &goodCandidate, KFParticle &vertex) const;
+  void constrainToVertex(const KFParticle &particle, bool &goodCandidate, const KFParticle &vertex) const;
 
   double get_dEdx_fitValue(float momentum, int PID) const;
 

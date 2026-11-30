@@ -76,8 +76,8 @@ class KFParticle_nTuple
   // Distance of the mother, daughters and intermediates to every primary vertex in the event
   void allPVInfo(PHCompositeNode *topNode,
                  const KFParticle &motherParticle,
-                 std::vector<KFParticle> daughters,
-                 std::vector<KFParticle> intermediates);
+                 const std::vector<KFParticle> &daughters,
+                 const std::vector<KFParticle> &intermediates);
   void clearAllPVInfo();
 
   // Sizes every per-track buffer (here and in truth/detector/calo info) once, before any branch is booked

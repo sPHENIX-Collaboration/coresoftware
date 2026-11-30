@@ -51,7 +51,8 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode *topNode)
   resizePerIntermediateBuffers();
 
   // Note, TBranch will not allow the leaf to contain a forward slash as it is used to define the branch type
-  auto sanitize = [](const std::string &name) { return KFParticle_util::replaceAll(name, KFParticle_util::nameReplacements); };
+  auto sanitize = [](const std::string &name)
+  { return KFParticle_util::replaceAll(name, KFParticle_util::nameReplacements); };
 
   std::string mother_name = sanitize(m_config.motherName.empty() ? "mother" : m_config.motherName);
   // setup only the momentum calibration branches
@@ -350,7 +351,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     num_tracks_used_by_intermediates += m_config.numTracksFromIntermediate[k];
   }
 
-  int num_remaining_tracks = m_config.numTracks - num_tracks_used_by_intermediates;
+  const int num_remaining_tracks = m_config.numTracksFromMother;
 
   sortTracks(num_remaining_tracks);
 
@@ -454,6 +455,15 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
 
   isTrackEMCalmatch = true;
   bool bunchCrossingisZero = true;
+  SvtxTrackMap *thisTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
+  if (m_config.truthMatching)
+  {
+    m_truth.prepare(topNode);
+  }
+  if (m_config.detectorInfo)
+  {
+    m_detector.prepare(topNode);
+  }
   for (int i = 0; i < m_config.numTracks; ++i)
   {
     m_calculated_daughter_mass[i] = daughterArray[i].GetMass();
@@ -491,7 +501,6 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
 
     // Now get bunch crossing number for the daughter particle
-    SvtxTrackMap *thisTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
     SvtxTrack *thisTrack = KFParticle_util::getTrack(daughterArray[i].Id(), thisTrackMap);
     m_calculated_daughter_bunch_crossing[i] = thisTrack->get_crossing();
     if (m_calculated_daughter_bunch_crossing[i] != 0)
@@ -517,12 +526,13 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
     if (m_config.truthMatching)
     {
-      m_truth.fill(topNode, daughterArray[i], i, vertex_fillbranch, m_config.constrainToPrimaryVertex);
-      m_truth.getHepMCInfo(topNode, daughterArray[i], i);
+      PHG4Particle *truthParticle = m_truth.getTruthTrack(thisTrack);
+      m_truth.fill(truthParticle, i, vertex_fillbranch, m_config.constrainToPrimaryVertex);
+      m_truth.getHepMCInfo(truthParticle, i);
     }
     if (m_config.detectorInfo)
     {
-      m_detector.fill(topNode, daughterArray[i], i);
+      m_detector.fill(thisTrack, i);
     }
   }
 
@@ -568,13 +578,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
 
   if (m_config.allPVInfo)
   {
-    std::vector<KFParticle> sortedDaughterVector;
-    sortedDaughterVector.reserve(m_config.numTracks);
-    for (int i = 0; i < m_config.numTracks; ++i)
-    {
-      sortedDaughterVector.push_back(daughterArray[i]);
-    }
-    allPVInfo(topNode, motherParticle, sortedDaughterVector, intermediates);
+    allPVInfo(topNode, motherParticle, daughters, intermediates);
   }
 
   if (m_config.constrainToPrimaryVertex)
@@ -773,8 +777,8 @@ bool KFParticle_nTuple::fillConditionMet() const
 
 void KFParticle_nTuple::allPVInfo(PHCompositeNode *topNode,
                                   const KFParticle &motherParticle,
-                                  std::vector<KFParticle> daughters,
-                                  std::vector<KFParticle> intermediates)
+                                  const std::vector<KFParticle> &daughters,
+                                  const std::vector<KFParticle> &intermediates)
 {
   std::vector<KFParticle> primaryVertices = KFParticle_util::makeAllPrimaryVertices(topNode, m_config);
 

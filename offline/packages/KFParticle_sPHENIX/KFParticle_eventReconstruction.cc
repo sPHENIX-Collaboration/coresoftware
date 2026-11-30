@@ -139,11 +139,7 @@ void KFParticle_eventReconstruction::buildBasicChain(std::vector<KFParticle> &se
                                                      const std::vector<int> &goodTrackIndexBasic,
                                                      KFParticle_eventData &eventData) const
 {
-  std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(eventData, daughterParticlesBasic, goodTrackIndexBasic, m_config.numTracks);
-  for (int p = 3; p < m_config.numTracks + 1; ++p)
-  {
-    goodTracksThatMeet = findNProngs(eventData, daughterParticlesBasic, goodTrackIndexBasic, goodTracksThatMeet, m_config.numTracks, p);
-  }
+  const std::vector<std::vector<int>> goodTracksThatMeet = findAllProngs(eventData, daughterParticlesBasic, goodTrackIndexBasic, m_config.numTracks);
 
   if (m_config.verbosity >= 10)
   {
@@ -176,14 +172,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
   for (int i = 0; i < m_config.numIntermediateStates; ++i)
   {
     std::vector<KFParticle> vertices;
-    std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(eventData, daughterParticlesAdv, goodTrackIndexAdv, m_config.numTracksFromIntermediate[i]);
-    for (int p = 3; p <= m_config.numTracksFromIntermediate[i]; ++p)
-    {
-      goodTracksThatMeet = findNProngs(eventData, daughterParticlesAdv,
-                                       goodTrackIndexAdv,
-                                       goodTracksThatMeet,
-                                       m_config.numTracksFromIntermediate[i], p);
-    }
+    const std::vector<std::vector<int>> goodTracksThatMeet = findAllProngs(eventData, daughterParticlesAdv, goodTrackIndexAdv, m_config.numTracksFromIntermediate[i]);
 
     if (m_config.verbosity >= 10)
     {
@@ -203,13 +192,46 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
       break;
     }
   }
-  int num_tracks_used_by_intermediates = 0;
-  for (int i = 0; i < m_config.numIntermediateStates; ++i)
+  const int num_remaining_tracks = m_config.numTracksFromMother;
+  const int num_tracks_used_by_intermediates = m_config.numTracks - num_remaining_tracks;
+  const int num_mother_decay_products = m_config.numIntermediateStates + num_remaining_tracks;
+  assert(num_mother_decay_products > 0);
+
+  float required_unique_vertexID = 0;
+  for (int n = 0; n < m_config.numIntermediateStates; ++n)
   {
-    num_tracks_used_by_intermediates += m_config.numTracksFromIntermediate[i];
+    required_unique_vertexID += m_config.intermediateCharges[n] * KFParticle_util::getParticleMass(m_config.intermediateNames[n]);
   }
 
-  int num_remaining_tracks = m_config.numTracks - num_tracks_used_by_intermediates;
+  std::vector<std::vector<int>> uniqueCombinations;
+  if (num_remaining_tracks != 0)
+  {
+    for (int i = num_tracks_used_by_intermediates; i < m_config.numTracks; ++i)
+    {
+      required_unique_vertexID += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
+    }
+
+    uniqueCombinations = findUniqueDaughterCombinations(num_tracks_used_by_intermediates, m_config.numTracks);  // Unique comb of remaining trackIDs
+
+    for (auto &uniqueCombination : uniqueCombinations)
+    {
+      for (const auto &element_of_intermediate : m_config.intermediateNames)
+      {
+        uniqueCombination.insert(begin(uniqueCombination), KFParticle_util::getParticleID(element_of_intermediate));
+      }
+    }
+  }
+  else
+  {
+    std::vector<int> intermediate_id;
+    intermediate_id.reserve(m_config.intermediateNames.size());
+    for (const auto &element_of_intermediate : m_config.intermediateNames)
+    {
+      intermediate_id.push_back(KFParticle_util::getParticleID(element_of_intermediate));
+    }
+    uniqueCombinations.push_back(intermediate_id);
+  }
+
   // Number of potential intermediates found
   const unsigned int num_pot_inter_a = potentialIntermediates[0].size();
   const unsigned int num_pot_inter_b = m_config.numIntermediateStates < 2 ? 1 : potentialIntermediates[1].size();  // Ensure the code inside the loop below is executed
@@ -245,8 +267,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
             continue;
           }
 
-          int num_mother_decay_products = m_config.numIntermediateStates + num_remaining_tracks;
-          assert(num_mother_decay_products > 0);
           std::vector<KFParticle> motherDecayProducts(num_mother_decay_products);
           for (int i = 0; i < m_config.numIntermediateStates; ++i)
           {
@@ -274,43 +294,13 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
                                                          goodTrackIndexAdv_withoutIntermediates.end());
           }
 
-          float required_unique_vertexID = 0;
-          for (int n = 0; n < m_config.numIntermediateStates; ++n)
-          {
-            required_unique_vertexID += m_config.intermediateCharges[n] * KFParticle_util::getParticleMass(m_config.intermediateNames[n]);
-          }
-
-          std::vector<std::vector<int>> uniqueCombinations;
           std::vector<std::vector<int>> listOfTracksToAppend;
-
           if (num_remaining_tracks != 0)
           {
-            for (int i = num_tracks_used_by_intermediates; i < m_config.numTracks; ++i)
-            {
-              required_unique_vertexID += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
-            }
-
-            uniqueCombinations = findUniqueDaughterCombinations(num_tracks_used_by_intermediates, m_config.numTracks);  // Unique comb of remaining trackIDs
-
             listOfTracksToAppend = appendTracksToIntermediates(eventData, motherDecayProducts.data(), daughterParticlesAdv, goodTrackIndexAdv_withoutIntermediates, num_remaining_tracks);
-
-            for (auto &uniqueCombination : uniqueCombinations)
-            {
-              for (const auto &element_of_intermediate : m_config.intermediateNames)
-              {
-                uniqueCombination.insert(begin(uniqueCombination), KFParticle_util::getParticleID(element_of_intermediate));
-              }
-            }
           }
           else
           {
-            std::vector<int> intermediate_id;
-            intermediate_id.reserve(m_config.intermediateNames.size());
-            for (const auto &element_of_intermediate : m_config.intermediateNames)
-            {
-              intermediate_id.push_back(KFParticle_util::getParticleID(element_of_intermediate));
-            }
-            uniqueCombinations.push_back(intermediate_id);
             listOfTracksToAppend.push_back({0});
           }
 

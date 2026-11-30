@@ -20,6 +20,7 @@ struct KFParticle_Config
   int numTracks = 0;
   int numIntermediateStates = 0;
   std::vector<int> numTracksFromIntermediate;  // one entry per intermediate
+  int numTracksFromMother = 0;                 // final-state tracks not from an intermediate
   std::vector<std::string> intermediateNames;  // one entry per intermediate
   std::vector<int> intermediateCharges;        // parallel to intermediateNames
   std::vector<std::string> daughterNames;      // one entry per final-state track
@@ -41,8 +42,8 @@ struct KFParticle_Config
   // nTuple output
   bool saveOutput = true;
   std::string outputName = "outputData.root";
-  bool lightweightNTuple = false;      // reduced set of branches
-  bool lightweightNTupleToQA = false;  // reduced nTuple registered with the QA histogram manager instead of a file
+  bool lightweightNTuple = false;        // reduced set of branches
+  bool lightweightNTupleToQA = false;    // reduced nTuple registered with the QA histogram manager instead of a file
   std::string qaTreePath = "DecayTree";  // its name (dir/name) there; KFParticle_sPHENIX::Init sets "<module name>/DecayTree"
   bool truthMatching = false;
   bool triggerInfo = false;
@@ -69,8 +70,8 @@ struct KFParticle_Config
   NodeName vertexMapNode{"SvtxVertexMap", {}};
   NodeName mbdVertexMapNode{"MbdVertexMap", {}};        // with useMbdVertex
   NodeName globalVertexMapNode{"GlobalVertexMap", {}};  // unless dontUseGlobalVertex
-  bool useMbdVertex = false;                                // MBD vertex instead of the silicon (SVTX) vertex
-  bool dontUseGlobalVertex = false;                         // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
+  bool useMbdVertex = false;                            // MBD vertex instead of the silicon (SVTX) vertex
+  bool dontUseGlobalVertex = false;                     // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
 
   // Nodes read by the optional features (dE/dx, truth, detector, calo and trigger info, event info, centrality).
   // Fallbacks start with the node's default name. InitRun warns once if a node is missing, or if a custom name is

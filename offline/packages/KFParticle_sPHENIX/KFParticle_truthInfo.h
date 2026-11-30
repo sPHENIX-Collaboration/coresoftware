@@ -19,6 +19,7 @@ class PHG4VtxPoint;
 class PHHepMCGenEvent;
 class PHHepMCGenEventMap;
 class SvtxEvalStack;
+class SvtxPHG4ParticleMap;
 class SvtxTrack;
 class SvtxTrackEval;
 class SvtxTruthEval;
@@ -42,15 +43,18 @@ class KFParticle_truthInfo
   }
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number, bool m_constrain_to_vertex_truthMatch);
-  void fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, const KFParticle &kfvertex, bool m_constrain_to_vertex_truthMatch);
-  void getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id);
+
+  // Once per candidate, before getTruthTrack, fill and getHepMCInfo: the nodes they read, and the evaluator stack moved to this event
+  void prepare(PHCompositeNode *topNode);
+  PHG4Particle *getTruthTrack(SvtxTrack *thisTrack) const;
+  void fill(PHG4Particle *g4particle, int daughter_id, const KFParticle &kfvertex, bool m_constrain_to_vertex_truthMatch);
+  void getHepMCInfo(PHG4Particle *g4particle, int daughter_id);
   void clear(int nTracks);
 
   // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
   void resize(int nTracks);
 
  private:
-  PHG4Particle *getTruthTrack(SvtxTrack *thisTrack, PHCompositeNode *topNode);
   void fillGeant4Branch(PHG4Particle *particle, int daughter_id);
   void fillHepMCBranch(HepMC::GenParticle *particle, int daughter_id);
 
@@ -61,11 +65,12 @@ class KFParticle_truthInfo
   SvtxTruthEval *trutheval{nullptr};
   SvtxVertexEval *vertexeval{nullptr};
 
-  PHG4Particle *g4particle{nullptr};
   PHG4VtxPoint *g4vertex_point{nullptr};
 
   MbdVertexMap *dst_mbdvertexmap{nullptr};
   SvtxVertexMap *dst_vertexmap{nullptr};
+  GlobalVertexMap *m_globalvertexmap{nullptr};
+  SvtxPHG4ParticleMap *m_truthParticleMap{nullptr};
 
   PHG4TruthInfoContainer *m_truthinfo{nullptr};
   PHHepMCGenEventMap *m_geneventmap{nullptr};
