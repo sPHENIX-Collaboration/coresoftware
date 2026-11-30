@@ -137,18 +137,18 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
 
   // InitRun aborts without the track map and (unless a fake PV is used) the vertex maps; a GlobalVertexMap
   // missing with dontUseGlobalVertex is reported there once and handled below
-  auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
   if (m_config.useMbdVertex)
   {
-    dst_mbdvertexmap = findNode::getClass<MbdVertexMap>(topNode, m_config.mbdVertexMapNodeName);
+    dst_mbdvertexmap = KFParticle_util::getNode<MbdVertexMap>(topNode, m_config.mbdVertexMapNode);
   }
   else
   {
-    dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
+    dst_vertexmap = KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode);
   }
 
-  auto *globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, m_config.globalVertexMapNodeName);
+  auto *globalvertexmap = KFParticle_util::getNode<GlobalVertexMap>(topNode, m_config.globalVertexMapNode);
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
   g4particle = getTruthTrack(track, topNode);
@@ -344,7 +344,7 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   dummyParticle.set_pdg_id(0);
   dummyParticle.set_generated_mass(0.);
 
-  auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
   if (!dst_trackmap)  // unreachable: InitRun aborts without the track map
   {
     return 0;

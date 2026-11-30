@@ -173,7 +173,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
     warnIfMissing("PHHepMCGenEventMap", m_config.hepMCEventMapNode);
     if (m_config.constrainToPrimaryVertex && m_config.dontUseGlobalVertex)  // otherwise required, checked above
     {
-      warnIfMissing("GlobalVertexMap", {m_config.globalVertexMapNodeName, {}});
+      warnIfMissing("GlobalVertexMap", m_config.globalVertexMapNode);
     }
   }
   if (nTuple && m_config.caloInfo)  // EMCal only; the HCal reads are unused
@@ -262,7 +262,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   }
   // End BCO matching here
 
-  SvtxTrackMap *check_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+  SvtxTrackMap *check_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
   if (!check_trackmap || check_trackmap->empty())
   {
@@ -277,8 +277,8 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   if (!m_config.useFakePrimaryVertex)
   {
     const bool noVertices = m_config.useMbdVertex
-                                ? findNode::getClass<MbdVertexMap>(topNode, m_config.mbdVertexMapNodeName)->empty()
-                                : findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName)->empty();
+                                ? KFParticle_util::getNode<MbdVertexMap>(topNode, m_config.mbdVertexMapNode)->empty()
+                                : KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode)->empty();
     if (noVertices)
     {
       if (Verbosity() >= VERBOSITY_SOME)

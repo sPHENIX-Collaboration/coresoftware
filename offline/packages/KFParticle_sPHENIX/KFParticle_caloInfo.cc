@@ -81,10 +81,10 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
 {
 
   // Get track map
-  auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
   if (!dst_trackmap)
   {
-    std::cout << "KFParticle truth matching: " << m_config.trackMapNodeName << " does not exist" << std::endl;
+    std::cout << "KFParticle truth matching: " << m_config.trackMapNode.name << " does not exist" << std::endl;
     gSystem->Exit(1);
     exit(1);
   }

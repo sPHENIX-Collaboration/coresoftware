@@ -158,7 +158,7 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
     }
   }
 
-  SvtxTrackMap *originalTrackMap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+  SvtxTrackMap *originalTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
   for (const auto &daughter : daughters)
   {

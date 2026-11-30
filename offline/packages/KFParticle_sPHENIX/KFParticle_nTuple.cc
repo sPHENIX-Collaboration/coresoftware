@@ -48,6 +48,7 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode *topNode)
   m_tree->SetAutoSave(-5e6);  // Save the output file every 5MB
 
   resizePerTrackBuffers();
+  resizePerIntermediateBuffers();
 
   // Note, TBranch will not allow the leaf to contain a forward slash as it is used to define the branch type
   const std::map<std::string, std::string> forbiddenStrings = {
@@ -503,7 +504,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
 
     // Now get bunch crossing number for the daughter particle
-    SvtxTrackMap *thisTrackMap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+    SvtxTrackMap *thisTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
     SvtxTrack *thisTrack = KFParticle_util::getTrack(daughterArray[i].Id(), thisTrackMap);
     m_calculated_daughter_bunch_crossing[i] = thisTrack->get_crossing();
     if (m_calculated_daughter_bunch_crossing[i] != 0)
@@ -848,6 +849,27 @@ void KFParticle_nTuple::clearAllPVInfo()
   }
 }
 
+void KFParticle_nTuple::resizePerIntermediateBuffers()
+{
+  const auto n = static_cast<size_t>(m_config.numIntermediateStates);
+  for (std::vector<float> *buffer : {&m_calculated_intermediate_mass, &m_calculated_intermediate_mass_err, &m_calculated_intermediate_decaytime, &m_calculated_intermediate_decaytime_err, &m_calculated_intermediate_decaylength, &m_calculated_intermediate_decaylength_err, &m_calculated_intermediate_decaylength_xy, &m_calculated_intermediate_decaylength_xy_err, &m_calculated_intermediate_dira, &m_calculated_intermediate_fdchi2, &m_calculated_intermediate_PV_dca, &m_calculated_intermediate_PV_dca_xy, &m_calculated_intermediate_PV_dca_sig, &m_calculated_intermediate_PV_dca_err, &m_calculated_intermediate_x, &m_calculated_intermediate_y, &m_calculated_intermediate_z, &m_calculated_intermediate_px, &m_calculated_intermediate_py, &m_calculated_intermediate_pz, &m_calculated_intermediate_pe, &m_calculated_intermediate_p, &m_calculated_intermediate_p_err, &m_calculated_intermediate_pt, &m_calculated_intermediate_pt_err, &m_calculated_intermediate_eta, &m_calculated_intermediate_rapidity, &m_calculated_intermediate_theta, &m_calculated_intermediate_phi, &m_calculated_intermediate_v, &m_calculated_intermediate_chi2})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<char> *buffer : {&m_calculated_intermediate_q})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<int> *buffer : {&m_calculated_intermediate_ndof, &m_calculated_intermediate_pdgID})
+  {
+    buffer->assign(n, 0);
+  }
+  for (std::vector<std::array<float, 21>> *buffer : {&m_calculated_intermediate_cov})
+  {
+    buffer->assign(n, {});
+  }
+}
+
 void KFParticle_nTuple::resizePerTrackBuffers()
 {
   const auto n = static_cast<size_t>(m_config.numTracks);
@@ -891,7 +913,7 @@ void KFParticle_nTuple::getTracksFromBC(PHCompositeNode *topNode, const int &bun
 
   nTracks = 0;
   nPVs = 0;
-  auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
+  auto *dst_vertexmap = KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode);
   if (!dst_vertexmap)  // not checked in InitRun with a fake PV
   {
     return;
@@ -917,13 +939,13 @@ int KFParticle_nTuple::getTracksFromVertex(PHCompositeNode *topNode, const KFPar
   SvtxVertex *associated_vertex = nullptr;
   if (m_config.dontUseGlobalVertex)
   {
-    auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
+    auto *dst_vertexmap = KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode);
     associated_vertex = dst_vertexmap ? dst_vertexmap->get(vertex.Id()) : nullptr;
   }
   else
   {
-    auto *dst_globalvertexmap = findNode::getClass<GlobalVertexMap>(topNode, m_config.globalVertexMapNodeName);
-    auto *dst_vertexmap = findNode::getClass<SvtxVertexMap>(topNode, m_config.vertexMapNodeName);
+    auto *dst_globalvertexmap = KFParticle_util::getNode<GlobalVertexMap>(topNode, m_config.globalVertexMapNode);
+    auto *dst_vertexmap = KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode);
     if (!dst_globalvertexmap || !dst_vertexmap)  // unreachable: both are required in this mode, InitRun aborts without them
     {
       return 0;

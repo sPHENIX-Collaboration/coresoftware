@@ -56,23 +56,25 @@ struct KFParticle_Config
   bool useCentrality = false;
   bool dEdxInfo = false;
 
-  // Input nodes and primary vertex source
-  std::string trackMapNodeName = "SvtxTrackMap";  // also the map the DST output copies tracks from
-  std::string vertexMapNodeName = "SvtxVertexMap";
-  std::string mbdVertexMapNodeName = "MbdVertexMap";        // required with useMbdVertex (InitRun aborts without it)
-  std::string globalVertexMapNodeName = "GlobalVertexMap";  // required unless dontUseGlobalVertex
-  bool useMbdVertex = false;                                // MBD vertex instead of the silicon (SVTX) vertex
-  bool dontUseGlobalVertex = false;                         // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
-
-  // Nodes read by the optional features (dE/dx, truth, detector, calo and trigger info, event info, centrality).
-  // name is set through the setters in KFParticle_sPHENIX; when it is missing the reads try fallbacks in order,
-  // starting with the node's default name (fallbacks have no setter). InitRun warns once if a node is missing,
-  // or if a custom name is missing and a fallback is read instead.
+  // Input node: the name to read (set through the setters in KFParticle_sPHENIX) and, if that is missing, the fallbacks
+  // to try in order (no setter). Read through KFParticle_util::getNode.
   struct NodeName
   {
     std::string name;
     std::vector<std::string> fallbacks;
   };
+
+  // Input nodes and primary vertex source. These are required: no fallback, InitRun aborts if one is missing
+  NodeName trackMapNode{"SvtxTrackMap", {}};  // also the map the DST output copies tracks from
+  NodeName vertexMapNode{"SvtxVertexMap", {}};
+  NodeName mbdVertexMapNode{"MbdVertexMap", {}};        // with useMbdVertex
+  NodeName globalVertexMapNode{"GlobalVertexMap", {}};  // unless dontUseGlobalVertex
+  bool useMbdVertex = false;                                // MBD vertex instead of the silicon (SVTX) vertex
+  bool dontUseGlobalVertex = false;                         // read the MBD or SVTX vertex map directly instead of the GlobalVertexMap
+
+  // Nodes read by the optional features (dE/dx, truth, detector, calo and trigger info, event info, centrality).
+  // Fallbacks start with the node's default name. InitRun warns once if a node is missing, or if a custom name is
+  // missing and a fallback is read instead.
   NodeName clusterMapNode{"TRKR_CLUSTER", {"TRKR_CLUSTER", "TRKR_CLUSTER_SEED"}};
   NodeName actsGeometryNode{"ActsGeometry", {"ActsGeometry"}};
   NodeName tpcGeometryNode{"TPCGEOMCONTAINER", {"TPCGEOMCONTAINER"}};

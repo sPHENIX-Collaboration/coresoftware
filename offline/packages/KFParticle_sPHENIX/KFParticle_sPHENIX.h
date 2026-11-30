@@ -426,12 +426,12 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void setPIDacceptFraction(float frac = 0.2) { m_config.dEdxBandWidth = frac; }
 
   /// Vertex and track maps to read (e.g. from an alternative vertex or track fitter); InitRun aborts if missing
-  void setVertexMapNodeName(const std::string &name) { m_config.vertexMapNodeName = name; }
-  void setTrackMapNodeName(const std::string &name) { m_config.trackMapNodeName = name; }
+  void setVertexMapNodeName(const std::string &name) { m_config.vertexMapNode.name = name; }
+  void setTrackMapNodeName(const std::string &name) { m_config.trackMapNode.name = name; }
 
   /// Required vertex nodes: no fallback, InitRun aborts if the named node is missing
-  void setMbdVertexMapNodeName(const std::string &name) { m_config.mbdVertexMapNodeName = name; }
-  void setGlobalVertexMapNodeName(const std::string &name) { m_config.globalVertexMapNodeName = name; }
+  void setMbdVertexMapNodeName(const std::string &name) { m_config.mbdVertexMapNode.name = name; }
+  void setGlobalVertexMapNodeName(const std::string &name) { m_config.globalVertexMapNode.name = name; }
 
   /// Nodes read by the optional features; if the given node is missing, the default one is read (InitRun warns once)
   void setClusterMapNodeName(const std::string &name) { m_config.clusterMapNode.name = name; }

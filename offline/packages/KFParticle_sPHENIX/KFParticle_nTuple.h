@@ -82,6 +82,8 @@ class KFParticle_nTuple
 
   // Sizes every per-track buffer (here and in truth/detector/calo info) once, before any branch is booked
   void resizePerTrackBuffers();
+  // Sizes every per-intermediate buffer once, before any branch is booked
+  void resizePerIntermediateBuffers();
 
   // Event-level counts and jT, used only by the nTuple
   void getTracksFromBC(PHCompositeNode *topNode, const int &bunch_crossing, int &nTracks, int &nPVs) const;
@@ -128,42 +130,41 @@ class KFParticle_nTuple
   int m_calculated_mother_pdgID{-1};
   float m_calculated_mother_cov[21]{0};
 
-  static const int max_intermediates{8};
-  float m_calculated_intermediate_mass[max_intermediates]{0};
-  float m_calculated_intermediate_mass_err[max_intermediates]{0};
-  float m_calculated_intermediate_decaytime[max_intermediates]{0};
-  float m_calculated_intermediate_decaytime_err[max_intermediates]{0};
-  float m_calculated_intermediate_decaylength[max_intermediates]{0};
-  float m_calculated_intermediate_decaylength_err[max_intermediates]{0};
-  float m_calculated_intermediate_decaylength_xy[max_intermediates]{0};
-  float m_calculated_intermediate_decaylength_xy_err[max_intermediates]{0};
-  float m_calculated_intermediate_dira[max_intermediates]{0};
-  float m_calculated_intermediate_fdchi2[max_intermediates]{0};
-  float m_calculated_intermediate_PV_dca[max_intermediates]{0};
-  float m_calculated_intermediate_PV_dca_xy[max_intermediates]{0};
-  float m_calculated_intermediate_PV_dca_sig[max_intermediates]{0};
-  float m_calculated_intermediate_PV_dca_err[max_intermediates]{0};
-  float m_calculated_intermediate_x[max_intermediates]{0};
-  float m_calculated_intermediate_y[max_intermediates]{0};
-  float m_calculated_intermediate_z[max_intermediates]{0};
-  float m_calculated_intermediate_px[max_intermediates]{0};
-  float m_calculated_intermediate_py[max_intermediates]{0};
-  float m_calculated_intermediate_pz[max_intermediates]{0};
-  float m_calculated_intermediate_pe[max_intermediates]{0};
-  float m_calculated_intermediate_p[max_intermediates]{0};
-  float m_calculated_intermediate_p_err[max_intermediates]{0};
-  float m_calculated_intermediate_pt[max_intermediates]{0};
-  float m_calculated_intermediate_pt_err[max_intermediates]{0};
-  char m_calculated_intermediate_q[max_intermediates]{0};
-  float m_calculated_intermediate_eta[max_intermediates]{0};
-  float m_calculated_intermediate_rapidity[max_intermediates]{0};
-  float m_calculated_intermediate_theta[max_intermediates]{0};
-  float m_calculated_intermediate_phi[max_intermediates]{0};
-  float m_calculated_intermediate_v[max_intermediates]{0};
-  float m_calculated_intermediate_chi2[max_intermediates]{0};
-  int m_calculated_intermediate_ndof[max_intermediates]{0};
-  int m_calculated_intermediate_pdgID[max_intermediates]{0};
-  float m_calculated_intermediate_cov[max_intermediates][21]{{0}, {0}};
+  std::vector<float> m_calculated_intermediate_mass;
+  std::vector<float> m_calculated_intermediate_mass_err;
+  std::vector<float> m_calculated_intermediate_decaytime;
+  std::vector<float> m_calculated_intermediate_decaytime_err;
+  std::vector<float> m_calculated_intermediate_decaylength;
+  std::vector<float> m_calculated_intermediate_decaylength_err;
+  std::vector<float> m_calculated_intermediate_decaylength_xy;
+  std::vector<float> m_calculated_intermediate_decaylength_xy_err;
+  std::vector<float> m_calculated_intermediate_dira;
+  std::vector<float> m_calculated_intermediate_fdchi2;
+  std::vector<float> m_calculated_intermediate_PV_dca;
+  std::vector<float> m_calculated_intermediate_PV_dca_xy;
+  std::vector<float> m_calculated_intermediate_PV_dca_sig;
+  std::vector<float> m_calculated_intermediate_PV_dca_err;
+  std::vector<float> m_calculated_intermediate_x;
+  std::vector<float> m_calculated_intermediate_y;
+  std::vector<float> m_calculated_intermediate_z;
+  std::vector<float> m_calculated_intermediate_px;
+  std::vector<float> m_calculated_intermediate_py;
+  std::vector<float> m_calculated_intermediate_pz;
+  std::vector<float> m_calculated_intermediate_pe;
+  std::vector<float> m_calculated_intermediate_p;
+  std::vector<float> m_calculated_intermediate_p_err;
+  std::vector<float> m_calculated_intermediate_pt;
+  std::vector<float> m_calculated_intermediate_pt_err;
+  std::vector<char> m_calculated_intermediate_q;
+  std::vector<float> m_calculated_intermediate_eta;
+  std::vector<float> m_calculated_intermediate_rapidity;
+  std::vector<float> m_calculated_intermediate_theta;
+  std::vector<float> m_calculated_intermediate_phi;
+  std::vector<float> m_calculated_intermediate_v;
+  std::vector<float> m_calculated_intermediate_chi2;
+  std::vector<int> m_calculated_intermediate_ndof;
+  std::vector<int> m_calculated_intermediate_pdgID;
+  std::vector<std::array<float, 21>> m_calculated_intermediate_cov;
 
   std::vector<float> m_calculated_daughter_mass;
   std::vector<float> m_calculated_daughter_PV_dca;

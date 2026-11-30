@@ -99,7 +99,7 @@ void KFParticle_detectorInfo::initializeSubDetectorBranches(TTree *m_tree, const
 void KFParticle_detectorInfo::fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id)
 {
   // InitRun aborts without the track map; a missing geometry or cluster map is reported there once and handled below
-  auto *dst_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_config.trackMapNodeName);
+  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
   auto *geometry = KFParticle_util::getNode<ActsGeometry>(topNode, m_config.actsGeometryNode);
   auto *dst_clustermap = KFParticle_util::getNode<TrkrClusterContainer>(topNode, m_config.clusterMapNode);

@@ -149,7 +149,7 @@ KFParticle_eventNodes KFParticle_eventNodes::fetch(PHCompositeNode *topNode, con
 {
   KFParticle_eventNodes nodes;
 
-  nodes.trackMap = fetchNode<SvtxTrackMap>(topNode, "SvtxTrackMap", config.trackMapNodeName, nodes.missing);
+  nodes.trackMap = fetchNode<SvtxTrackMap>(topNode, "SvtxTrackMap", config.trackMapNode.name, nodes.missing);
 
   if (config.useFakePrimaryVertex)
   {
@@ -158,16 +158,16 @@ KFParticle_eventNodes KFParticle_eventNodes::fetch(PHCompositeNode *topNode, con
 
   if (config.useMbdVertex)
   {
-    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", config.mbdVertexMapNodeName, nodes.missing));
+    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", config.mbdVertexMapNode.name, nodes.missing));
   }
   else
   {
-    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<SvtxVertexMap>(topNode, "SvtxVertexMap", config.vertexMapNodeName, nodes.missing));
+    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<SvtxVertexMap>(topNode, "SvtxVertexMap", config.vertexMapNode.name, nodes.missing));
   }
 
   if (!config.dontUseGlobalVertex)
   {
-    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", config.globalVertexMapNodeName, nodes.missing);
+    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", config.globalVertexMapNode.name, nodes.missing);
   }
 
   return nodes;
