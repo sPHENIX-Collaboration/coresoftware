@@ -51,20 +51,7 @@ void KFParticle_nTuple::initializeBranches(PHCompositeNode *topNode)
   resizePerIntermediateBuffers();
 
   // Note, TBranch will not allow the leaf to contain a forward slash as it is used to define the branch type
-  const std::map<std::string, std::string> forbiddenStrings = {
-      {"/", "_"}, {"(", "_"}, {")", ""}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
-  auto sanitize = [&forbiddenStrings](std::string name)
-  {
-    size_t pos;
-    for (const auto &[badString, goodString] : forbiddenStrings)
-    {
-      while ((pos = name.find(badString)) != std::string::npos)
-      {
-        name.replace(pos, 1, goodString);
-      }
-    }
-    return name;
-  };
+  auto sanitize = [](const std::string &name) { return KFParticle_util::replaceAll(name, KFParticle_util::nameReplacements); };
 
   std::string mother_name = sanitize(m_config.motherName.empty() ? "mother" : m_config.motherName);
   // setup only the momentum calibration branches
@@ -770,17 +757,7 @@ float KFParticle_nTuple::calc_secondary_vertex_mass_noPID(std::vector<KFParticle
   for (int i = 0; i < m_config.numTracks; ++i)
   {
     KFParticle daughter_noPID;
-    float f_trackParameters[6];
-    float f_trackCovariance[21];
-    for (int j = 0; j < 6; ++j)
-    {
-      f_trackParameters[j] = daughterArray[i].GetParameter(j);
-    }
-    for (int j = 0; j < 21; ++j)
-    {
-      f_trackCovariance[j] = daughterArray[i].GetCovariance(j);
-    }
-    daughter_noPID.Create(f_trackParameters, f_trackCovariance, daughterArray[i].Q(), -1);
+    daughter_noPID.Create(daughterArray[i].Parameters(), daughterArray[i].CovarianceMatrix(), daughterArray[i].Q(), -1);
     mother_noPID.AddDaughter(daughter_noPID);
   }
 
@@ -856,18 +833,12 @@ void KFParticle_nTuple::resizePerIntermediateBuffers()
   {
     buffer->assign(n, 0);
   }
-  for (std::vector<char> *buffer : {&m_calculated_intermediate_q})
-  {
-    buffer->assign(n, 0);
-  }
+  m_calculated_intermediate_q.assign(n, 0);
   for (std::vector<int> *buffer : {&m_calculated_intermediate_ndof, &m_calculated_intermediate_pdgID})
   {
     buffer->assign(n, 0);
   }
-  for (std::vector<std::array<float, 21>> *buffer : {&m_calculated_intermediate_cov})
-  {
-    buffer->assign(n, {});
-  }
+  m_calculated_intermediate_cov.assign(n, {});
 }
 
 void KFParticle_nTuple::resizePerTrackBuffers()
@@ -878,18 +849,12 @@ void KFParticle_nTuple::resizePerTrackBuffers()
   {
     buffer->assign(n, 0);
   }
-  for (std::vector<char> *buffer : {&m_calculated_daughter_q})
-  {
-    buffer->assign(n, 0);
-  }
+  m_calculated_daughter_q.assign(n, 0);
   for (std::vector<int> *buffer : {&m_calculated_daughter_bunch_crossing, &m_calculated_daughter_ndof, &m_calculated_daughter_trid, &m_calculated_daughter_pdgID})
   {
     buffer->assign(n, 0);
   }
-  for (std::vector<std::array<float, 21>> *buffer : {&m_calculated_daughter_cov})
-  {
-    buffer->assign(n, {});
-  }
+  m_calculated_daughter_cov.assign(n, {});
   for (std::vector<float> *buffer : {&m_daughter_dca, &m_daughter_dca_xy, &m_daughter_dca_sig, &m_daughter_dca_sig_xy})
   {
     buffer->assign(nPairs, 0);

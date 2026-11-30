@@ -30,9 +30,6 @@
 #include "KFParticle_eventData.h"
 #include "KFParticle_util.h"
 
-// sPHENIX stuff
-#include <trackbase_historic/SvtxTrack.h>
-
 // KFParticle stuff
 #include <KFParticle.h>
 

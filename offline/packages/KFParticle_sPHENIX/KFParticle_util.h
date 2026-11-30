@@ -127,6 +127,13 @@ namespace KFParticle_util
 
   // Generic helpers
 
+  // Every occurrence of each one-character key replaced by its value, keys taken in map order
+  std::string replaceAll(std::string text, const std::map<std::string, std::string> &replacements);
+
+  // Characters a TTree branch name or a DST node name cannot hold ('/' would make a subdirectory), and their replacements
+  inline const std::map<std::string, std::string> nameReplacements = {
+      {"/", "_"}, {"(", "_"}, {")", ""}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
+
   // min <= value <= max
   bool isInRange(float min, float value, float max);
 

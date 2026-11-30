@@ -33,12 +33,8 @@
 #include <trackbase_historic/SvtxTrackMap.h>
 #include <trackbase_historic/SvtxTrack_v5.h>
 
-#include <trackbase/TrkrCluster.h>
 #include <trackbase/TrkrDefs.h>
 
-#include <trackbase_historic/SvtxTrackSeed_v2.h>
-#include <trackbase_historic/TrackSeedContainer_v1.h>
-#include <trackbase_historic/TrackSeed_v2.h>
 
 #include <phool/getClass.h>
 
@@ -64,6 +60,12 @@
 namespace
 {
   using BunchCrossingMode = KFParticle_Config::BunchCrossingMode;
+
+  // Same: the tracks must all come from one bunch crossing; Mixed: from more than one; Any: either
+  bool crossingModeAccepts(BunchCrossingMode mode, bool sameCrossing)
+  {
+    return !((mode == BunchCrossingMode::Same && !sameCrossing) || (mode == BunchCrossingMode::Mixed && sameCrossing));
+  }
 
   // The tracks moved to their common vertex: a mother is built from them and set as each one's production vertex
   std::vector<KFParticle> propagateToCommonVertex(std::vector<KFParticle> tracks)
@@ -272,7 +274,7 @@ bool KFParticle_candidateSelection::isTPConlyAtZeroCrossing(const KFParticle_eve
   return eventData.tpcOnlyAtZeroCrossing.contains(track.Id());
 }
 
-int KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track,
+void KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track,
                                                  float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D) const
 {
   std::vector<float> ip;
@@ -312,15 +314,13 @@ int KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle_eventData &eve
   {
     minimumPV_DCA = std::numeric_limits<float>::quiet_NaN();
     minimumPV_DCA_stddev = std::numeric_limits<float>::quiet_NaN();
-    return 0;
+    return;
   }
 
   auto minmax_PV_dca = minmax_element(ip.begin(), ip.end());  // Order the PV_DCA from small to large
   minimumPV_DCA = *minmax_PV_dca.first;
   auto minmax_PV_dca_stddev = minmax_element(ip_significance.begin(), ip_significance.end());  // Order the PV_DCA chi2 from small to large
   minimumPV_DCA_stddev = *minmax_PV_dca_stddev.first;
-
-  return 0;
 }
 
 std::vector<int> KFParticle_candidateSelection::getParticleCrossings(const KFParticle_eventData &eventData, const KFParticle &particle) const
@@ -360,8 +360,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
 
         KFParticle_util::removeDuplicates(crossings);
 
-        const bool sameCrossing = crossings.size() == 1;
-        if ((m_config.bunchCrossingMode == BunchCrossingMode::Same && !sameCrossing) || (m_config.bunchCrossingMode == BunchCrossingMode::Mixed && sameCrossing))
+        if (!crossingModeAccepts(m_config.bunchCrossingMode, crossings.size() == 1))
         {
           continue;
         }
@@ -696,7 +695,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
   if (goodCandidate && m_config.bunchCrossingMode != BunchCrossingMode::Any)
   {
     const bool sameCrossing = crossings.size() == 1;
-    if ((m_config.bunchCrossingMode == BunchCrossingMode::Same && !sameCrossing) || (m_config.bunchCrossingMode == BunchCrossingMode::Mixed && sameCrossing))
+    if (!crossingModeAccepts(m_config.bunchCrossingMode, sameCrossing))
     {
       goodCandidate = false;
     }

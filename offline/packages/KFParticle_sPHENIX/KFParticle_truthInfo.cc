@@ -45,11 +45,6 @@
 #include <set>
 #include <string>
 
-GlobalVertex *KFParticle_truthInfo::getVertex(unsigned int vertex_id, GlobalVertexMap *vertexmap)
-{
-  return vertexmap->get(vertex_id);
-}
-
 PHG4Particle *KFParticle_truthInfo::getTruthTrack(SvtxTrack *thisTrack, PHCompositeNode *topNode)
 {
   /*
@@ -192,7 +187,7 @@ void KFParticle_truthInfo::fill(PHCompositeNode *topNode, const KFParticle &daug
   if (m_constrain_to_vertex_truthMatch)
   {
     // Calculate true DCA
-    GlobalVertex *recoVertex = globalvertexmap ? getVertex(kfvertex.Id(), globalvertexmap) : nullptr;
+    GlobalVertex *recoVertex = globalvertexmap ? globalvertexmap->get(kfvertex.Id()) : nullptr;
     if (!recoVertex)
     {
       if (globalvertexmap)  // a missing map is reported once in InitRun
@@ -335,7 +330,7 @@ void KFParticle_truthInfo::fillHepMCBranch(HepMC::GenParticle *particle, int dau
   m_true_daughter_track_history_pT[daughter_id].push_back((Float_t) myFourVector.perp());
 }
 
-int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id)
+void KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id)
 {
   // Make dummy particle for null pointers and missing nodes
   HepMC::GenParticle dummyParticle;
@@ -347,7 +342,7 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
   if (!dst_trackmap)  // unreachable: InitRun aborts without the track map
   {
-    return 0;
+    return;
   }
 
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
@@ -359,14 +354,14 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
   {
     std::cout << "KFParticle truth matching: this track is a ghost" << std::endl;
     fillHepMCBranch(&dummyParticle, daughter_id);
-    return 0;
+    return;
   }
 
   m_geneventmap = KFParticle_util::getNode<PHHepMCGenEventMap>(topNode, m_config.hepMCEventMapNode);
   if (!m_geneventmap)  // reported once in InitRun: no mother information
   {
     fillHepMCBranch(&dummyParticle, daughter_id);
-    return 0;
+    return;
   }
 
   m_genevt = m_geneventmap->get(1);
@@ -375,7 +370,7 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
     std::cout << "KFParticle truth matching: Missing node PHHepMCGenEvent" << std::endl;
     std::cout << "You will have no mother information" << std::endl;
     fillHepMCBranch(&dummyParticle, daughter_id);
-    return 0;
+    return;
   }
 
   // Start by looking for our particle in the Geant record
@@ -429,8 +424,6 @@ int KFParticle_truthInfo::getHepMCInfo(PHCompositeNode *topNode, const KFParticl
       }
     }
   }
-
-  return 0;
 }  // End of function
 
 void KFParticle_truthInfo::resize(int nTracks)
@@ -445,14 +438,8 @@ void KFParticle_truthInfo::resize(int nTracks)
       buffer->front() = std::numeric_limits<float>::quiet_NaN();
     }
   }
-  for (std::vector<int> *buffer : {&m_true_daughter_id})
-  {
-    buffer->assign(n, 0);
-  }
-  for (std::vector<std::vector<int>> *buffer : {&m_true_daughter_track_history_PDG_ID})
-  {
-    buffer->assign(n, {});
-  }
+  m_true_daughter_id.assign(n, 0);
+  m_true_daughter_track_history_PDG_ID.assign(n, {});
   for (std::vector<std::vector<float>> *buffer : {&m_true_daughter_track_history_PDG_mass, &m_true_daughter_track_history_px, &m_true_daughter_track_history_py, &m_true_daughter_track_history_pz, &m_true_daughter_track_history_pE, &m_true_daughter_track_history_pT})
   {
     buffer->assign(n, {});

@@ -420,3 +420,16 @@ void KFParticle_util::printSelectionCheck(const std::string &info, unsigned int 
 void KFParticle_util::bookCovarianceBranch(TTree *tree, const std::string &name, float (*address)[21]) { bookCovariance(tree, name, address, 21); }
 void KFParticle_util::bookCovarianceBranch(TTree *tree, const std::string &name, std::array<float, 21> *address) { bookCovariance(tree, name, address, 21); }
 void KFParticle_util::bookCovarianceBranch(TTree *tree, const std::string &name, float (*address)[6]) { bookCovariance(tree, name, address, 6); }
+
+std::string KFParticle_util::replaceAll(std::string text, const std::map<std::string, std::string> &replacements)
+{
+  for (const auto &[badString, goodString] : replacements)
+  {
+    size_t pos;
+    while ((pos = text.find(badString)) != std::string::npos)
+    {
+      text.replace(pos, 1, goodString);
+    }
+  }
+  return text;
+}

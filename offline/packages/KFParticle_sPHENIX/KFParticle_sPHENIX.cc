@@ -37,10 +37,8 @@
 #include <TEntryList.h>
 #include <TFile.h>
 #include <TLeaf.h>
-#include <TSystem.h>
 #include <TTree.h>  // for getting the TTree from the file
 
-#include <KFPVertex.h>
 #include <KFParticle.h>           // for KFParticle
 #include <fun4all/Fun4AllBase.h>  // for Fun4AllBase::VERBOSITY...
 #include <fun4all/SubsysReco.h>   // for SubsysReco

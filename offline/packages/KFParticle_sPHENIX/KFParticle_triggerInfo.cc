@@ -30,7 +30,6 @@ bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree 
     return false;
   }
 
-  size_t pos;
   const std::map<std::string, std::string> forbiddenStrings = {
       {" ", "_"}, {",", ""}, {"/", "_"}, {"&", "and"}, {"=", "eq"}, {"<", "l"}, {">", "g"}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
 
@@ -51,15 +50,7 @@ bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree 
       continue;
     }
 
-    std::string branchName = trigger_header + triggerName;
-
-    for (const auto &[badString, goodString] : forbiddenStrings)
-    {
-      while ((pos = branchName.find(badString)) != std::string::npos)
-      {
-        branchName.replace(pos, 1, goodString);
-      }
-    }
+    const std::string branchName = KFParticle_util::replaceAll(trigger_header + triggerName, forbiddenStrings);
 
     m_tree->Branch(branchName.c_str(), &m_trigger_bit[i]);
   }

@@ -59,7 +59,7 @@ class KFParticle_candidateSelection
  protected:
   std::vector<KFParticle> makeAllDaughterParticles(const SvtxTrackMap *trackMap) const;
 
-  int calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track, float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D = true) const;
+  void calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track, float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D = true) const;
 
   std::vector<std::vector<int>> findTwoProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, std::vector<int> goodTrackIndex, int nTracks) const;
 

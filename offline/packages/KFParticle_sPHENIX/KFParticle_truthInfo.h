@@ -43,14 +43,13 @@ class KFParticle_truthInfo
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number, bool m_constrain_to_vertex_truthMatch);
   void fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, const KFParticle &kfvertex, bool m_constrain_to_vertex_truthMatch);
-  int getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id);
+  void getHepMCInfo(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id);
   void clear(int nTracks);
 
   // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
   void resize(int nTracks);
 
  private:
-  static GlobalVertex *getVertex(unsigned int vertex_id, GlobalVertexMap *vertexmap);
   PHG4Particle *getTruthTrack(SvtxTrack *thisTrack, PHCompositeNode *topNode);
   void fillGeant4Branch(PHG4Particle *particle, int daughter_id);
   void fillHepMCBranch(HepMC::GenParticle *particle, int daughter_id);

@@ -40,18 +40,7 @@ namespace
   // Base name for the DST nodes. Cant have forward slashes in DST or else you make a subdirectory on save!!!
   std::string dstBaseName(const std::string &containerName)
   {
-    std::string baseName = containerName.empty() ? "reconstructedParticles" : containerName;
-    const std::map<std::string, std::string> forbiddenStrings = {
-        {"/", "_"}, {"(", "_"}, {")", ""}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
-    for (const auto &[badString, goodString] : forbiddenStrings)
-    {
-      size_t pos;
-      while ((pos = baseName.find(badString)) != std::string::npos)
-      {
-        baseName.replace(pos, 1, goodString);
-      }
-    }
-    return baseName;
+    return KFParticle_util::replaceAll(containerName.empty() ? "reconstructedParticles" : containerName, KFParticle_util::nameReplacements);
   }
 }  // namespace
 
