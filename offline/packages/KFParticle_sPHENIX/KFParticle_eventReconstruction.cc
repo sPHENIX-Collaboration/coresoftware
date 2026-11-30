@@ -213,34 +213,41 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     requiredChargeMassSum += m_config.intermediateCharges[n] * KFParticle_util::getParticleMass(m_config.intermediateNames[n]);
   }
 
-  std::vector<std::vector<int>> uniqueCombinations;
-  if (num_remaining_tracks != 0)
+  for (int i = num_tracks_used_by_intermediates; i < m_config.numTracks; ++i)
   {
-    for (int i = num_tracks_used_by_intermediates; i < m_config.numTracks; ++i)
-    {
-      requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
-    }
+    requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
+  }
 
-    uniqueCombinations = findUniqueDaughterCombinations(num_tracks_used_by_intermediates, m_config.numTracks);  // Unique comb of remaining trackIDs
-
-    for (auto &uniqueCombination : uniqueCombinations)
+  // PDG codes of the mother's decay products, one row per distinct assignment of its own tracks. Built the first time
+  // a pairing of intermediates gets that far (the permutations grow factorially with the mother's own tracks), then reused
+  auto makeUniqueCombinations = [&]()
+  {
+    std::vector<std::vector<int>> uniqueCombinations;
+    if (num_remaining_tracks != 0)
     {
-      for (const auto &element_of_intermediate : m_config.intermediateNames)
+      uniqueCombinations = findUniqueDaughterCombinations(num_tracks_used_by_intermediates, m_config.numTracks);  // Unique comb of remaining trackIDs
+
+      for (auto &uniqueCombination : uniqueCombinations)
       {
-        uniqueCombination.insert(begin(uniqueCombination), KFParticle_util::getParticleID(element_of_intermediate));
+        for (const auto &element_of_intermediate : m_config.intermediateNames)
+        {
+          uniqueCombination.insert(begin(uniqueCombination), KFParticle_util::getParticleID(element_of_intermediate));
+        }
       }
     }
-  }
-  else
-  {
-    std::vector<int> intermediate_id;
-    intermediate_id.reserve(m_config.intermediateNames.size());
-    for (const auto &element_of_intermediate : m_config.intermediateNames)
+    else
     {
-      intermediate_id.push_back(KFParticle_util::getParticleID(element_of_intermediate));
+      std::vector<int> intermediate_id;
+      intermediate_id.reserve(m_config.intermediateNames.size());
+      for (const auto &element_of_intermediate : m_config.intermediateNames)
+      {
+        intermediate_id.push_back(KFParticle_util::getParticleID(element_of_intermediate));
+      }
+      uniqueCombinations.push_back(intermediate_id);
     }
-    uniqueCombinations.push_back(intermediate_id);
-  }
+    return uniqueCombinations;
+  };
+  std::vector<std::vector<int>> uniqueCombinations;  // never empty once built
 
   // Next combination of one index per list, counting like an odometer (last index fastest); false after the last one
   auto nextCombination = [](std::vector<unsigned int> &indices, const std::vector<std::vector<KFParticle>> &lists)
@@ -325,6 +332,10 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
         motherDecayProducts[mDP_trackElem] = daughterParticlesAdv[dP_trackElem];
       }
 
+      if (uniqueCombinations.empty())
+      {
+        uniqueCombinations = makeUniqueCombinations();
+      }
       for (auto &uniqueCombination : uniqueCombinations)
       {
         for (const auto &i_pv : eventData.primaryVertices)

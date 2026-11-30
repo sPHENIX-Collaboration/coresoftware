@@ -918,9 +918,23 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
     filefit->GetObject("f_pbar_band", f_proton_minus);
   }
 
-  if (!f_pion_plus || !f_kaon_plus || !f_proton_plus || !f_pion_minus || !f_kaon_minus || !f_proton_minus)
+  // Only the bands of the species in the decay are needed, for both charges: a track of either charge can be tried
+  // as any of them. Electrons use the pion bands. A band of a species the decay doesn't use may be missing.
+  bool needPion = false;
+  bool needKaon = false;
+  bool needProton = false;
+  for (const std::string &name : m_config.daughterNames)
   {
-    std::cerr << "KFParticle: " << dedx_fitparams << " does not hold all six dE/dx bands" << std::endl;
+    const int pdg = std::abs(KFParticle_util::getParticleID(name));
+    needPion = needPion || pdg == 11 || pdg == 211;
+    needKaon = needKaon || pdg == 321;
+    needProton = needProton || pdg == 2212;
+  }
+  if ((needPion && (!f_pion_plus || !f_pion_minus)) ||
+      (needKaon && (!f_kaon_plus || !f_kaon_minus)) ||
+      (needProton && (!f_proton_plus || !f_proton_minus)))
+  {
+    std::cerr << "KFParticle: " << dedx_fitparams << " lacks a dE/dx band for a particle in the decay" << std::endl;
     return false;
   }
 
