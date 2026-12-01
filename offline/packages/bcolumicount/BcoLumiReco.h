@@ -9,6 +9,7 @@
 
 class PHCompositeNode;
 class SyncObject;
+class TriggerRunInfo;
 
 class BcoLumiReco : public SubsysReco
 {
@@ -51,6 +52,8 @@ class BcoLumiReco : public SubsysReco
   std::array<uint64_t, 3> m_MBDNS_scalers{0};
   std::array<uint64_t, 3> m_ZDCNS_scalers{0};
   std::array<uint64_t, 3> m_rawgl1scalers{0};
+
+  TriggerRunInfo *trigger_runinfo{nullptr};
   
 };
 

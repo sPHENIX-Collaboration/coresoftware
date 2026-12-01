@@ -49,7 +49,6 @@ int StreamingLumiReco::InitRun(PHCompositeNode * topNode)
     std::cout << PHWHERE << " Run Node is missing doing nothing" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
-  //triggerruninfo = findNode::getClass<TriggerRunInfo>(topNode, "TriggerRunInfo");
 
   m_streaming_lumi_info = findNode::getClass<StreamingLumiInfo>(topNode, "STREAMINGLUMIINFO");
   if (!m_streaming_lumi_info)

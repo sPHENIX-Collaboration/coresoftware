@@ -21,6 +21,10 @@
 #include <Event/EventTypes.h>
 #include <Event/packet.h>  // for Packet
 
+#include <calotrigger/TriggerAnalyzer.h>
+#include <calotrigger/TriggerRunInfo.h>
+
+
 #include <iostream>
 
 BcoLumiReco::BcoLumiReco(const std::string &name)
@@ -51,6 +55,7 @@ int BcoLumiReco::CreateNodeTree(PHCompositeNode *topNode)
     std::cout << PHWHERE << " DST Node is missing doing nothing" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
+
   BcoInfo *bcoinfo = findNode::getClass<BcoInfo>(topNode, "BCOINFO");
   if (!bcoinfo)
   {
@@ -86,10 +91,30 @@ int BcoLumiReco::process_event(PHCompositeNode *topNode)
       }
       return Fun4AllReturnCodes::ABORTEVENT;
     }
+    trigger_runinfo = findNode::getClass<TriggerRunInfo>(topNode, "TriggerRunInfo");
+
+    uint32_t MBDNS_bit = trigger_runinfo->getTriggerBitByName("MBD N&S >= 1");
+    uint32_t ZDCCoin_bit = trigger_runinfo->getTriggerBitByName("ZDC Coincidence");
+
+    int gl1p_MBDNS_index = trigger_runinfo->GetGl1pIndexByBit(MBDNS_bit);
+    int gl1p_ZDCCoin_index = trigger_runinfo->GetGl1pIndexByBit(ZDCCoin_bit);
+
+
+    //std::cout << " MBDNS bit : " << MBDNS_bit << std::endl;
+    //std::cout << " ZDCCoin bit : " << ZDCCoin_bit << std::endl;
+
+    //std::cout << " gl1p index for MBDNS trigbit : " << trigger_runinfo->getGl1pIndexByBit(MBDNS_bit) << std::endl;
+    //std::cout << " gl1p index for ZDC Coin trigbit : " << trigger_runinfo->getGl1pIndexByBit(ZDCCoin_bit) << std::endl;
+
+
+    
     uint64_t gtm_bco = packet->lValue(0, "BCO");
     int bunchno = packet->lValue(0,"BunchNumber");
-    uint64_t MBDNS_scalers = packet->lValue(0, "GL1PRAW");
-    uint64_t ZDCNS_scalers = packet->lValue(5, "GL1PRAW");
+    //uint64_t MBDNS_scalers = packet->lValue(0, "GL1PRAW");
+    //uint64_t ZDCNS_scalers = packet->lValue(5, "GL1PRAW");
+
+    uint64_t MBDNS_scalers = packet->lValue(gl1p_MBDNS_index, "GL1PRAW");
+    uint64_t ZDCNS_scalers = packet->lValue(gl1p_ZDCCoin_index, "GL1PRAW");
 
     uint64_t rawgl1scalers = 0;
     if(packet->lValue(0, 0))

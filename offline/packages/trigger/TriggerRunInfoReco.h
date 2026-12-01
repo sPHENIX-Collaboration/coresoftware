@@ -24,6 +24,7 @@ class TriggerRunInfoReco : public SubsysReco
 
   static int fetchTriggerPrescales(int runnumber, TriggerRunInfo *triggerRunInfo);
   static int fetchTriggerScalers(int runnumber, TriggerRunInfo *triggerRunInfo);
+  static int fetchGl1pSwitchyard(int runnumber, TriggerRunInfo *triggerRunInfo);
 };
 
 #endif /* TRIGGER_TRIGGERRUNINFORECO_H */
