@@ -96,8 +96,8 @@ int BcoLumiReco::process_event(PHCompositeNode *topNode)
     uint32_t MBDNS_bit = trigger_runinfo->getTriggerBitByName("MBD N&S >= 1");
     uint32_t ZDCCoin_bit = trigger_runinfo->getTriggerBitByName("ZDC Coincidence");
 
-    int gl1p_MBDNS_index = trigger_runinfo->GetGl1pIndexByBit(MBDNS_bit);
-    int gl1p_ZDCCoin_index = trigger_runinfo->GetGl1pIndexByBit(ZDCCoin_bit);
+    int gl1p_MBDNS_index = trigger_runinfo->getGl1pIndexByBit(MBDNS_bit);
+    int gl1p_ZDCCoin_index = trigger_runinfo->getGl1pIndexByBit(ZDCCoin_bit);
 
 
     //std::cout << " MBDNS bit : " << MBDNS_bit << std::endl;
