@@ -516,6 +516,11 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   {
     size_t findIntermediateStartPoint = manipulateDecayDescriptor.find(startIntermediate, pos);
     size_t findIntermediateEndPoint = manipulateDecayDescriptor.find(endIntermediate, pos);
+    if (findIntermediateEndPoint == std::string::npos)  // "{" with no closing "}": the rest would be read as this intermediate's daughters
+    {
+      ddCanBeParsed = false;
+      break;
+    }
     std::string intermediateDecay = manipulateDecayDescriptor.substr(pos + 1, findIntermediateEndPoint - (pos + 1));
 
     intermediate = intermediateDecay.substr(0, intermediateDecay.find(decayArrow));
