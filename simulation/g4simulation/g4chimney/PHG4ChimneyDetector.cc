@@ -10,7 +10,7 @@
 // riser (dia 275 mm port) up to the valve box. Inside the tube: 7.25 in OD heat shield (46010400), two helium lines and the
 // copper lead stack (46010300/311/321: 48 x 55 mm with a dia 15 mm coolant hole) with G-10 clamps.
 //
-// Three parts, selected with the "part" parameter, so that volumes can go to the right mother:
+// Three parts, selected with the subsystem layer number, so that volumes can go to the right mother:
 //   0  walls of box 1 above the OHCal envelope inner radius (placed inside the OHCal envelope via SetMotherSubsystem)
 //   1  everything in the world: box 1 below the envelope, tube and contents, box 2, riser, valve box
 //   2  flux-return end caps (8 in plates from z = 330.81 cm as in the released drawings) with an opening in the south one: door_mode 1 = the real D-slot (205-0600-3036),
@@ -40,10 +40,11 @@
 #include <iostream>
 #include <string>
 
-PHG4ChimneyDetector::PHG4ChimneyDetector(PHG4Subsystem *subsys, PHCompositeNode *Node, PHParameters *parameters, const std::string &dnam)
+PHG4ChimneyDetector::PHG4ChimneyDetector(PHG4Subsystem *subsys, PHCompositeNode *Node, PHParameters *parameters, const std::string &dnam, const int part)
   : PHG4Detector(subsys, Node, dnam)
   , m_DisplayAction(dynamic_cast<PHG4ChimneyDisplayAction *>(subsys->GetDisplayAction()))
   , m_Params(parameters)
+  , m_Part(part)
 {
 }
 
@@ -60,7 +61,7 @@ void PHG4ChimneyDetector::ConstructMe(G4LogicalVolume *logicWorld)
   G4Material *steel = GetDetectorMaterial("Steel_1006");
   G4Material *ssteel = GetDetectorMaterial("G4_STAINLESS-STEEL");
 
-  const int part = m_Params->get_int_param("part");
+  const int part = m_Part;
   const double r_env = m_Params->get_double_param("r_env") * cm;  // OHCal envelope inner radius
   const double wall = m_Params->get_double_param("box_wall") * cm;
   // box 1 (camino on the end flange)
@@ -102,7 +103,6 @@ void PHG4ChimneyDetector::ConstructMe(G4LogicalVolume *logicWorld)
   const double door_rout = m_Params->get_double_param("door_rout") * cm;
   const double chase_hw = m_Params->get_double_param("chase_halfwidth") * cm;
   const double chase_rlo = m_Params->get_double_param("chase_rlo") * cm;
-  const double door_hole_d = m_Params->get_double_param("door_hole_d") * cm;
   const double slot_w = m_Params->get_double_param("door_slot_w") * cm;
   const double slot_h = m_Params->get_double_param("door_slot_h") * cm;
   const double slot_r = m_Params->get_double_param("door_slot_r") * cm;                 // slot center radius
@@ -277,7 +277,6 @@ void PHG4ChimneyDetector::ConstructMe(G4LogicalVolume *logicWorld)
       G4Tubs *se = new G4Tubs("ChimneyDoorSlotEnd", 0, 0.5 * slot_h, 0.5 * dlen + 1 * cm, 0, 360 * deg);
       G4SubtractionSolid *s1 = new G4SubtractionSolid("ChimneyDoorSouth1", disk, sb, nullptr, G4ThreeVector(0.5 * (slot_w - 0.5 * slot_h), slot_r, 0));
       south = new G4SubtractionSolid("ChimneyDoorSouth", s1, se, nullptr, G4ThreeVector(slot_w - 0.5 * slot_h, slot_r, 0));
-      (void) door_hole_d;
     }
     else
     {
