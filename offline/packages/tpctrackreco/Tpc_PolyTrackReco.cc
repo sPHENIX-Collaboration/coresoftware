@@ -92,11 +92,11 @@ double Tpc_PolyTrackReco::calc_dedx(const std::vector<const Tpc_PolyCluster*>& c
     const unsigned int layer_local = layer-7;
     
     double z = cluster->get_centroid_z();
-    int zbin = (std::abs(z)/202)-1;
+    const int zbin = static_cast<int>(std::floor((std::abs(z) - 0.5) / 0.5));
     if(zbin<0 || zbin>202)
       {
-	std::cout << "calc_dedx: Error in z indexing. Aborting..." << std::endl;
-	return Fun4AllReturnCodes::ABORTEVENT;
+	std::cout << "calc_dedx: z indexing out of range. Skipping this cluster..." << std::endl;
+	continue;
       }
     
     // substitute dx at edge layers to dx from neighboring layers
