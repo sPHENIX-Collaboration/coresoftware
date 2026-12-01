@@ -42,7 +42,6 @@
 #include <algorithm>  // for max
 #include <cstdint>    // fixed width integer types used for BCO counters
 #include <iostream>
-#include <limits>
 #include <memory>  // for allocator_traits<>::valu...
 #include <string>
 #include <utility>  // for pair
@@ -216,14 +215,11 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA_XY(const std::vector<float> &intermediate_min_PV_DCA)
   {
-    m_config.intermediateMinPVDCAXY = intermediate_min_PV_DCA;
-    m_config.intermediateMaxPVDCAXY.resize(intermediate_min_PV_DCA.size(), std::numeric_limits<float>::max());
+    m_config.intermediateMinPVDCAXY.insert(m_config.intermediateMinPVDCAXY.end(), intermediate_min_PV_DCA.begin(), intermediate_min_PV_DCA.end());
   }
 
   void setIntermediatePV_DCARange_XY(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_range)
   {
-    m_config.intermediateMinPVDCAXY.clear();
-    m_config.intermediateMaxPVDCAXY.clear();
     for (const auto &entry : intermediate_PV_DCA_range)
     {
       m_config.intermediateMinPVDCAXY.push_back(entry.first);
@@ -233,14 +229,11 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA(const std::vector<float> &intermediate_min_PV_DCA)
   {
-    m_config.intermediateMinPVDCA = intermediate_min_PV_DCA;
-    m_config.intermediateMaxPVDCA.resize(intermediate_min_PV_DCA.size(), std::numeric_limits<float>::max());
+    m_config.intermediateMinPVDCA.insert(m_config.intermediateMinPVDCA.end(), intermediate_min_PV_DCA.begin(), intermediate_min_PV_DCA.end());
   }
 
   void setIntermediatePV_DCARange(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_range)
   {
-    m_config.intermediateMinPVDCA.clear();
-    m_config.intermediateMaxPVDCA.clear();
     for (const auto &entry : intermediate_PV_DCA_range)
     {
       m_config.intermediateMinPVDCA.push_back(entry.first);
@@ -250,14 +243,11 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA_StdDev_XY(const std::vector<float> &intermediate_min_PV_DCA_StdDev)
   {
-    m_config.intermediateMinPVDCAStdDevXY = intermediate_min_PV_DCA_StdDev;
-    m_config.intermediateMaxPVDCAStdDevXY.resize(intermediate_min_PV_DCA_StdDev.size(), std::numeric_limits<float>::max());
+    m_config.intermediateMinPVDCAStdDevXY.insert(m_config.intermediateMinPVDCAStdDevXY.end(), intermediate_min_PV_DCA_StdDev.begin(), intermediate_min_PV_DCA_StdDev.end());
   }
 
   void setIntermediatePV_DCA_StdDevRange_XY(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_StdDev_range)
   {
-    m_config.intermediateMinPVDCAStdDevXY.clear();
-    m_config.intermediateMaxPVDCAStdDevXY.clear();
     for (const auto &entry : intermediate_PV_DCA_StdDev_range)
     {
       m_config.intermediateMinPVDCAStdDevXY.push_back(entry.first);
@@ -267,14 +257,11 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void setIntermediateMinPV_DCA_StdDev(const std::vector<float> &intermediate_min_PV_DCA_StdDev)
   {
-    m_config.intermediateMinPVDCAStdDev = intermediate_min_PV_DCA_StdDev;
-    m_config.intermediateMaxPVDCAStdDev.resize(intermediate_min_PV_DCA_StdDev.size(), std::numeric_limits<float>::max());
+    m_config.intermediateMinPVDCAStdDev.insert(m_config.intermediateMinPVDCAStdDev.end(), intermediate_min_PV_DCA_StdDev.begin(), intermediate_min_PV_DCA_StdDev.end());
   }
 
   void setIntermediatePV_DCA_StdDevRange(const std::vector<std::pair<float, float> /*unused*/> &intermediate_PV_DCA_StdDev_range)
   {
-    m_config.intermediateMinPVDCAStdDev.clear();
-    m_config.intermediateMaxPVDCAStdDev.clear();
     for (const auto &entry : intermediate_PV_DCA_StdDev_range)
     {
       m_config.intermediateMinPVDCAStdDev.push_back(entry.first);
@@ -452,9 +439,8 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void setTpcGeometryNodeName(const std::string &name) { m_config.tpcGeometryNode.name = name; }
   void setSiliconSeedNodeName(const std::string &name) { m_config.siliconSeedNode.name = name; }
   void setTpcSeedNodeName(const std::string &name) { m_config.tpcSeedNode.name = name; }
-  void setTruthParticleMapNodeName(const std::string &name) { m_config.truthParticleMapNode.name = name; }
   void setHepMCEventMapNodeName(const std::string &name) { m_config.hepMCEventMapNode.name = name; }
-  // Future work: truth info, GL1 and TriggerRunInfo setters, once SvtxEvalStack and TriggerAnalyzer take node names
+  // Future work: truth particle map, truth info, GL1 and TriggerRunInfo setters, once SvtxEvalStack and TriggerAnalyzer take node names
   void setEventHeaderNodeName(const std::string &name) { m_config.eventHeaderNode.name = name; }
   void setCentralityNodeName(const std::string &name) { m_config.centralityNode.name = name; }
   void setEmcalClusterNodeName(const std::string &name) { m_config.emcalClusterNode.name = name; }

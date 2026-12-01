@@ -142,8 +142,8 @@ struct KFParticle_Config
   float motherMaxPVDCAXY = std::numeric_limits<float>::max();
   float motherMaxPVDCAStdDevXY = std::numeric_limits<float>::max();
 
-  // Intermediate selection: one entry per intermediate, in decay-descriptor order. The mass range, min DIRA, min FD chi2
-  // and max vertex volume setters append (one call per intermediate works); the others replace the list.
+  // Intermediate selection: one entry per intermediate, in decay-descriptor order. The min pT setter replaces the list;
+  // the mass range, min DIRA, min FD chi2, max vertex volume and PV DCA setters append (one call per intermediate works).
   // Init pads a list shorter than the number of intermediates with values that don't cut, so the [intermediate]
   // reads are in range.
   std::vector<std::pair<float, float>> intermediateMassRange;
@@ -157,7 +157,7 @@ struct KFParticle_Config
   std::vector<std::pair<float, float>> intermediateDecayLengthRangeXY;
   std::vector<std::pair<float, float>> intermediateDecayTimeRange;
   std::vector<std::pair<float, float>> intermediateDecayTimeRangeXY;
-  // PV DCA windows, read by getCandidateDecay. A setIntermediateMin… setter also sizes the matching max list (new entries: no cut)
+  // PV DCA windows, read by getCandidateDecay
   std::vector<float> intermediateMinPVDCA;
   std::vector<float> intermediateMaxPVDCA;
   std::vector<float> intermediateMinPVDCAStdDev;  // 3D: chi2 units (9 = 3 sigma)

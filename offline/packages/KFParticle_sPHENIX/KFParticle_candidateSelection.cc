@@ -617,6 +617,12 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
       int track_PDG_ID = (Int_t) vDaughters[i].GetQ() * daughterOrder[i];
       if (std::find(std::begin(particlesWithPID), std::end(particlesWithPID), std::abs(track_PDG_ID)) != std::end(particlesWithPID))
       {
+        // A fitted intermediate (e.g. K+ -> pi+ pi+ pi-) has no dE/dx and fails the check; Init only loads the bands of the
+        // decay's tracks, so its band may be missing
+        if (pidMap.at(track_PDG_ID) == nullptr)
+        {
+          return std::make_tuple(mother, false);
+        }
         const auto dEdxEntry = eventData.dEdxById.find(vDaughters[i].Id());
         float calculated_dEdx_value = dEdxEntry == eventData.dEdxById.end() ? -1.0F : dEdxEntry->second;  // not a track: -1, as get_dEdx
         double expected_dEdx_value = get_dEdx_fitValue((Int_t) vDaughters[i].GetQ() * vDaughters[i].GetP(), track_PDG_ID);
