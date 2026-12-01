@@ -23,6 +23,11 @@ namespace TrackAnalysisUtils
                   ActsGeometry* tgeometry,
                   const float thickness_per_region[4])
   {
+    if (!tpcseed)
+      {
+	return std::numeric_limits<float>::quiet_NaN();
+      }
+    
     const float seed_dedx = tpcseed->get_dedx();
   
     if(std::isfinite(seed_dedx) && seed_dedx>0)

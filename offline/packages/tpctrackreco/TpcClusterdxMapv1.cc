@@ -1,44 +1,29 @@
 #include "TpcClusterdxMapv1.h"
 
-#include <map>
-
-TpcClusterdxMapv1::TpcClusterdxMapv1()
+void TpcClusterdxMapv1::identify(std::ostream& os) const
 {
+  os << "TpcClusterdxMapv1: " << m_dx.size() << " of "
+     << NLayers * NSides * NSectors * NZBins << " cells filled" << std::endl;
 }
 
-TpcClusterdxMapv1::~TpcClusterdxMapv1()
+void TpcClusterdxMapv1::set_dx(unsigned int layer, unsigned int side,
+                               unsigned int sector, unsigned int zbin, double dx)
 {
-  Cluster_dx.clear();
+  if (layer < FirstLayer || layer >= FirstLayer + NLayers) { return; }
+  if (side >= NSides || sector >= NSectors || zbin >= NZBins) { return; }
+  m_dx.insert_or_assign(key(layer - FirstLayer, side, sector, zbin), dx);
 }
 
-void TpcClusterdxMapv1::Reset()
+double TpcClusterdxMapv1::get_dx(unsigned int layer, unsigned int side,
+                                 unsigned int sector, double z) const
 {
-  Cluster_dx.clear();
-}
+  constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+  if (layer < FirstLayer || layer >= FirstLayer + NLayers) { return nan; }
+  if (side >= NSides || sector >= NSectors) { return nan; }
 
-void TpcClusterdxMapv1::identify(std::ostream &os) const
-{
-  os << "TpcClusterdxMapv1" << std::endl;
-  os << "containing " << Cluster_dx.size() << " dx values." << std::endl;
-}
+  const unsigned int zbin = bin_for_z(z);
+  if (zbin == InvalidBin) { return nan; }
 
-int TpcClusterdxMapv1::isValid() const
-{
-  return Cluster_dx.size();
-}
-
-double TpcClusterdxMapv1::Add_Cluster_dx(uint64_t index, double cluster_dx)
-{
-  Cluster_dx.insert({index,cluster_dx});
-  return cluster_dx;
-}
-
-double TpcClusterdxMapv1::get_Cluster_dx(uint64_t index)
-{
-  return (double) Cluster_dx.at(index);
-}
-
-std::map<uint64_t,double> TpcClusterdxMapv1::get_map()
-{
-  return Cluster_dx;
+  const auto it = m_dx.find(key(lookup_layer(layer - FirstLayer), side, sector, zbin));
+  return (it != m_dx.end()) ? it->second : nan;
 }

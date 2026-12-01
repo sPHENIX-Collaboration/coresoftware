@@ -134,10 +134,6 @@ class SvtxTrack : public PHObject
   virtual float get_error(int /*i*/, int /*j*/) const { return NAN; }
   virtual void set_error(int /*i*/, int /*j*/, float /*value*/) {}
 
-  virtual float get_tpc_dedx() const { return NAN; }
-  virtual void set_tpc_dedx(float) {}
-
-
   //
   // state methods -------------------------------------------------------------
   //
@@ -251,6 +247,9 @@ class SvtxTrack : public PHObject
   virtual size_t remove_g4hit_volume(int /*volume*/) { return 0; }
   virtual void clear_g4hit_id() {}
   virtual const HitIdMap& g4hit_ids() const;
+
+  virtual float get_tpc_dedx() const { return NAN; }
+  virtual void set_tpc_dedx(float) {}
 
  protected:
   SvtxTrack() {}

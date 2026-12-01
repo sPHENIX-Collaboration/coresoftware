@@ -29,6 +29,7 @@
 #include <trackbase_historic/SvtxTrack_v4.h>
 #include <trackbase_historic/SvtxTrack_v5.h>
 #include <trackbase_historic/SvtxTrack_v6.h>
+#include <trackbase_historic/SvtxTrack_v7.h>
 #include <trackbase_historic/TrackSeed.h>
 //#include <trackbase_historic/SvtxTrackSeed_v3.h>
 #include <trackbase_historic/TrackSeedContainer.h>
@@ -983,9 +984,9 @@ void PHActsTrkFitter::insertTrack(SvtxTrackMap* trackMap, const SvtxTrack* track
 {
   if (m_useSlimTracks)
   {
-    // the v4 track is used during the fit since its seed links are needed for the
-    // alignment states and evaluator. The v5 copy keeps only the per-detector cluster counts
-    SvtxTrack_v5 slimTrack(*track);
+    // the v6 track is used during the fit since its seed links are needed for the
+    // alignment states and evaluator. The v7 copy keeps only the per-detector cluster counts
+    SvtxTrack_v7 slimTrack(*track);
 
     slimTrack.set_silicon_seed_id(m_siliconSeeds->find(track->get_silicon_seed()));
     slimTrack.set_tpc_seed_id(m_tpcSeeds->find(track->get_tpc_seed()));

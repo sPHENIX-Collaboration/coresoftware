@@ -81,6 +81,10 @@ double Tpc_PolyTrackReco::calc_dedx(const std::vector<const Tpc_PolyCluster*>& c
       continue;
     }
 
+    unsigned int phi_size = cluster->get_phi_width();
+    
+    if(phi_size<2) continue;
+
     const int side = cluster->get_side();
 
     TrkrDefs::cluskey key = cluster->get_trkr_cluster_key();
@@ -88,25 +92,7 @@ double Tpc_PolyTrackReco::calc_dedx(const std::vector<const Tpc_PolyCluster*>& c
     int sector = TpcDefs::getSectorId(key);
     
     const unsigned int layer = TrkrDefs::getLayer(cluster->get_hit_index(0).first);
-
-    const unsigned int layer_local = layer-7;
-    
-    double z = cluster->get_centroid_z();
-    int zbin = (std::abs(z)/202)-1;
-    if(zbin<0 || zbin>202)
-      {
-	std::cout << "calc_dedx: Error in z indexing. Aborting..." << std::endl;
-	return Fun4AllReturnCodes::ABORTEVENT;
-      }
-    
-    // substitute dx at edge layers to dx from neighboring layers
-    int EdgeLayerCorr = layer_local;
-    if(layer_local==15||layer_local==31||layer_local==47) EdgeLayerCorr=layer_local-1;
-    else if(layer_local==16||layer_local==32) EdgeLayerCorr=layer_local+1;
-    
-    int index = ((EdgeLayerCorr*2+side)*12+sector)*202+zbin;
-    
-    double thick = m_cluster_dx->get_Cluster_dx(index);
+    const double thick = m_cluster_dx->get_dx(layer, side, sector, cluster->get_centroid_z());
     
     if (!std::isfinite(thick) || thick <= 0.0)
       {

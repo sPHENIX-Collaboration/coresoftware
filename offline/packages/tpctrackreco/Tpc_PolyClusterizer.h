@@ -35,7 +35,6 @@ class Tpc_PolyClusterizer : public SubsysReco
   int process_event(PHCompositeNode*) override;
 
   static constexpr unsigned int NPhiSamples = 24;
-  static constexpr unsigned int nZBins = 202;
 
   void setInputNodeName(const std::string& n) { m_inputNodeName = n; }
   void setOutputNodeName(const std::string& n) { m_outputNodeName = n; }
@@ -188,6 +187,8 @@ class Tpc_PolyClusterizer : public SubsysReco
     m_isNonDistortedMC = v;
   }
 
+  void setUseGainCorrectionMap(bool v) { m_useGainCorrectionMap = v; }
+
  private:
   struct Point
   {
@@ -254,7 +255,6 @@ class Tpc_PolyClusterizer : public SubsysReco
   void configure_garfield(PHGarfield* garfield) const;
   void reconfigure_garfield(PHGarfield* garfield) const;
   static unsigned int drift_lookup_index(unsigned int layer_index, unsigned int side, unsigned int sector, unsigned int sample);
-  static unsigned int dx_index(unsigned int layer_index, unsigned int side, unsigned int sector, unsigned int zbin);
 
   // t0 in time bins for one TPC side: macro/default t0 plus PHGarfield's run dt0.
   double t0_for_side(unsigned int side) const { return m_t0 + m_deltaT0Tbins[side & 1U]; }
@@ -274,8 +274,8 @@ class Tpc_PolyClusterizer : public SubsysReco
   TpcCrossingDecisionContainer* m_crossingDecisions{nullptr};
   TrkrHitSetContainer* m_hits{nullptr};
   IdealPadMap* m_idealPadMap{nullptr};
-
-  TpcClusterdxMap *Cluster_dx;
+  TpcClusterdxMap *m_clusterdx{nullptr};
+  
   std::string m_ClusterdxMapName = "TPC_CLUSTER_DX_MAP";
 
   PHGarfield* m_garfield{nullptr};                // shared instance from PAR node (not owned)
@@ -326,9 +326,10 @@ class Tpc_PolyClusterizer : public SubsysReco
   bool m_isNonDistortedMC{false};
   bool m_t0Override{false};
   bool m_tpcAdcClockOverride{false};
+  bool m_useGainCorrectionMap{true};
   
   CDBTTree *gain_cdbttree = nullptr;
-  std::string gaincorrFile = "/sphenix/user/llegnosky/GainMap_New.root";
+  std::string m_gaincalibname = "TPC_GainCorrectionMap";
   
   bool m_pedestalOverride{false};
 
