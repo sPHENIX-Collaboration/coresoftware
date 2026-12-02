@@ -2,6 +2,7 @@
 
 #include <dlfcn.h>
 
+#include <cstdlib>
 #include <initializer_list>
 #include <stdexcept>
 #include <string>
@@ -58,6 +59,13 @@ void JewelCore::init(const std::string &card, const std::string &log, int seed, 
   }
   m_Seed = seed;
   m_Config = readConfig();
+  if (m_Config.dosubtraction)
+  {
+    // subtraction.C draws the charge of each leftover thermal pion with C rand(),
+    // which JEWEL never seeds: tie it to the job seed.  Other code in the process
+    // that calls rand() still shifts the sequence.
+    std::srand(static_cast<unsigned int>(seed));
+  }
   m_Rng.seed(static_cast<unsigned long long>(seed) * 2654435761ULL + 12345ULL);
   const double A = m_Config.mass;
   const double Z = m_Config.nproton;

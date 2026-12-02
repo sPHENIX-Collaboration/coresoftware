@@ -60,7 +60,8 @@ validation), `set_evinfo_file()` (EVINFOFILE), `set_isospin_block()` (see Isospi
 
 With `KEEPRECOILS T` the jet trigger sees **unsubtracted** jets: the status-3 thermal momenta are
 excluded but the recoils are in. Those jets are harder than subtracted ones, so a trigger at X keeps
-every event whose subtracted jet is above X.
+every event whose subtracted jet is above X. With `DOSUBTRACTION T` the event is already subtracted, and
+so are the trigger jets.
 
 ## Input cards
 
@@ -108,7 +109,7 @@ to the working directory, so to run the same card standalone, run from the card'
 | `MASS`, `NPROTON` | int | nucleus A and Z: **1 1 for p+p** (JEWEL's default is 208 82) |
 | `ISOCHANNEL` | XX PP PN NP NN | XX mixes nucleon pairs by Z/A; otherwise one pair only |
 | `WEIGHTED` | T/F | p̂_T-weighted generation; with T, `WEXPO` is also required |
-| `KEEPRECOILS` | T/F | keep medium recoils; with T, `WRITESCATCEN T` is required |
+| `KEEPRECOILS` | T/F | keep medium recoils; `WRITESCATCEN` must have the same value, except with `DOSUBTRACTION T` (then `WRITESCATCEN F`) |
 | `SPLITINTFILE`, `PDFFILE`, `XSECFILE` | path | JEWEL's tables; must exist (see Tables) |
 | `MEDIUMPARAMS` | path | medium card (required for simple and brick, ignored for vac) |
 
@@ -129,7 +130,7 @@ to the working directory, so to run the same card standalone, run from the card'
 | `ANGORD` | 1 (0-5) | | `COHLENGTHFAC` | 1. |
 | `AOFIRSTSPLIT` | F | | `PCOHREJ` | 1. |
 | `SCATRECOIL` | F | | `COHSCAT` | T |
-| `HADRO` | T (must be T) | | `RSUB`, `PUTONSHELL` | 1., 0 (no effect without DOSUBTRACTION) |
+| `HADRO` | T (must be T) | | `DOSUBTRACTION`, `RSUB`, `PUTONSHELL` | F, 1., 0 (see Constituent subtraction) |
 
 **Owned by PHJewel.** These are accepted but ignored, with a note in the log:
 
@@ -147,8 +148,10 @@ to the working directory, so to run the same card standalone, run from the card'
 | setting | why |
 |---|---|
 | `WRITEDUMMIES T` | adds one **status-1** π⁰ placeholder per thermal parton (E = 10⁻⁶ GeV along its direction, a ghost for constituent subtraction). There are hundreds per event; they carry no visible energy, but Geant and every truth-particle count (multiplicities, constituents, fragmentation) treat them as real particles. Recoil subtraction needs only `WRITESCATCEN T`. |
-| `DOSUBTRACTION T` | rewrites the final state inside JEWEL; a DST needs the unsubtracted event |
+| `DOSUBTRACTION T` with `PUTONSHELL 0` | the subtracted particles keep arbitrary masses (many massless, some NaN), and Geant would simulate other energies than the truth record holds |
+| `DOSUBTRACTION T` with `KEEPRECOILS F` or `WRITESCATCEN T` | nothing to subtract; JEWEL forces `WRITESCATCEN F` |
 | `KEEPRECOILS T` with `WRITESCATCEN F` | the recoil contribution could never be subtracted |
+| `KEEPRECOILS F` with `WRITESCATCEN T` | JEWEL still writes the thermal momenta, and 4MomSub would subtract momentum whose recoils were never added |
 | `HADRO F` | partons in the final state |
 | `PROCESS EEJJ` | not a hadron collider |
 | `RECMODE 2` with `KEEPRECOILS T` | JEWEL silently turns recoils off |
@@ -237,6 +240,22 @@ Their momentum includes the thermal momentum they had before the scattering, whi
 the underlying event. `WRITESCATCEN T` writes those thermal momenta as status-3 entries. 4MomSub
 (arXiv:1707.04142): cluster the status-3 entries as ghosts together with the final state, then subtract
 the full four-momenta of the ghosts in each jet from that jet. Geant never sees the status-3 entries.
+4MomSub works on truth particles only: the reconstructed jets in a DST always contain the full recoil
+energy.
+
+### Constituent subtraction
+
+`DOSUBTRACTION T` (with `KEEPRECOILS T`, `WRITESCATCEN F`) subtracts the thermal momenta from the final
+state inside JEWEL, before the event reaches the node tree (`subtraction.C`, radius `RSUB`). Geant
+then simulates the subtracted event, so reconstructed jets are subtracted too. The DST holds no
+thermal momenta, and the event cannot be unsubtracted or subtracted another way.
+
+After the subtraction most particles are off shell, and leftover thermal momentum comes out as extra
+π⁺/π⁻/π⁰. Geant takes the PDG mass and the 3-momentum, so `PUTONSHELL 0` is refused: `PUTONSHELL 1` sets
+E = √(p² + m_PDG²) and keeps each 3-momentum, exactly what Geant does. Adding the masses raises the
+energy: about +10 % summed over |η| < 1.1 for Au+Au 0-10 % photon+jet. `PUTONSHELL 2` conserves the event
+four-momentum instead, by scaling every momentum except the hard photon/boson. The pion charges come
+from C `rand()`, which PHJewel seeds with the job seed.
 
 ## Files
 
