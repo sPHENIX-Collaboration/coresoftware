@@ -35,7 +35,7 @@ class Tpc_PolyClusterizer : public SubsysReco
   int process_event(PHCompositeNode*) override;
 
   static constexpr unsigned int NPhiSamples = 24;
-  static constexpr unsigned int nZBins = 202;
+  static constexpr unsigned int nZBins = 205;
 
   void setInputNodeName(const std::string& n) { m_inputNodeName = n; }
   void setOutputNodeName(const std::string& n) { m_outputNodeName = n; }

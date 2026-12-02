@@ -931,8 +931,8 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
             return false;
           }
 
-	  const double zMin = 0.5;
-	  const double zMax = 101.5;
+	  const double zMin = 0.0;
+	  const double zMax = 102.5;
 	  std::vector<double> absZ(nZBins);
 	  const double dz = (zMax - zMin) / nZBins;
 	  for (int k = 0; k < static_cast<int>(nZBins); ++k) absZ[k] = zMin + (k + 0.5) * dz;

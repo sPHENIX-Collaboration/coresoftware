@@ -92,10 +92,11 @@ double Tpc_PolyTrackReco::calc_dedx(const std::vector<const Tpc_PolyCluster*>& c
     const unsigned int layer_local = layer-7;
     
     double z = cluster->get_centroid_z();
-    const int zbin = static_cast<int>(std::floor((std::abs(z) - 0.5) / 0.5));
-    if(zbin<0 || zbin>202)
+    const int zbin = static_cast<int>(std::floor((std::abs(z) - 0.5) / 0.5))+0.5;
+    if(zbin<0 || zbin>205)
       {
-	std::cout << "calc_dedx: z indexing out of range. Skipping this cluster..." << std::endl;
+	std::cout << "calc_dedx:: Cluster z value is: " << z << std::endl;
+	std::cout << "calc_dedx:: z indexing out of range. Skipping this cluster..." << std::endl;
 	continue;
       }
     
@@ -104,7 +105,7 @@ double Tpc_PolyTrackReco::calc_dedx(const std::vector<const Tpc_PolyCluster*>& c
     if(layer_local==15||layer_local==31||layer_local==47) EdgeLayerCorr=layer_local-1;
     else if(layer_local==16||layer_local==32) EdgeLayerCorr=layer_local+1;
     
-    int index = ((EdgeLayerCorr*2+side)*12+sector)*202+zbin;
+    int index = ((EdgeLayerCorr*2+side)*12+sector)*205+zbin;
     
     double thick = m_cluster_dx->get_Cluster_dx(index);
     
