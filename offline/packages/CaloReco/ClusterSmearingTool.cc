@@ -26,10 +26,11 @@
 
 #include <TSystem.h>
 
-#include <algorithm>  // for max
+#include <algorithm>  // for max, any_of
 #include <cmath>
 #include <exception>  // for exception
 #include <iostream>   // for operator<<, basic_ostream
+#include <limits>
 #include <numbers>
 #include <stdexcept>  // for runtime_error
 
@@ -40,6 +41,28 @@ ClusterSmearingTool::ClusterSmearingTool(const std::string &name)
   if (Verbosity() > 0)
   {
     std::cout << "ClusterSmearingTool::ClusterSmearingTool(const std::string &name) Calling ctor" << std::endl;
+  }
+}
+
+void ClusterSmearingTool::add_variation(const std::string &name, const std::string &nodeName)
+{
+  if (std::any_of(m_variations.begin(), m_variations.end(), [&name](const Variation &v)
+                  { return v.name == name; }))
+  {
+    std::cout << Name() << "::add_variation: variation " << name << " exists already, ignored" << std::endl;
+    return;
+  }
+  Variation var;
+  var.name = name;
+  var.nodeName = nodeName;  // empty: <input node>_<name>, set in CreateNodeTree
+  m_variations.push_back(var);
+}
+
+void ClusterSmearingTool::add_systematicVariations()
+{
+  for (const char *name : {"resUp", "resDown", "scaleUp", "scaleDown"})
+  {
+    add_variation(name);
   }
 }
 
@@ -68,14 +91,42 @@ int ClusterSmearingTool::InitRun(PHCompositeNode *topNode)
   {
     std::cout << Name() << "::InitRun: seed " << m_seed
               << ", input node " << m_inputNodeName
-              << ", output node " << (m_writeNewNode ? m_outputNodeName : m_inputNodeName + " (in place)")
-              << std::endl;
+              << ", output node " << (m_writeNewNode ? m_outputNodeName : m_inputNodeName + " (in place)");
+    for (const auto &var : m_variations)
+    {
+      std::cout << ", " << var.name << " -> " << var.nodeName;
+    }
+    std::cout << std::endl;
   }
   if (Verbosity() > 3)
   {
     topNode->print();
   }
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+ClusterSmearingTool::SmearParameters ClusterSmearingTool::ReadParameters(CDBTTree &cdbttree, const std::string &suffix, const SmearParameters &fallback)
+{
+  // a missing field reads as NaN and is taken from the fallback
+  auto get = [&cdbttree, &suffix](const std::string &field, float def)
+  {
+    const float val = cdbttree.GetSingleFloatValue(field + suffix);
+    return std::isfinite(val) ? val : def;
+  };
+  SmearParameters pars;
+  pars.A = get("smearE_A", fallback.A);
+  pars.B = get("smearE_B", fallback.B);
+  pars.C = get("smearE_C", fallback.C);
+  pars.D = get("smearPos_D", fallback.D);
+  pars.F = get("smearPos_F", fallback.F);
+  pars.scale = get("scale", fallback.scale);
+  return pars;
+}
+
+void ClusterSmearingTool::PrintParameters(const std::string &label, const SmearParameters &pars)
+{
+  std::cout << "ClusterSmearingTool::InitRun: " << label << ": sigma_E/E = " << pars.A << "/E (+) " << pars.B << "/sqrt(E) (+) " << pars.C
+            << ", sigma_pos = " << pars.D << "/sqrt(E) (+) " << pars.F << ", scale " << pars.scale << std::endl;
 }
 
 void ClusterSmearingTool::LoadCalib()
@@ -107,21 +158,22 @@ void ClusterSmearingTool::LoadCalib()
   }
 
   CDBTTree cdbttree(calibdir);
-  m_parA = cdbttree.GetSingleFloatValue("smearE_A");
-  m_parB = cdbttree.GetSingleFloatValue("smearE_B");
-  m_parC = cdbttree.GetSingleFloatValue("smearE_C");
-  m_parD = cdbttree.GetSingleFloatValue("smearPos_D");
-  m_parF = cdbttree.GetSingleFloatValue("smearPos_F");
-
-  if (!std::isfinite(m_parA) || !std::isfinite(m_parB) || !std::isfinite(m_parC) ||
-      !std::isfinite(m_parD) || !std::isfinite(m_parF))
+  // the nominal smearing parameters are required, only the scale defaults to 1
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  m_nominal = ReadParameters(cdbttree, "", {nan, nan, nan, nan, nan, 1});
+  if (!std::isfinite(m_nominal.A) || !std::isfinite(m_nominal.B) || !std::isfinite(m_nominal.C) ||
+      !std::isfinite(m_nominal.D) || !std::isfinite(m_nominal.F))
   {
     std::cout << "ClusterSmearingTool::InitRun: missing smearing parameter in " << calibdir << std::endl;
     throw std::runtime_error("Failed to read smearing parameters in ClusterSmearingTool::LoadCalib");
   }
+  PrintParameters("nominal", m_nominal);
 
-  std::cout << "ClusterSmearingTool::InitRun: sigma_E/E = " << m_parA << "/E (+) " << m_parB << "/sqrt(E) (+) " << m_parC
-            << ", sigma_pos = " << m_parD << "/sqrt(E) (+) " << m_parF << std::endl;
+  for (auto &var : m_variations)
+  {
+    var.pars = ReadParameters(cdbttree, "_" + var.name, m_nominal);
+    PrintParameters(var.name, var.pars);
+  }
 }
 
 //____________________________________________________________________________..
@@ -134,6 +186,20 @@ int ClusterSmearingTool::process_event(PHCompositeNode *topNode)
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
+  // copies of the unsmeared input for the variations, made before the nominal may smear the input in place
+  std::vector<RawClusterContainer *> _var_clusters;
+  for (const auto &var : m_variations)
+  {
+    RawClusterContainer *clusters = findNode::getClass<RawClusterContainer>(topNode, var.nodeName);
+    if (!clusters)
+    {
+      std::cout << Name() << "::process_event: " << var.nodeName << " node missing, abort run" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+    CopyClusters(_input_clusters, clusters);
+    _var_clusters.push_back(clusters);
+  }
+
   RawClusterContainer *_smear_clusters = _input_clusters;
   if (m_writeNewNode)
   {
@@ -143,18 +209,7 @@ int ClusterSmearingTool::process_event(PHCompositeNode *topNode)
       std::cout << Name() << "::process_event: " << m_outputNodeName << " node missing, abort run" << std::endl;
       return Fun4AllReturnCodes::ABORTRUN;
     }
-    _smear_clusters->Reset();
-    // keep the cluster keys identical to the input node
-    for (const auto &[key, cluster] : _input_clusters->getClustersMap())
-    {
-      RawCluster *clone = dynamic_cast<RawCluster *>(cluster->CloneMe());
-      if (!clone)
-      {
-        std::cout << Name() << "::process_event: could not clone cluster " << key << std::endl;
-        continue;
-      }
-      _smear_clusters->getClustersMap()[key] = clone;
-    }
+    CopyClusters(_input_clusters, _smear_clusters);
   }
 
   if (!m_doSmearing)
@@ -178,13 +233,42 @@ int ClusterSmearingTool::process_event(PHCompositeNode *topNode)
 
   for (const auto &[key, cluster] : _smear_clusters->getClustersMap())
   {
-    SmearCluster(cluster, vtx_z);
+    // the same random numbers for the nominal and every variation of this cluster
+    ClusterRandoms rnd;
+    rnd.energy = static_cast<float>(gsl_ran_ugaussian(m_rng.get()));
+    rnd.eta = static_cast<float>(gsl_ran_ugaussian(m_rng.get()));
+    rnd.phi = static_cast<float>(gsl_ran_ugaussian(m_rng.get()));
+
+    for (size_t ivar = 0; ivar < m_variations.size(); ++ivar)
+    {
+      if (RawCluster *varCluster = _var_clusters[ivar]->getCluster(key))
+      {
+        SmearCluster(varCluster, m_variations[ivar].pars, rnd, vtx_z);
+      }
+    }
+    SmearCluster(cluster, m_nominal, rnd, vtx_z);
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
-void ClusterSmearingTool::SmearCluster(RawCluster *cluster, float vtx_z)
+void ClusterSmearingTool::CopyClusters(const RawClusterContainer *from, RawClusterContainer *to)
+{
+  to->Reset();
+  // keep the cluster keys identical to the input node
+  for (const auto &[key, cluster] : from->getClustersMap())
+  {
+    RawCluster *clone = dynamic_cast<RawCluster *>(cluster->CloneMe());
+    if (!clone)
+    {
+      std::cout << "ClusterSmearingTool::CopyClusters: could not clone cluster " << key << std::endl;
+      continue;
+    }
+    to->getClustersMap()[key] = clone;
+  }
+}
+
+void ClusterSmearingTool::SmearCluster(RawCluster *cluster, const SmearParameters &pars, const ClusterRandoms &rnd, float vtx_z) const
 {
   const float E = cluster->get_energy();
   if (!(E > 0))
@@ -195,20 +279,20 @@ void ClusterSmearingTool::SmearCluster(RawCluster *cluster, float vtx_z)
 
   if (m_doEnergySmearing)
   {
-    const float termA = m_parA / E;
-    const float termB = m_parB / sqrtE;
-    const float sigmaE = std::sqrt(termA * termA + termB * termB + m_parC * m_parC);
-    const float Efac = std::max(0.0F, 1.0F + static_cast<float>(gsl_ran_gaussian(m_rng.get(), sigmaE)));
+    const float termA = pars.A / E;
+    const float termB = pars.B / sqrtE;
+    const float sigmaE = std::sqrt(termA * termA + termB * termB + pars.C * pars.C);
+    const float Efac = pars.scale * std::max(0.0F, 1.0F + sigmaE * rnd.energy);
     cluster->set_energy(E * Efac);
     cluster->set_ecore(cluster->get_ecore() * Efac);
   }
 
   if (m_doPositionSmearing)
   {
-    const float termD = m_parD / sqrtE;
-    const float sigmaPos = std::sqrt(termD * termD + m_parF * m_parF);
-    const float deta = static_cast<float>(gsl_ran_gaussian(m_rng.get(), sigmaPos));
-    const float dphi = static_cast<float>(gsl_ran_gaussian(m_rng.get(), sigmaPos));
+    const float termD = pars.D / sqrtE;
+    const float sigmaPos = std::sqrt(termD * termD + pars.F * pars.F);
+    const float deta = sigmaPos * rnd.eta;
+    const float dphi = sigmaPos * rnd.phi;
 
     // eta is smeared relative to the vertex, the cluster radius is kept fixed
     const float r = cluster->get_r();
@@ -233,16 +317,32 @@ void ClusterSmearingTool::SmearCluster(RawCluster *cluster, float vtx_z)
 
 void ClusterSmearingTool::CreateNodeTree(PHCompositeNode *topNode)
 {
-  if (!m_writeNewNode)
-  {
-    return;
-  }
-
-  if (m_outputNodeName == m_inputNodeName)
+  if (m_writeNewNode && m_outputNodeName == m_inputNodeName)
   {
     std::cout << Name() << "::CreateNodeTree: output node name " << m_outputNodeName
               << " is the same as the input node name, smearing in place" << std::endl;
     m_writeNewNode = false;
+  }
+
+  std::vector<std::string> nodeNames;
+  if (m_writeNewNode)
+  {
+    nodeNames.push_back(m_outputNodeName);
+  }
+  for (auto &var : m_variations)
+  {
+    if (var.nodeName.empty())
+    {
+      var.nodeName = m_inputNodeName + "_" + var.name;
+    }
+    if (var.nodeName == m_inputNodeName || (m_writeNewNode && var.nodeName == m_outputNodeName))
+    {
+      throw std::runtime_error("ClusterSmearingTool::CreateNodeTree: node of variation " + var.name + " is the input or the nominal output node");
+    }
+    nodeNames.push_back(var.nodeName);
+  }
+  if (nodeNames.empty())
+  {
     return;
   }
 
@@ -262,11 +362,14 @@ void ClusterSmearingTool::CreateNodeTree(PHCompositeNode *topNode)
     dstNode->addNode(DetNode);
   }
 
-  RawClusterContainer *_smear_clusters = findNode::getClass<RawClusterContainer>(dstNode, m_outputNodeName);
-  if (!_smear_clusters)
+  for (const auto &nodeName : nodeNames)
   {
-    _smear_clusters = new RawClusterContainer();
-    PHIODataNode<PHObject> *clusterNode = new PHIODataNode<PHObject>(_smear_clusters, m_outputNodeName, "PHObject");
-    DetNode->addNode(clusterNode);
+    RawClusterContainer *_smear_clusters = findNode::getClass<RawClusterContainer>(dstNode, nodeName);
+    if (!_smear_clusters)
+    {
+      _smear_clusters = new RawClusterContainer();
+      PHIODataNode<PHObject> *clusterNode = new PHIODataNode<PHObject>(_smear_clusters, nodeName, "PHObject");
+      DetNode->addNode(clusterNode);
+    }
   }
 }
