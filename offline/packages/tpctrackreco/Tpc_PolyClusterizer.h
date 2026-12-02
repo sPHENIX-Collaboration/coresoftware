@@ -328,7 +328,7 @@ class Tpc_PolyClusterizer : public SubsysReco
   bool m_tpcAdcClockOverride{false};
   
   CDBTTree *gain_cdbttree = nullptr;
-  std::string gaincorrFile = "/sphenix/user/llegnosky/GainMap_New.root";
+  std::string gaincorrFile = "/sphenix/user/llegnosky/GainMap_ana581.root";
   
   bool m_pedestalOverride{false};
 

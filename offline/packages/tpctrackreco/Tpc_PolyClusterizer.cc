@@ -287,6 +287,7 @@ int Tpc_PolyClusterizer::InitRun(PHCompositeNode* topNode)
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
+  std::cout << "InitRun:: Using gain correction file: " << gaincorrFile << std::endl;
   gain_cdbttree = new CDBTTree(gaincorrFile);
   gain_cdbttree->LoadCalibrations();
 
