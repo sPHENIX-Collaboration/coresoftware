@@ -28,7 +28,7 @@ class TH2;
 // "JES_Calib_Default"): per-(z-vertex bin, eta bin) TF1 corrections versus pT.
 //
 // Output: the calibrated pT is written into the jets of the input node
-// (Jet::set_pt_calib(); needs a JetContainerv2 with Jetv3 jets, which JetReco creates),
+// (Jet::set_pt_calib(); needs a JetContainerv3 with Jetv3 jets, which JetReco creates),
 // read back with Jet::get_pt_calib(). get_pt() of these jets stays the raw pT.
 // Optionally (set_OutputNode) the calibrated jets are also written into a separate
 // node as before (jets whose get_pt() is the calibrated pT); this is the only output

@@ -2,7 +2,7 @@
  * \file    Jetv3.h
  * \brief   Same as Jetv2, plus the corrected jet pT (MC JES calibration, in-situ JES on data, in-situ
  *          JER smearing on simulation), so that the correction modules write into the jet itself
- *          instead of creating a new jet node. Stored in JetContainerv2.
+ *          instead of creating a new jet node. Stored in JetContainerv3.
  */
 
 #ifndef JETBASE_JETV3_H

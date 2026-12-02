@@ -1,4 +1,4 @@
-#include "JetContainerv2.h"
+#include "JetContainerv3.h"
 #include "Jetv3.h"
 
 #include <phool/phool.h>  // for PHWHERE
@@ -7,14 +7,14 @@
 #include <limits>
 #include <string>
 
-JetContainerv2::JetContainerv2()
+JetContainerv3::JetContainerv3()
   : m_clones(new TClonesArray("Jetv3", 50))
 {
 }
 
-void JetContainerv2::identify(std::ostream& os) const
+void JetContainerv3::identify(std::ostream& os) const
 {
-  os << "JetContainerv2 (Jetv3 jets with corrected pT): size = " << m_clones->GetEntriesFast() << std::endl;
+  os << "JetContainerv3 (Jetv3 jets with corrected pT): size = " << m_clones->GetEntriesFast() << std::endl;
   if (!m_vertex_type.empty())
   {
     os << "  reconstructed with vertex type " << m_vertex_type << " at z = " << m_vertex_z << std::endl;
@@ -24,13 +24,13 @@ void JetContainerv2::identify(std::ostream& os) const
   return;
 }
 
-JetContainerv2::~JetContainerv2()
+JetContainerv3::~JetContainerv3()
 {
-  JetContainerv2::Reset();
+  JetContainerv3::Reset();
   delete m_clones;
 }
 
-void JetContainerv2::Reset()
+void JetContainerv3::Reset()
 {
   m_clones->Clear("C");
   m_njets = 0;
@@ -40,14 +40,14 @@ void JetContainerv2::Reset()
   m_vertex_z = std::numeric_limits<float>::quiet_NaN();
 }
 
-Jet* JetContainerv2::add_jet()
+Jet* JetContainerv3::add_jet()
 {
   auto* jet = (Jet*) m_clones->ConstructedAt(m_njets++, "C");
   jet->resize_properties(m_psize);
   return jet;
 }
 
-Jet* JetContainerv2::get_jet(unsigned int ijet)
+Jet* JetContainerv3::get_jet(unsigned int ijet)
 {
   if (ijet < m_njets)
   {
@@ -56,7 +56,7 @@ Jet* JetContainerv2::get_jet(unsigned int ijet)
   return nullptr;
 }
 
-Jet* JetContainerv2::get_UncheckedAt(unsigned int index)
+Jet* JetContainerv3::get_UncheckedAt(unsigned int index)
 {
   return (Jet*) m_clones->UncheckedAt(index);
 }
@@ -65,7 +65,7 @@ Jet* JetContainerv2::get_UncheckedAt(unsigned int index)
 //  Interface for adding, setting, and getting jet properties
 // ----------------------------------------------------------------------------------------
 
-void JetContainerv2::print_jets(std::ostream& os)
+void JetContainerv3::print_jets(std::ostream& os)
 {
   os << " No. of jets: " << m_njets;
   if (!std::isnan(m_RhoMedian))
@@ -89,7 +89,7 @@ void JetContainerv2::print_jets(std::ostream& os)
   os << std::endl;
 }
 
-void JetContainerv2::print_property_types(std::ostream& os) const
+void JetContainerv3::print_property_types(std::ostream& os) const
 {
   os << " Jet properties in Jet vectors: " << std::endl;
   int i = 0;
@@ -101,7 +101,7 @@ void JetContainerv2::print_property_types(std::ostream& os) const
 }
 
 // Add properties to the jets.
-size_t JetContainerv2::add_property(Jet::PROPERTY prop)
+size_t JetContainerv3::add_property(Jet::PROPERTY prop)
 {
   auto [iter, is_new] = m_pindex.try_emplace(prop, static_cast<Jet::PROPERTY>(m_psize));
   if (is_new)
@@ -112,7 +112,7 @@ size_t JetContainerv2::add_property(Jet::PROPERTY prop)
   return m_psize;
 }
 
-size_t JetContainerv2::add_property(std::set<Jet::PROPERTY> props)
+size_t JetContainerv3::add_property(std::set<Jet::PROPERTY> props)
 {
   bool added = false;
   for (auto prop : props)
@@ -132,7 +132,7 @@ size_t JetContainerv2::add_property(std::set<Jet::PROPERTY> props)
 }
 
 // get the index for a given property
-Jet::PROPERTY JetContainerv2::property_index(Jet::PROPERTY prop)
+Jet::PROPERTY JetContainerv3::property_index(Jet::PROPERTY prop)
 {
   if (!has_property(prop))
   {
@@ -141,19 +141,19 @@ Jet::PROPERTY JetContainerv2::property_index(Jet::PROPERTY prop)
   return m_pindex[prop];
 }
 
-Jet::IterJetTCA JetContainerv2::begin()
+Jet::IterJetTCA JetContainerv3::begin()
 {
   return Jet::IterJetTCA(m_clones);
 }
 
-Jet::IterJetTCA JetContainerv2::end()  // dummy implementation -- don't anticipate that it will ever be checked
+Jet::IterJetTCA JetContainerv3::end()  // dummy implementation -- don't anticipate that it will ever be checked
 {
   auto rval = Jet::IterJetTCA(m_clones);
   rval.index = rval.size;
   return rval;
 }
 
-void JetContainerv2::resize_jet_pvecs()
+void JetContainerv3::resize_jet_pvecs()
 {
   for (auto* jet : *this)
   {
@@ -162,7 +162,7 @@ void JetContainerv2::resize_jet_pvecs()
   return;
 }
 
-std::string JetContainerv2::str_Jet_PROPERTY(Jet::PROPERTY prop)
+std::string JetContainerv3::str_Jet_PROPERTY(Jet::PROPERTY prop)
 {
   switch (prop)
   {

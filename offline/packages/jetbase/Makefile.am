@@ -47,7 +47,7 @@ pkginclude_HEADERS = \
   Jetv3.h \
   JetContainer.h \
   JetContainerv1.h \
-  JetContainerv2.h \
+  JetContainerv3.h \
   JetMap.h \
   JetMapv1.h \
   JetInput.h \
@@ -65,7 +65,7 @@ ROOTDICTS = \
   Jetv3_Dict.cc \
   JetContainer_Dict.cc \
   JetContainerv1_Dict.cc \
-  JetContainerv2_Dict.cc \
+  JetContainerv3_Dict.cc \
   JetMap_Dict.cc \
   JetMapv1_Dict.cc
 
@@ -81,7 +81,7 @@ libjetbase_io_la_SOURCES = \
   Jetv3.cc \
   JetContainer.cc \
   JetContainerv1.cc \
-  JetContainerv2.cc \
+  JetContainerv3.cc \
   JetMap.cc \
   JetMapv1.cc
 

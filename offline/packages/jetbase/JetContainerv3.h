@@ -1,5 +1,5 @@
-#ifndef JETBASE_JETCONTAINERV2_H
-#define JETBASE_JETCONTAINERV2_H
+#ifndef JETBASE_JETCONTAINERV3_H
+#define JETBASE_JETCONTAINERV3_H
 
 #include "JetContainer.h"
 
@@ -12,18 +12,19 @@
 // Same as JetContainerv1, but its TClonesArray holds Jetv3 jets: each jet carries its corrected pT
 // (Jet::get_pt_calib(), get_pt_insitu[_up|_down](), get_pt_smear[_up|_down]()), so JetCalib and the later
 // correction modules fill the jets of this node instead of creating a new node.
+// Named v3 after the jet class it holds (Jetv3); there is no JetContainerv2.
 // Derives from the JetContainer interface only (no inheritance from JetContainerv1: container
 // inheritance has caused readback problems before).
-class JetContainerv2 : public JetContainer
+class JetContainerv3 : public JetContainer
 {
  public:
   // Manage class creation, reset, destruction
-  JetContainerv2();
-  ~JetContainerv2() override;
+  JetContainerv3();
+  ~JetContainerv3() override;
   // Not copyable: the container owns m_clones (a raw pointer); the implicit copy would share it and
   // delete it twice. ROOT readback uses the default constructor only.
-  JetContainerv2(const JetContainerv2&) = delete;
-  JetContainerv2& operator=(const JetContainerv2&) = delete;
+  JetContainerv3(const JetContainerv3&) = delete;
+  JetContainerv3& operator=(const JetContainerv3&) = delete;
   void identify(std::ostream& os = std::cout) const override;
   void Reset() override;
   TClonesArray* clone_data() const override
@@ -137,7 +138,7 @@ class JetContainerv2 : public JetContainer
   std::string m_vertex_type;
   float m_vertex_z{std::numeric_limits<float>::quiet_NaN()};
 
-  ClassDefOverride(JetContainerv2, 1);
+  ClassDefOverride(JetContainerv3, 1);
 };
 
-#endif  // JETBASE_JETCONTAINERV2_H
+#endif  // JETBASE_JETCONTAINERV3_H

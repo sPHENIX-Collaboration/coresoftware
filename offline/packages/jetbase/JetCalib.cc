@@ -2,7 +2,7 @@
 
 #include "Jet.h"
 #include "JetContainerv1.h"
-#include "JetContainerv2.h"
+#include "JetContainerv3.h"
 
 #include <cdbobjects/CDBTF.h>  // for CDBTF1 (legacy method)
 
@@ -274,13 +274,13 @@ int JetCalib::process_event(PHCompositeNode *topNode)
     std::cout << "JetCalib::process_event(PHCompositeNode *topNode) : Raw jet node not found! Cannot apply calibration." << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
-  // The calibrated pT goes into the input jets when they can hold it (JetContainerv2 / Jetv3);
+  // The calibrated pT goes into the input jets when they can hold it (JetContainerv3 / Jetv3);
   // an older container version needs the separate output node, or the calibration is lost.
-  const bool fillInPlace = dynamic_cast<JetContainerv2 *>(_raw_jets) != nullptr;
+  const bool fillInPlace = dynamic_cast<JetContainerv3 *>(_raw_jets) != nullptr;
   if (!fillInPlace && m_outputNode.empty())
   {
     std::cout << PHWHERE << " JetCalib::process_event : input node " << m_inputNode
-              << " is not a JetContainerv2 (its jets cannot hold the calibrated pT) and no output node is set"
+              << " is not a JetContainerv3 (its jets cannot hold the calibrated pT) and no output node is set"
               << " (set_OutputNode). Exiting." << std::endl;
     gSystem->Exit(1);
   }
