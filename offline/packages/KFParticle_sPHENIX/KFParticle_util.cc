@@ -46,6 +46,18 @@ namespace
   // ANSI colour codes for printSelectionCheck
   const std::string accept_colour = "32";
   const std::string reject_colour = "31";
+
+  // The node, or nullptr with "<type> node <name>" added to missing
+  template <class T>
+  T *fetchNode(PHCompositeNode *topNode, const std::string &type, const std::string &name, std::vector<std::string> &missing)
+  {
+    T *node = findNode::getClass<T>(topNode, name);
+    if (!node)
+    {
+      missing.push_back(type + " node " + name);
+    }
+    return node;
+  }
 }  // namespace
 
 SvtxTrack *KFParticle_util::getTrack(unsigned int track_id, const SvtxTrackMap *trackmap)
@@ -174,51 +186,46 @@ std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(PHCompositeNode 
   return makeAllPrimaryVertices(vertexById, globalVertexMap, config);
 }
 
-KFParticle_util::DedxNodes KFParticle_util::dEdxNodes(PHCompositeNode *topNode, const KFParticle_Config &config)
+KFParticle_util::EventNodes KFParticle_util::eventNodes(PHCompositeNode *topNode, const KFParticle_Config &config)
 {
-  DedxNodes nodes;
-  nodes.trackMap = getNode<SvtxTrackMap>(topNode, config.trackMapNode);
-  nodes.clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
-  if (auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode))
+  EventNodes nodes;
+
+  nodes.trackMap = fetchNode<SvtxTrackMap>(topNode, "SvtxTrackMap", config.trackMapNode.name, nodes.missing);
+
+  if (config.useFakePrimaryVertex)
   {
-    // TrackAnalysisUtils::calc_dedx takes one thickness per TPC region and picks the region from each cluster's
-    // layer. One layer from each region gives that region's thickness; keep in step with calc_dedx's region rule
-    constexpr std::array<int, 4> layerOfRegion = {
-        7,   // region 0: odd layers below 23
-        8,   // region 1: even layers below 23
-        27,  // region 2: layers 23 to 38
-        50,  // region 3: layers 39 and up
-    };
-    std::array<float, 4> thicknesses{};
-    bool allLayers = true;
-    for (size_t region = 0; region < layerOfRegion.size(); ++region)
-    {
-      PHG4TpcGeom *layer = geomContainer->GetLayerCellGeom(layerOfRegion[region]);
-      if (!layer)
-      {
-        allLayers = false;
-        break;
-      }
-      thicknesses[region] = layer->get_thickness();
-    }
-    if (allLayers)
-    {
-      nodes.tpcLayerThicknesses = thicknesses;
-    }
+    return nodes;
   }
-  nodes.geometry = getNode<ActsGeometry>(topNode, config.actsGeometryNode);
-  nodes.tpcSeeds = getNode<TrackSeedContainer>(topNode, config.tpcSeedNode);
+
+  if (config.useMbdVertex)
+  {
+    nodes.dstVertices = dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", config.mbdVertexMapNode.name, nodes.missing));
+  }
+  else
+  {
+    nodes.dstVertices = dstVertices(fetchNode<SvtxVertexMap>(topNode, "SvtxVertexMap", config.vertexMapNode.name, nodes.missing));
+  }
+
+  if (!config.dontUseGlobalVertex)
+  {
+    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", config.globalVertexMapNode.name, nodes.missing);
+  }
+
   return nodes;
 }
 
-float KFParticle_util::get_dEdx(const DedxNodes &nodes, const KFParticle &daughter)
+float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
 {
-  if (!nodes.clusterMap || !nodes.tpcLayerThicknesses || !nodes.geometry)
+  SvtxTrackMap *trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, config.trackMapNode);
+  auto *clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
+  auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
+  auto *geometry = getNode<ActsGeometry>(topNode, config.actsGeometryNode);
+  if (!clusterMap || !geomContainer || !geometry)
   {
     return -1.0;
   }
 
-  SvtxTrack *daughter_track = KFParticle_util::getTrack(daughter.Id(), nodes.trackMap);
+  SvtxTrack *daughter_track = KFParticle_util::getTrack(daughter.Id(), trackmap);
   if (!daughter_track)
   {
     // No backing SvtxTrack -- e.g. daughter is itself a built intermediate.
@@ -227,13 +234,34 @@ float KFParticle_util::get_dEdx(const DedxNodes &nodes, const KFParticle &daught
   }
 
   bool isTrack_v5 = daughter_track->InheritsFrom("SvtxTrack_v5");
-  TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(nodes.tpcSeeds, daughter_track->get_tpc_seed_id()) : daughter_track->get_tpc_seed();
+  TrackSeedContainer *tpcSeedContainer = isTrack_v5 ? getNode<TrackSeedContainer>(topNode, config.tpcSeedNode) : nullptr;
+
+  TrackSeed *tpcseed = isTrack_v5 ? KFParticle_util::findSeed(tpcSeedContainer, daughter_track->get_tpc_seed_id()) : daughter_track->get_tpc_seed();
   if (!tpcseed)
   {
     return -1;
   }
 
-  return TrackAnalysisUtils::calc_dedx(tpcseed, nodes.clusterMap, nodes.geometry, nodes.tpcLayerThicknesses->data());
+  // TrackAnalysisUtils::calc_dedx takes one thickness per TPC region and picks the region from each cluster's
+  // layer. One layer from each region gives that region's thickness; keep in step with calc_dedx's region rule
+  constexpr std::array<int, 4> layerOfRegion = {
+      7,   // region 0: odd layers below 23
+      8,   // region 1: even layers below 23
+      27,  // region 2: layers 23 to 38
+      50,  // region 3: layers 39 and up
+  };
+  std::array<float, 4> layerThicknesses{};
+  for (size_t region = 0; region < layerOfRegion.size(); ++region)
+  {
+    PHG4TpcGeom *layer = geomContainer->GetLayerCellGeom(layerOfRegion[region]);
+    if (!layer)
+    {
+      return -1.0;
+    }
+    layerThicknesses[region] = layer->get_thickness();
+  }
+
+  return TrackAnalysisUtils::calc_dedx(tpcseed, clusterMap, geometry, layerThicknesses.data());
 }
 
 int KFParticle_util::getPVCrossing(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)

@@ -26,8 +26,11 @@
 /*****************/
 
 #include "KFParticle_candidateSelection.h"
-#include "KFParticle_eventCache.h"
 #include "KFParticle_util.h"
+
+#include <globalvertex/GlobalVertex.h>
+#include <globalvertex/GlobalVertexMap.h>
+#include <globalvertex/Vertex.h>
 
 #include <trackbase_historic/SvtxTrack.h>
 #include <trackbase_historic/SvtxTrackMap.h>
@@ -88,6 +91,13 @@ namespace
 KFParticle_candidateSelection::KFParticle_candidateSelection(const KFParticle_Config &config)
   : m_config(config)
 {
+}
+
+void KFParticle_candidateSelection::startEvent(const KFParticle_util::EventNodes &nodes)
+{
+  m_nodes = nodes;
+  m_intermediate_crossings.clear();
+  m_next_intermediate_id = -2;
 }
 
 KFParticle KFParticle_candidateSelection::makeParticle(const SvtxTrack *track) const  /// Return a KFPTrack from track vector and covariance matrix. No mass or vertex constraints
@@ -230,7 +240,7 @@ std::vector<KFParticle> KFParticle_candidateSelection::makeAllDaughterParticles(
   return daughterParticles;
 }
 
-bool KFParticle_candidateSelection::isGoodTrack(const KFParticle_eventData &eventData, const KFParticle &particle) const
+bool KFParticle_candidateSelection::isGoodTrack(const KFParticle &particle, const std::vector<KFParticle> &primaryVertices) const
 {
   float min_PV_dca = 0;
   float min_PV_dca_stddev = 0;
@@ -242,8 +252,8 @@ bool KFParticle_candidateSelection::isGoodTrack(const KFParticle_eventData &even
   particle.GetPt(pt, pterr);  // Both pt and pterr are passed by reference. GetPt() unhelpfully returns 0 for simulated silicon-only tracks, so we are changing to this function GetPt(p_t, sigma p_T)
 
   float ptchi2 = pow(pterr / pt, 2);
-  calcMinPV_DCA(eventData, particle, min_PV_dca, min_PV_dca_stddev);
-  calcMinPV_DCA(eventData, particle, min_PV_dca_xy, min_PV_dca_stddev_xy, false);
+  calcMinPV_DCA(particle, primaryVertices, min_PV_dca, min_PV_dca_stddev);
+  calcMinPV_DCA(particle, primaryVertices, min_PV_dca_xy, min_PV_dca_stddev_xy, false);
 
   bool goodTrack = KFParticle_util::isInRange(m_config.trackMinPt, pt, m_config.trackMaxPt) &&
                    ptchi2 <= m_config.trackMaxPtChi2 &&
@@ -269,23 +279,36 @@ bool KFParticle_candidateSelection::isGoodTrack(const KFParticle_eventData &even
   return goodTrack;
 }
 
-bool KFParticle_candidateSelection::isTPConlyAtZeroCrossing(const KFParticle_eventData &eventData, const KFParticle &track) const
+bool KFParticle_candidateSelection::isTPConlyAtZeroCrossing(const KFParticle &track) const
 {
-  return eventData.tpcOnlyAtZeroCrossing.contains(track.Id());
+  const auto *svtxTrack = KFParticle_util::getTrack(track.Id(), m_nodes.trackMap);
+
+  if (!svtxTrack || svtxTrack->get_crossing() != 0)
+  {
+    return false;
+  }
+
+  // SvtxTrack_v5 keeps no seed pointers: TPC-only means no silicon clusters on the track
+  if (const auto *v5 = dynamic_cast<const SvtxTrack_v5 *>(svtxTrack))
+  {
+    return v5->get_nmvtx_clusters() == 0 && v5->get_nintt_clusters() == 0;
+  }
+
+  // SvtxTrack_v4 and earlier carry the seed pointer
+  return svtxTrack->get_silicon_seed() == nullptr;
 }
 
-void KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle_eventData &eventData, const KFParticle &track,
+void KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle &track, const std::vector<KFParticle> &primaryVertices,
                                                   float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D) const
 {
   std::vector<float> ip;
   std::vector<float> ip_significance;
 
-  for (const auto &primaryVertex : eventData.primaryVertices)
+  for (const auto &PV : primaryVertices)
   {
-    const KFParticle &PV = primaryVertex.vertex;
     KFParticle trackArray[1] = {track};
-    bool fromSameCrossing = checkTrackAndVertexMatch(eventData, trackArray, 1, primaryVertex);
-    if (!isTPConlyAtZeroCrossing(eventData, track))
+    bool fromSameCrossing = checkTrackAndVertexMatch(trackArray, 1, PV);
+    if (!isTPConlyAtZeroCrossing(track))
     {
       if (!fromSameCrossing)
       {
@@ -323,14 +346,19 @@ void KFParticle_candidateSelection::calcMinPV_DCA(const KFParticle_eventData &ev
   minimumPV_DCA_stddev = *minmax_PV_dca_stddev.first;
 }
 
-std::vector<int> KFParticle_candidateSelection::getParticleCrossings(const KFParticle_eventData &eventData, const KFParticle &particle) const
+std::vector<int> KFParticle_candidateSelection::getParticleCrossings(const KFParticle &particle) const
 {
-  // tracks (ids >= 0) and the intermediates accepted so far (ids -2, -3, ...); anything else has no crossings
-  const auto entry = eventData.crossingsById.find(particle.Id());
-  return entry == eventData.crossingsById.end() ? std::vector<int>{} : entry->second;
+  if (const SvtxTrack *thisTrack = KFParticle_util::getTrack(particle.Id(), m_nodes.trackMap))
+  {
+    return {thisTrack->get_crossing()};
+  }
+
+  // an intermediate accepted so far in this event (ids -2, -3, ...); anything else has no crossings
+  const auto entry = m_intermediate_crossings.find(particle.Id());
+  return entry == m_intermediate_crossings.end() ? std::vector<int>{} : entry->second;
 }
 
-std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks) const
+std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks, const std::vector<KFParticle> &primaryVertices) const
 {
   std::vector<std::vector<int>> goodTracksThatMeet;
 
@@ -342,7 +370,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
     particleCrossings.resize(daughterParticles.size());
     for (const auto &idx : goodTrackIndex)
     {
-      particleCrossings[idx] = getParticleCrossings(eventData, daughterParticles[idx]);
+      particleCrossings[idx] = getParticleCrossings(daughterParticles[idx]);
     }
   }
   std::vector<int> crossings;  // reused for every pair
@@ -392,7 +420,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
         KFVertex twoParticleVertex;
         twoParticleVertex += dummy_tracks[0];
         twoParticleVertex += dummy_tracks[1];
-        if (!passesSVSelection(eventData, twoParticleVertex, dummy_tracks, "This track pair"))
+        if (!passesSVSelection(twoParticleVertex, dummy_tracks, "This track pair", primaryVertices))
         {
           continue;
         }
@@ -404,10 +432,10 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
   return goodTracksThatMeet;
 }
 
-std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles,
+std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const std::vector<KFParticle> &daughterParticles,
                                                                          const std::vector<int> &goodTrackIndex,
                                                                          const std::vector<std::vector<int>> &goodTracksThatMeet,
-                                                                         int nRequiredTracks, unsigned int nProngs) const
+                                                                         int nRequiredTracks, unsigned int nProngs, const std::vector<KFParticle> &primaryVertices) const
 {
   unsigned int nGoodProngs = goodTracksThatMeet.size();
 
@@ -491,7 +519,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
         {
           particleVertex += track;
         }
-        if (!passesSVSelection(eventData, particleVertex, dummy_tracks, "This SV combination"))
+        if (!passesSVSelection(particleVertex, dummy_tracks, "This SV combination", primaryVertices))
         {
           continue;
         }
@@ -510,8 +538,8 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const K
   return moreProngs;
 }
 
-bool KFParticle_candidateSelection::passesSVSelection(const KFParticle_eventData &eventData, const KFVertex &vertex,
-                                                      const std::vector<KFParticle> &tracks, const std::string &label) const
+bool KFParticle_candidateSelection::passesSVSelection(const KFVertex &vertex, const std::vector<KFParticle> &tracks,
+                                                      const std::string &label, const std::vector<KFParticle> &primaryVertices) const
 {
   const float vertexchi2ndof = vertex.GetChi2() / vertex.GetNDF();
   const float sv_radial_position = sqrt(pow(vertex.GetX(), 2) + pow(vertex.GetY(), 2));
@@ -532,20 +560,20 @@ bool KFParticle_candidateSelection::passesSVSelection(const KFParticle_eventData
   }
 
   return std::all_of(tracks.begin(), tracks.end(), [&](const KFParticle &track)
-                     { return isGoodTrack(eventData, track); });
+                     { return isGoodTrack(track, primaryVertices); });
 }
 
-std::vector<std::vector<int>> KFParticle_candidateSelection::findAllProngs(const KFParticle_eventData &eventData, const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks) const
+std::vector<std::vector<int>> KFParticle_candidateSelection::findAllProngs(const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks, const std::vector<KFParticle> &primaryVertices) const
 {
-  std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(eventData, daughterParticles, goodTrackIndex, nTracks);
+  std::vector<std::vector<int>> goodTracksThatMeet = findTwoProngs(daughterParticles, goodTrackIndex, nTracks, primaryVertices);
   for (int p = 3; p <= nTracks; ++p)
   {
-    goodTracksThatMeet = findNProngs(eventData, daughterParticles, goodTrackIndex, goodTracksThatMeet, nTracks, p);
+    goodTracksThatMeet = findNProngs(daughterParticles, goodTrackIndex, goodTracksThatMeet, nTracks, p, primaryVertices);
   }
   return goodTracksThatMeet;
 }
 
-std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToIntermediates(const KFParticle_eventData &eventData, KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks) const
+std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToIntermediates(KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks, const std::vector<KFParticle> &primaryVertices) const
 {
   std::vector<std::vector<int>> goodTracksThatMeetIntermediates;
 
@@ -561,7 +589,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
     }
     std::vector<int> dummyTrackID(v_intermediateResonances.size());
     std::iota(dummyTrackID.begin(), dummyTrackID.end(), 0);
-    return !findAllProngs(eventData, v_intermediateResonances, dummyTrackID, (int) v_intermediateResonances.size()).empty();
+    return !findAllProngs(v_intermediateResonances, dummyTrackID, (int) v_intermediateResonances.size(), primaryVertices).empty();
   };
 
   if (num_remaining_tracks == 1)
@@ -576,7 +604,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
   }
   else
   {
-    for (const auto &i : findAllProngs(eventData, daughterParticles, goodTrackIndex, num_remaining_tracks))
+    for (const auto &i : findAllProngs(daughterParticles, goodTrackIndex, num_remaining_tracks, primaryVertices))
     {
       if (combinesWithIntermediates(i))
       {
@@ -590,7 +618,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::appendTracksToInter
 
 std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFParticle vDaughters[], int daughterOrder[],
                                                                         bool isIntermediate, int intermediateNumber, int nTracks,
-                                                                        bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const
+                                                                        bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode)
 {
   KFParticle mother;
   std::vector<KFParticle> inputTracks(nTracks);
@@ -623,8 +651,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
         {
           return std::make_tuple(mother, false);
         }
-        const auto dEdxEntry = eventData.dEdxById.find(vDaughters[i].Id());
-        float calculated_dEdx_value = dEdxEntry == eventData.dEdxById.end() ? -1.0F : dEdxEntry->second;  // not a track: -1, as get_dEdx
+        float calculated_dEdx_value = KFParticle_util::get_dEdx(topNode, vDaughters[i], m_config);
         double expected_dEdx_value = get_dEdx_fitValue((Int_t) vDaughters[i].GetQ() * vDaughters[i].GetP(), track_PDG_ID);
         bool accept_dEdx = KFParticle_util::isInRange((1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
 
@@ -691,7 +718,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
   std::vector<int> crossings;
   for (int i = 0; i < nTracks; ++i)
   {
-    std::vector<int> daughterCrossings = getParticleCrossings(eventData, vDaughters[i]);
+    std::vector<int> daughterCrossings = getParticleCrossings(vDaughters[i]);
     crossings.insert(crossings.end(), daughterCrossings.begin(), daughterCrossings.end());
   }
   KFParticle_util::removeDuplicates(crossings);
@@ -712,7 +739,9 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
 
   if (isIntermediate && goodCandidate)
   {
-    mother.SetId(KFParticle_eventData::registerIntermediate(eventData, crossings));
+    mother.SetId(m_next_intermediate_id);
+    m_intermediate_crossings[m_next_intermediate_id] = crossings;
+    --m_next_intermediate_id;
   }
 
   // Check the requirements of an intermediate states against this mother and re-do goodCandidate
@@ -875,20 +904,20 @@ bool KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle
   return goodCandidate;
 }
 
-std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle_eventData::PrimaryVertex &primaryVertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, KFParticle_eventData &eventData) const
+std::tuple<KFParticle, bool> KFParticle_candidateSelection::getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle &vertex, bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode)
 {
-  auto [candidate, isGoodCandidate] = buildMother(vDaughters, daughterOrder, isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, eventData);
+  auto [candidate, isGoodCandidate] = buildMother(vDaughters, daughterOrder, isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, topNode);
 
   if (m_config.constrainToPrimaryVertex && isGoodCandidate && !isIntermediate)
   {
     if (m_config.requireTrackVertexBunchCrossingMatch && m_config.bunchCrossingMode != BunchCrossingMode::Mixed)
     {
-      isGoodCandidate = checkTrackAndVertexMatch(eventData, vDaughters, nTracks, primaryVertex);
+      isGoodCandidate = checkTrackAndVertexMatch(vDaughters, nTracks, vertex);
     }
 
     if (isGoodCandidate)
     {
-      isGoodCandidate = constrainToVertex(candidate, primaryVertex.vertex);
+      isGoodCandidate = constrainToVertex(candidate, vertex);
     }
   }
   return std::make_tuple(candidate, isGoodCandidate);
@@ -969,23 +998,89 @@ double KFParticle_candidateSelection::get_dEdx_fitValue(float momentum, int PID)
   return pidMap.at(PID)->Eval(momentum);
 }
 
-bool KFParticle_candidateSelection::checkTrackAndVertexMatch(const KFParticle_eventData &eventData, KFParticle vDaughters[], int nTracks, const KFParticle_eventData::PrimaryVertex &primaryVertex) const
+bool KFParticle_candidateSelection::checkTrackAndVertexMatch(KFParticle vDaughters[], int nTracks, const KFParticle &vertex) const
 {
   if (m_config.useFakePrimaryVertex)  // Fake PV has no crossing and should always match to a track
   {
     return true;
   }
 
-  if (!primaryVertex.crossing)  // no DST vertex was found for this PV
+  int vertexCrossing = std::numeric_limits<int>::min();
+
+  float obtained_vertex[3] = {0, 0, std::numeric_limits<float>::lowest()};
+  float kfp_vertex[3] = {vertex.GetX(), vertex.GetY(), vertex.GetZ()};
+
+  // True if the two positions agree to within 1e-6 cm in every coordinate
+  auto vertexToleranceCheck = [](float vertexMap_pos[3], float kfp_vertex_pos[3])
   {
-    return false;
+    constexpr float epsilon = 1e-6F;
+    for (unsigned int i = 0; i < 3; ++i)
+    {
+      if (std::abs(vertexMap_pos[i] - kfp_vertex_pos[i]) > epsilon)
+      {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Takes the crossing of a DST vertex at the position of the KFParticle vertex (MBD: z only, x and y stay 0)
+  auto matchCrossing = [&](const Vertex *dstVertex)
+  {
+    if (!KFParticle_util::isMbdVertex(dstVertex))
+    {
+      obtained_vertex[0] = dstVertex->get_x();
+      obtained_vertex[1] = dstVertex->get_y();
+    }
+    obtained_vertex[2] = dstVertex->get_z();
+    if (vertexToleranceCheck(obtained_vertex, kfp_vertex))
+    {
+      vertexCrossing = dstVertex->get_beam_crossing();
+    }
+  };
+
+  if (m_config.dontUseGlobalVertex)
+  {
+    const Vertex *dstVertex = KFParticle_util::findDstVertex(m_nodes.dstVertices, vertex.Id());
+    if (!dstVertex)
+    {
+      return false;
+    }
+    matchCrossing(dstVertex);
+  }
+  else
+  {
+    const GlobalVertex *globalVertex = m_nodes.globalVertexMap->get(vertex.Id());
+    if (!globalVertex)
+    {
+      return false;
+    }
+
+    GlobalVertex::VTXTYPE whichVtx = m_config.useMbdVertex ? GlobalVertex::MBD : GlobalVertex::SVTX;
+
+    auto svtxiter = globalVertex->find_vertexes(whichVtx);
+    if (svtxiter == globalVertex->end_vertexes())
+    {
+      return false;
+    }
+    const auto &svtxvertexvector = svtxiter->second;
+
+    for (const auto &gvertex : svtxvertexvector)
+    {
+      const Vertex *dstVertex = KFParticle_util::findDstVertex(m_nodes.dstVertices, gvertex->get_id());
+      if (!dstVertex)
+      {
+        continue;
+      }
+      matchCrossing(dstVertex);
+    }
   }
 
   for (int i = 0; i < nTracks; ++i)
   {
-    for (const int trackCrossing : getParticleCrossings(eventData, vDaughters[i]))
+    for (const int trackCrossing : getParticleCrossings(vDaughters[i]))
     {
-      if (trackCrossing != *primaryVertex.crossing)
+      if (trackCrossing != vertexCrossing)
       {
         return false;  // no point checking remaining tracks
       }

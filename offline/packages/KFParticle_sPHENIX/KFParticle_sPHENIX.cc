@@ -20,9 +20,11 @@
  */
 
 #include "KFParticle_sPHENIX.h"
-#include "KFParticle_eventCache.h"
+#include "KFParticle_util.h"
 
 #include <globalvertex/MbdVertex.h>
+#include <globalvertex/MbdVertexMap.h>
+#include <globalvertex/SvtxVertexMap.h>
 #include <trackbase_historic/SvtxTrackMap.h>
 
 #include <fun4all/Fun4AllReturnCodes.h>
@@ -143,7 +145,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
   assert(topNode);
 
   // The nodes the reconstruction reads every event; checked once here (KFParticle runs after the modules that make them)
-  const KFParticle_eventNodes nodes = KFParticle_eventNodes::fetch(topNode, m_config);
+  const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
   for (const auto &node : nodes.missing)
   {
     std::cout << "KFParticle - [ERROR] - can't find " << node << std::endl;
@@ -293,10 +295,9 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   }
   // End BCO matching here
 
-  // The nodes the reconstruction reads, fetched once for this event (see KFParticle_eventCache.h)
-  const KFParticle_eventNodes nodes = KFParticle_eventNodes::fetch(topNode, m_config);
+  SvtxTrackMap *check_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
-  if (!nodes.trackMap || nodes.trackMap->empty())
+  if (!check_trackmap || check_trackmap->empty())
   {
     if (Verbosity() >= VERBOSITY_SOME)
     {
@@ -304,11 +305,14 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
     }
     return Fun4AllReturnCodes::EVENT_OK;
   }
-  const int multiplicity = nodes.trackMap->size();
+  const int multiplicity = check_trackmap->size();
 
   if (!m_config.useFakePrimaryVertex)
   {
-    if (nodes.dstVertices.empty())  // the MBD or SVTX vertex map
+    const bool noVertices = m_config.useMbdVertex
+                                ? KFParticle_util::getNode<MbdVertexMap>(topNode, m_config.mbdVertexMapNode)->empty()
+                                : KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode)->empty();
+    if (noVertices)
     {
       if (Verbosity() >= VERBOSITY_SOME)
       {
@@ -318,7 +322,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
     }
   }
 
-  createDecay(nodes, mother, vertex_kfparticle, daughters, intermediates, nPVs);
+  createDecay(topNode, mother, vertex_kfparticle, daughters, intermediates, nPVs);
   if (!m_config.hasIntermediates)
   {
     intermediates = daughters;
@@ -328,7 +332,6 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
     vertex_kfparticle = mother;
   }
 
-  clearEventCache();
   for (unsigned int i = 0; i < mother.size(); ++i)
   {
     if (m_config.saveOutput && getCandidateCounter() == 0)

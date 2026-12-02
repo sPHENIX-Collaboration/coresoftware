@@ -461,7 +461,6 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   isTrackEMCalmatch = true;
   bool bunchCrossingisZero = true;
   SvtxTrackMap *thisTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
-  const KFParticle_util::DedxNodes dedxNodes = m_config.dEdxInfo ? KFParticle_util::dEdxNodes(topNode, m_config) : KFParticle_util::DedxNodes{};
   if (m_config.truthMatching)
   {
     m_truth.prepare(topNode);
@@ -515,7 +514,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     }
     if (m_config.dEdxInfo)
     {
-      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(dedxNodes, daughters[i]);
+      m_calculated_daughter_dedx[i] = KFParticle_util::get_dEdx(topNode, daughters[i], m_config);
     }
     // m_calculated_daughter_expected_dedx_pion[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 211);
     // m_calculated_daughter_expected_dedx_kaon[i] = KFParticle_candidateSelection::get_dEdx_fitValue((Int_t) daughters[i].GetQ() * daughters[i].GetP(), 321);
@@ -616,12 +615,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
 
   const int candidateCrossing = m_calculated_daughter_bunch_crossing[0];  // the first daughter's crossing stands for the candidate
   getTracksFromBC(topNode, candidateCrossing, m_multiplicity, m_nPVs);
-  auto [cached, isNew] = m_siSeedMultiplicityByCrossing.try_emplace(candidateCrossing, 0);
-  if (isNew)
-  {
-    cached->second = getNchargedSiSeedMultiplicity(topNode, candidateCrossing, m_config.siliconSeedNode);
-  }
-  m_ncharged_siseed_multiplicity = cached->second;
+  m_ncharged_siseed_multiplicity = getNchargedSiSeedMultiplicity(topNode, candidateCrossing, m_config.siliconSeedNode);
   // cannot retrieve vertex map info from fake PV, hence the second condition
   if (m_config.constrainToPrimaryVertex && !m_config.useFakePrimaryVertex)
   {

@@ -10,12 +10,10 @@
 #include <cstddef>  // for size_t
 #include <map>
 #include <numeric>  // for iota
-#include <optional>
 #include <string>
 #include <utility>  // for move
 #include <vector>
 
-class ActsGeometry;
 class KFParticle;
 class GlobalVertexMap;
 class PHCompositeNode;
@@ -23,7 +21,6 @@ class SvtxTrack;
 class SvtxTrackMap;
 class TrackSeed;
 class TrackSeedContainer;
-class TrkrClusterContainer;
 class TTree;
 class Vertex;
 
@@ -60,20 +57,9 @@ namespace KFParticle_util
   // Seed with this index, or nullptr for an unset or out-of-range id
   TrackSeed *findSeed(const TrackSeedContainer *container, unsigned short id);
 
-  // The nodes get_dEdx reads. Fetch them once (dEdxNodes) to compute the dE/dx of many tracks
-  struct DedxNodes
-  {
-    const SvtxTrackMap *trackMap{nullptr};
-    TrkrClusterContainer *clusterMap{nullptr};
-    std::optional<std::array<float, 4>> tpcLayerThicknesses;  // TPC layers 7, 8, 27, 50 (one per region); empty if the geometry lacks one
-    ActsGeometry *geometry{nullptr};
-    TrackSeedContainer *tpcSeeds{nullptr};  // read for SvtxTrack_v5 tracks only
-  };
-  DedxNodes dEdxNodes(PHCompositeNode *topNode, const KFParticle_Config &config);
-
-  // TPC dE/dx of the daughter's track (looked up in the track map); -1 if the track, its TPC seed
-  // or one of the cluster/geometry nodes is missing
-  float get_dEdx(const DedxNodes &nodes, const KFParticle &daughter);
+  // TPC dE/dx of the daughter's track (looked up in the track map); -1 if the track, its TPC seed,
+  // one of the cluster/geometry nodes or one of the TPC layers it reads is missing
+  float get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config);
 
   // MBD or SVTX vertices by id. MbdVertexMap and SvtxVertexMap have no common base class, but both hold
   // id -> vertex; copying the one in use into this map lets the rest of the code treat both alike.
@@ -110,6 +96,17 @@ namespace KFParticle_util
 
   // The same, fetching the vertex maps the configuration names from the node tree first
   std::vector<KFParticle> makeAllPrimaryVertices(PHCompositeNode *topNode, const KFParticle_Config &config);
+
+  // The DST nodes the reconstruction reads, fetched by createDecay at the start of each event. InitRun also calls
+  // eventNodes once and aborts if a required node is missing, so the reconstruction does not check the pointers again.
+  struct EventNodes
+  {
+    const SvtxTrackMap *trackMap{nullptr};
+    DstVertices dstVertices;                          // MBD or SVTX vertices by id; empty with a fake PV
+    const GlobalVertexMap *globalVertexMap{nullptr};  // nullptr with dontUseGlobalVertex or a fake PV
+    std::vector<std::string> missing;                 // "<class> node <name>" for each required node not found
+  };
+  EventNodes eventNodes(PHCompositeNode *topNode, const KFParticle_Config &config);
 
   // Beam crossing of the vertex the candidate was built with; noPVCrossing if it can't be found
   inline constexpr int noPVCrossing = -100;

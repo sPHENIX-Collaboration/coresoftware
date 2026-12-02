@@ -27,7 +27,6 @@
 
 #include "KFParticle_eventReconstruction.h"
 #include "KFParticle_candidateSelection.h"
-#include "KFParticle_eventCache.h"
 #include "KFParticle_util.h"
 
 // KFParticle stuff
@@ -98,16 +97,41 @@ KFParticle_eventReconstruction::KFParticle_eventReconstruction(const KFParticle_
 {
 }
 
-void KFParticle_eventReconstruction::createDecay(const KFParticle_eventNodes &nodes, std::vector<KFParticle> &selectedMother, std::vector<KFParticle> &selectedVertex,
+void KFParticle_eventReconstruction::createDecay(PHCompositeNode *topNode, std::vector<KFParticle> &selectedMother, std::vector<KFParticle> &selectedVertex,
                                                  std::vector<std::vector<KFParticle>> &selectedDaughters,
                                                  std::vector<std::vector<KFParticle>> &selectedIntermediates,
-                                                 int &nPVs) const
+                                                 int &nPVs)
 {
-  // Everything the search needs from this event, worked out once (see KFParticle_eventCache.h)
-  std::vector<KFParticle> daughterParticles = makeAllDaughterParticles(nodes.trackMap);
-  KFParticle_eventData eventData = KFParticle_eventData::make(nodes, daughterParticles, m_config);
+  const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
+  startEvent(nodes);
 
-  nPVs = eventData.primaryVertices.size();
+  std::vector<KFParticle> primaryVertices;
+  if (m_config.useFakePrimaryVertex)
+  {
+    // One primary vertex at the origin with no errors
+    auto createFakePV = []()
+    {
+      float f_vertexParameters[6] = {0};
+
+      float f_vertexCovariance[21] = {0};
+
+      KFParticle kfp_vertex;
+      kfp_vertex.Create(f_vertexParameters, f_vertexCovariance, 0, -1);
+      kfp_vertex.NDF() = 0;
+      kfp_vertex.Chi2() = 0;
+      kfp_vertex.SetId(0);
+      return kfp_vertex;
+    };
+    primaryVertices.push_back(createFakePV());
+  }
+  else
+  {
+    primaryVertices = KFParticle_util::makeAllPrimaryVertices(nodes.dstVertices, nodes.globalVertexMap, m_config);
+  }
+
+  std::vector<KFParticle> daughterParticles = makeAllDaughterParticles(nodes.trackMap);
+
+  nPVs = primaryVertices.size();
 
   std::vector<int> goodTrackIndex(daughterParticles.size());
   std::iota(goodTrackIndex.begin(), goodTrackIndex.end(), 0);  // every track index, 0..n-1
@@ -116,38 +140,26 @@ void KFParticle_eventReconstruction::createDecay(const KFParticle_eventNodes &no
   {
     KFParticle_util::printSelectionCheck("Number of daughters passing state selection", daughterParticles.size());
     KFParticle_util::printSelectionCheck("Number of daughters passing track selection", goodTrackIndex.size());
-    KFParticle_util::printSelectionCheck("Number of PVs passing selection", eventData.primaryVertices.size());
+    KFParticle_util::printSelectionCheck("Number of PVs passing selection", primaryVertices.size());
   }
 
   if (!m_config.hasIntermediates)
   {
-    buildBasicChain(selectedMother, selectedVertex, selectedDaughters, daughterParticles, goodTrackIndex, eventData);
+    // A basic n-body decay without any intermediate particles such as D's or J/psi's
+    const std::vector<std::vector<int>> goodTracksThatMeet = findAllProngs(daughterParticles, goodTrackIndex, m_config.numTracks, primaryVertices);
+
+    if (m_config.verbosity >= 10)
+    {
+      KFParticle_util::printSelectionCheck("Number of SVs passing selection", goodTracksThatMeet.size());
+    }
+
+    getCandidateDecay(selectedMother, selectedVertex, selectedDaughters, daughterParticles,
+                      goodTracksThatMeet, primaryVertices, 0, m_config.numTracks, false, 0, true, topNode);
   }
   else
   {
-    buildChain(selectedMother, selectedVertex, selectedDaughters, selectedIntermediates, daughterParticles, goodTrackIndex, eventData);
+    buildChain(selectedMother, selectedVertex, selectedDaughters, selectedIntermediates, daughterParticles, goodTrackIndex, primaryVertices, topNode);
   }
-}
-
-/*
- *  This function is used to build a basic n-body decay without any intermediate particles such as D's or J/psi's
- */
-void KFParticle_eventReconstruction::buildBasicChain(std::vector<KFParticle> &selectedMotherBasic,
-                                                     std::vector<KFParticle> &selectedVertexBasic,
-                                                     std::vector<std::vector<KFParticle>> &selectedDaughtersBasic,
-                                                     const std::vector<KFParticle> &daughterParticlesBasic,
-                                                     const std::vector<int> &goodTrackIndexBasic,
-                                                     KFParticle_eventData &eventData) const
-{
-  const std::vector<std::vector<int>> goodTracksThatMeet = findAllProngs(eventData, daughterParticlesBasic, goodTrackIndexBasic, m_config.numTracks);
-
-  if (m_config.verbosity >= 10)
-  {
-    KFParticle_util::printSelectionCheck("Number of SVs passing selection", goodTracksThatMeet.size());
-  }
-
-  getCandidateDecay(selectedMotherBasic, selectedVertexBasic, selectedDaughtersBasic, daughterParticlesBasic,
-                    goodTracksThatMeet, 0, m_config.numTracks, false, 0, true, eventData);
 }
 
 /*
@@ -159,7 +171,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
                                                 std::vector<std::vector<KFParticle>> &selectedIntermediatesAdv,
                                                 const std::vector<KFParticle> &daughterParticlesAdv,
                                                 const std::vector<int> &goodTrackIndexAdv,
-                                                KFParticle_eventData &eventData) const
+                                                const std::vector<KFParticle> &primaryVerticesAdv, PHCompositeNode *topNode)
 {
   int track_start = 0;
   int track_stop = m_config.numTracksFromIntermediate[0];
@@ -172,7 +184,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
   for (int i = 0; i < m_config.numIntermediateStates; ++i)
   {
     std::vector<KFParticle> vertices;
-    const std::vector<std::vector<int>> goodTracksThatMeet = findAllProngs(eventData, daughterParticlesAdv, goodTrackIndexAdv, m_config.numTracksFromIntermediate[i]);
+    const std::vector<std::vector<int>> goodTracksThatMeet = findAllProngs(daughterParticlesAdv, goodTrackIndexAdv, m_config.numTracksFromIntermediate[i], primaryVerticesAdv);
 
     if (m_config.verbosity >= 10)
     {
@@ -180,7 +192,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     }
 
     getCandidateDecay(potentialIntermediates[i], vertices, potentialDaughters[i], daughterParticlesAdv,
-                      goodTracksThatMeet, track_start, track_stop, true, i, m_config.constrainIntermediateMasses, eventData);
+                      goodTracksThatMeet, primaryVerticesAdv, track_start, track_stop, true, i, m_config.constrainIntermediateMasses, topNode);
     if (i + 1 >= m_config.numIntermediateStates)
     {
       break;
@@ -263,6 +275,58 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     return false;
   };
 
+  // Checks the charge and the particle species given to the final-state tracks against the decay descriptor. 'assigned'
+  // holds (charge, |PDG ID|) for each final-state track, ordered as the daughters of the descriptor: the tracks of each
+  // intermediate state in turn, then the tracks coming straight from the mother. Within one parent the tracks can be in
+  // any order, as the PID permutations are tried per track. Either every charge is as in the descriptor or, if the
+  // charge conjugate is requested, every charge is flipped. Mixing the two (e.g. Lambda0 -> p- pi+ in
+  // Xi- -> Lambda0 pi-) is rejected.
+  auto finalStateMatchesDecay = [this](const std::vector<std::pair<int, int>> &assigned)
+  {
+    if (assigned.size() != m_config.daughterNames.size() || m_config.daughterCharges.size() != m_config.daughterNames.size())
+    {
+      return true;  // The descriptor is not available in the form needed, do not reject anything
+    }
+
+    std::vector<unsigned int> groupSizes;
+    unsigned int tracksFromIntermediates = 0;
+    for (int i = 0; i < m_config.numIntermediateStates && i < (int) m_config.numTracksFromIntermediate.size(); ++i)
+    {
+      groupSizes.push_back(m_config.numTracksFromIntermediate[i]);
+      tracksFromIntermediates += m_config.numTracksFromIntermediate[i];
+    }
+    if (tracksFromIntermediates < assigned.size())
+    {
+      groupSizes.push_back(assigned.size() - tracksFromIntermediates);
+    }
+
+    bool matchesDescriptor = true;
+    bool matchesConjugate = m_config.chargeConjugate;
+    unsigned int first = 0;
+    for (const auto &size : groupSizes)
+    {
+      std::vector<std::pair<int, int>> expected;
+      std::vector<std::pair<int, int>> expectedConjugate;
+      std::vector<std::pair<int, int>> found;
+      for (unsigned int i = first; i < first + size && i < assigned.size(); ++i)
+      {
+        const int absPDG = std::abs(KFParticle_util::getParticleID(m_config.daughterNames[i]));
+        expected.emplace_back(m_config.daughterCharges[i], absPDG);
+        expectedConjugate.emplace_back(-m_config.daughterCharges[i], absPDG);
+        found.push_back(assigned[i]);
+      }
+      std::sort(expected.begin(), expected.end());
+      std::sort(expectedConjugate.begin(), expectedConjugate.end());
+      std::sort(found.begin(), found.end());
+
+      matchesDescriptor = matchesDescriptor && (found == expected);
+      matchesConjugate = matchesConjugate && (found == expectedConjugate);
+      first += size;
+    }
+
+    return matchesDescriptor || matchesConjugate;
+  };
+
   // Every combination of one candidate per intermediate (each list is non-empty, see above), the last intermediate fastest
   std::vector<unsigned int> matchIterators(m_config.numIntermediateStates, 0);
   do
@@ -305,7 +369,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
       std::erase_if(goodTrackIndexAdv_withoutIntermediates, [&](int index)
                     { return intermediateTrackIds.contains(daughterParticlesAdv[index].Id()); });
 
-      listOfTracksToAppend = appendTracksToIntermediates(eventData, motherDecayProducts.data(), daughterParticlesAdv, goodTrackIndexAdv_withoutIntermediates, num_remaining_tracks);
+      listOfTracksToAppend = appendTracksToIntermediates(motherDecayProducts.data(), daughterParticlesAdv, goodTrackIndexAdv_withoutIntermediates, num_remaining_tracks, primaryVerticesAdv);
     }
     else
     {
@@ -327,10 +391,10 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
       }
       for (auto &uniqueCombination : uniqueCombinations)
       {
-        for (const auto &i_pv : eventData.primaryVertices)
+        for (const auto &i_pv : primaryVerticesAdv)
         {
           auto [candidate, isGood] = getCombination(motherDecayProducts.data(), uniqueCombination.data(), i_pv,
-                                                    false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, requiredChargeMassSum, eventData);
+                                                    false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, requiredChargeMassSum, topNode);
 
           if (isGood)
           {
@@ -354,10 +418,7 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
           if (isGood)
           {
             goodCandidates.push_back(candidate);
-            if (m_config.constrainToPrimaryVertex)
-            {
-              goodVertex.push_back(i_pv.vertex);
-            }
+            goodVertex.push_back(i_pv);  // one per candidate, as selectBestCombination indexes it alongside goodCandidates
             for (int k = 0; k < m_config.numIntermediateStates; ++k)
             {
               goodIntermediates[k].push_back(motherDecayProducts[k]);
@@ -418,8 +479,9 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
                                                        std::vector<std::vector<KFParticle>> &selectedDaughtersCand,
                                                        const std::vector<KFParticle> &daughterParticlesCand,
                                                        const std::vector<std::vector<int>> &goodTracksThatMeetCand,
+                                                       const std::vector<KFParticle> &primaryVerticesCand,
                                                        int n_track_start, int n_track_stop,
-                                                       bool isIntermediate, int intermediateNumber, bool constrainMass, KFParticle_eventData &eventData) const
+                                                       bool isIntermediate, int intermediateNumber, bool constrainMass, PHCompositeNode *topNode)
 {
   int nTracks = n_track_stop - n_track_start;
   std::vector<std::vector<int>> uniqueCombinations = findUniqueDaughterCombinations(n_track_start, n_track_stop);
@@ -444,19 +506,19 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
 
     for (auto &uniqueCombination : uniqueCombinations)  // Loop over unique track PID assignments
     {
-      for (const auto &pv : eventData.primaryVertices)  // Loop over all PVs in the event
+      for (const auto &pv : primaryVerticesCand)  // Loop over all PVs in the event
       {
         int *PDGIDofFirstParticleInCombination = uniqueCombination.data();
         auto [candidate, isGood] = getCombination(daughterTracks.data(), PDGIDofFirstParticleInCombination, pv,
-                                                  isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, eventData);
+                                                  isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, topNode);
         if (isIntermediate && isGood)
         {
           float min_PV_dca = 0;
           float min_PV_dca_stddev = 0;
           float min_PV_dca_xy = 0;
           float min_PV_dca_stddev_xy = 0;
-          calcMinPV_DCA(eventData, candidate, min_PV_dca, min_PV_dca_stddev);
-          calcMinPV_DCA(eventData, candidate, min_PV_dca_xy, min_PV_dca_stddev_xy, false);
+          calcMinPV_DCA(candidate, primaryVerticesCand, min_PV_dca, min_PV_dca_stddev);
+          calcMinPV_DCA(candidate, primaryVerticesCand, min_PV_dca_xy, min_PV_dca_stddev_xy, false);
           const int n = intermediateNumber;
           isGood = KFParticle_util::isInRange(m_config.intermediateMinPVDCA[n], min_PV_dca, m_config.intermediateMaxPVDCA[n]) &&
                    KFParticle_util::isInRange(m_config.intermediateMinPVDCAStdDev[n], min_PV_dca_stddev, m_config.intermediateMaxPVDCAStdDev[n]) &&
@@ -467,7 +529,7 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
         if (isGood)
         {
           goodCandidates.push_back(candidate);
-          goodVertex.push_back(pv.vertex);
+          goodVertex.push_back(pv);
           for (int i = 0; i < nTracks; ++i)
           {
             goodDaughters[i].push_back(withAssignedPID(daughterTracks[i], PDGIDofFirstParticleInCombination[i]));
@@ -558,58 +620,4 @@ std::vector<std::vector<int>> KFParticle_eventReconstruction::findUniqueDaughter
   KFParticle_util::removeDuplicates(uniqueCombinations);
 
   return uniqueCombinations;
-}
-
-/*
- *  Checks the charge and the particle species given to the final-state tracks of a decay with intermediate states
- *  against the decay descriptor. 'assigned' holds (charge, |PDG ID|) for each final-state track, ordered as the
- *  daughters of the descriptor: the tracks of each intermediate state in turn, then the tracks coming straight from
- *  the mother. Within one parent the tracks can be in any order, as the PID permutations are tried per track.
- *  Either every charge is as in the descriptor or, if the charge conjugate is requested, every charge is flipped.
- *  Mixing the two (e.g. Lambda0 -> p- pi+ in Xi- -> Lambda0 pi-) is rejected.
- */
-bool KFParticle_eventReconstruction::finalStateMatchesDecay(const std::vector<std::pair<int, int>> &assigned) const
-{
-  if (assigned.size() != m_config.daughterNames.size() || m_config.daughterCharges.size() != m_config.daughterNames.size())
-  {
-    return true;  // The descriptor is not available in the form needed, do not reject anything
-  }
-
-  std::vector<unsigned int> groupSizes;
-  unsigned int tracksFromIntermediates = 0;
-  for (int i = 0; i < m_config.numIntermediateStates && i < (int) m_config.numTracksFromIntermediate.size(); ++i)
-  {
-    groupSizes.push_back(m_config.numTracksFromIntermediate[i]);
-    tracksFromIntermediates += m_config.numTracksFromIntermediate[i];
-  }
-  if (tracksFromIntermediates < assigned.size())
-  {
-    groupSizes.push_back(assigned.size() - tracksFromIntermediates);
-  }
-
-  bool matchesDescriptor = true;
-  bool matchesConjugate = m_config.chargeConjugate;
-  unsigned int first = 0;
-  for (const auto &size : groupSizes)
-  {
-    std::vector<std::pair<int, int>> expected;
-    std::vector<std::pair<int, int>> expectedConjugate;
-    std::vector<std::pair<int, int>> found;
-    for (unsigned int i = first; i < first + size && i < assigned.size(); ++i)
-    {
-      const int absPDG = std::abs(KFParticle_util::getParticleID(m_config.daughterNames[i]));
-      expected.emplace_back(m_config.daughterCharges[i], absPDG);
-      expectedConjugate.emplace_back(-m_config.daughterCharges[i], absPDG);
-      found.push_back(assigned[i]);
-    }
-    std::sort(expected.begin(), expected.end());
-    std::sort(expectedConjugate.begin(), expectedConjugate.end());
-    std::sort(found.begin(), found.end());
-
-    matchesDescriptor = matchesDescriptor && (found == expected);
-    matchesConjugate = matchesConjugate && (found == expectedConjugate);
-    first += size;
-  }
-
-  return matchesDescriptor || matchesConjugate;
 }
