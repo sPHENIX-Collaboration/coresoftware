@@ -17,6 +17,9 @@
 
 #include <fun4allraw/MvtxRawDefs.h>
 
+#include <cdbobjects/CDBTTree.h>
+#include <ffamodules/CDBInterface.h>
+
 #include <intt/CylinderGeomIntt.h>
 
 #include <g4detectors/PHG4CylinderGeom.h>
@@ -143,12 +146,63 @@ int PHActsSiliconSeeding::InitRun(PHCompositeNode *topNode)
   {
     m_strobeWidth = defaultStrobe * 10;
   }
+
+  loadBeamSpot(runnumber);
   if (createNodes(topNode) != Fun4AllReturnCodes::EVENT_OK)
   {
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+void PHActsSiliconSeeding::loadBeamSpot(int runnumber)
+{
+  // start every run from the default, so a run without a payload never keeps
+  // the beam spot of the previous run
+  m_beamSpotx = m_beamSpotxDefault;
+  m_beamSpoty = m_beamSpotyDefault;
+  std::string source = "default";
+
+  if (m_beamSpotFromCDB)
+  {
+    std::string url;
+    if (m_beamSpotCDBName.ends_with(".root"))
+    {
+      url = m_beamSpotCDBName;
+    }
+    else
+    {
+      url = CDBInterface::instance()->getUrl(m_beamSpotCDBName);
+    }
+
+    if (url.empty())
+    {
+      source = "default, no " + m_beamSpotCDBName + " payload for this run";
+    }
+    else
+    {
+      CDBTTree cdbtree(url);
+      cdbtree.LoadCalibrations();
+      const float x = cdbtree.GetSingleFloatValue("beamspot_x");
+      const float y = cdbtree.GetSingleFloatValue("beamspot_y");
+      if (std::isfinite(x) && std::isfinite(y))
+      {
+        m_beamSpotx = x;
+        m_beamSpoty = y;
+        source = url;
+      }
+      else
+      {
+        std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url
+                  << ", using the default beam spot" << std::endl;
+        source = "default, payload without beamspot_x / beamspot_y";
+      }
+    }
+  }
+
+  std::cout << Name() << ": run " << runnumber << " beam spot (x, y) = ("
+            << m_beamSpotx << ", " << m_beamSpoty << ") cm from " << source << std::endl;
 }
 
 int PHActsSiliconSeeding::process_event(PHCompositeNode *topNode)
