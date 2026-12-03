@@ -93,9 +93,12 @@ int TriggerDSTSkimmer::process_event(PHCompositeNode *topNode)
       std::cout << "TriggerDSTSkimmer::process_event - Error - Can't find CentralityInfo node therefore no centrality selection can be made" << std::endl;
       return Fun4AllReturnCodes::ABORTEVENT;
     }
-    // centile in [0.01, 1], NaN without a centrality (fails both comparisons)
-    float centrality = centinfo->get_centile(CentralityInfo::PROP::mbd_NS) * 100;
-    if (!(centrality > m_centrality_min && centrality <= m_centrality_max))
+    if (!centinfo->has_centrality_bin(CentralityInfo::PROP::mbd_NS))
+    {
+      return Fun4AllReturnCodes::ABORTEVENT;
+    }
+    const int centbin = centinfo->get_centrality_bin(CentralityInfo::PROP::mbd_NS);
+    if (!(centbin > m_centrality_min && centbin <= m_centrality_max))
     {
       return Fun4AllReturnCodes::ABORTEVENT;
     }
