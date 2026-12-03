@@ -200,16 +200,20 @@ struct KFParticle_Config
   float emcalDZCutLow = -10;
   float emcalDZCutHigh = 10;
 
-  // Track-HCal matching: the closest cluster above the energy cut with |dphi| and |dz| below the cuts.
-  // The dphi and dz cuts are not tuned for the HCals yet (same values as the EMCal cuts)
+  // Track-HCal matching, the same method as the EMCal. The dphi and dz windows are not tuned for the HCals yet
+  // (same values as the EMCal ones)
   float ihcalRadius = 117;  // radius of the track state used for the match
   float ihcalEnergyLowCut = 0.01;
-  float ihcalDPhiCut = 0.15;
-  float ihcalDZCut = 10;
+  float ihcalDPhiCutLow = -0.15;
+  float ihcalDPhiCutHigh = 0.15;
+  float ihcalDZCutLow = -10;
+  float ihcalDZCutHigh = 10;
   float ohcalRadius = 177.423;
   float ohcalEnergyLowCut = 0.01;
-  float ohcalDPhiCut = 0.15;
-  float ohcalDZCut = 10;
+  float ohcalDPhiCutLow = -0.15;
+  float ohcalDPhiCutHigh = 0.15;
+  float ohcalDZCutLow = -10;
+  float ohcalDZCutHigh = 10;
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECONFIG_H

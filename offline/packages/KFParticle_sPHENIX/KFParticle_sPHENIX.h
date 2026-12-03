@@ -385,12 +385,16 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   // Track-to-HCal matching
   void set_ihcal_radius_user(float set_variable) { m_config.ihcalRadius = set_variable; }
   void set_ihcal_e_low_cut(float set_variable) { m_config.ihcalEnergyLowCut = set_variable; }
-  void set_ihcal_dphi_cut(float set_variable) { m_config.ihcalDPhiCut = set_variable; }
-  void set_ihcal_dz_cut(float set_variable) { m_config.ihcalDZCut = set_variable; }
+  void set_ihcal_dphi_cut_low(float set_variable) { m_config.ihcalDPhiCutLow = set_variable; }
+  void set_ihcal_dphi_cut_high(float set_variable) { m_config.ihcalDPhiCutHigh = set_variable; }
+  void set_ihcal_dz_cut_low(float set_variable) { m_config.ihcalDZCutLow = set_variable; }
+  void set_ihcal_dz_cut_high(float set_variable) { m_config.ihcalDZCutHigh = set_variable; }
   void set_ohcal_radius_user(float set_variable) { m_config.ohcalRadius = set_variable; }
   void set_ohcal_e_low_cut(float set_variable) { m_config.ohcalEnergyLowCut = set_variable; }
-  void set_ohcal_dphi_cut(float set_variable) { m_config.ohcalDPhiCut = set_variable; }
-  void set_ohcal_dz_cut(float set_variable) { m_config.ohcalDZCut = set_variable; }
+  void set_ohcal_dphi_cut_low(float set_variable) { m_config.ohcalDPhiCutLow = set_variable; }
+  void set_ohcal_dphi_cut_high(float set_variable) { m_config.ohcalDPhiCutHigh = set_variable; }
+  void set_ohcal_dz_cut_low(float set_variable) { m_config.ohcalDZCutLow = set_variable; }
+  void set_ohcal_dz_cut_high(float set_variable) { m_config.ohcalDZCutHigh = set_variable; }
 
   void bunchCrossingZeroOnly(bool bcZeroOnly = true) { m_config.bunchCrossingZeroOnly = bcZeroOnly; }
 
