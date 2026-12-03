@@ -375,7 +375,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void get_dEdx_info(bool set_variable = true) { m_config.dEdxInfo = set_variable; }
 
   // Track-to-EMCal matching
-  void setVerbosityTrack2Calo(int verb) { m_config.track2CaloVerbosity = verb; }
   void set_emcal_radius_user(float set_variable) { m_config.emcalRadius = set_variable; }
   void set_emcal_e_low_cut(float set_variable) { m_config.emcalEnergyLowCut = set_variable; }
   void set_dphi_cut_low(float set_variable) { m_config.emcalDPhiCutLow = set_variable; }

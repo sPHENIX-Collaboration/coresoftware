@@ -191,7 +191,6 @@ struct KFParticle_Config
   std::string magFieldFile = "FIELDMAP_TRACKING";  // file path or CDB tag; getField() replaces a tag with the resolved path
 
   // Track-EMCal matching
-  int track2CaloVerbosity = 0;
   float emcalRadius = 100.70;     // radius of the track state used for the match
   float emcalEnergyLowCut = 0.2;  // minimum cluster energy
   float emcalDPhiCutLow = -0.15;

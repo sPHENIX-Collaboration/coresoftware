@@ -209,11 +209,13 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
       warnIfMissing("GlobalVertexMap", m_config.globalVertexMapNode);
     }
   }
-  if (nTuple && m_config.caloInfo)  // EMCal only; the HCal reads are unused
+  if (nTuple && m_config.caloInfo)  // the HCal geometry reads are unused
   {
     warnIfMissing("RawClusterContainer", m_config.emcalClusterNode);
     warnIfMissing("RawTowerGeomContainer", m_config.emcalGeometryNode);
     warnIfMissing("TowerInfoContainer", m_config.emcalTowerNode);
+    warnIfMissing("RawClusterContainer", m_config.ihcalClusterNode);
+    warnIfMissing("RawClusterContainer", m_config.ohcalClusterNode);
   }
   if (nTuple && (m_config.triggerInfo || notQuiet))  // the trigger branches need it; otherwise only the BCO
   {

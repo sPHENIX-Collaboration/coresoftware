@@ -27,6 +27,7 @@
 #include <iterator>   // for end, begin
 #include <map>        // for _Rb_tree_iterator, map
 #include <memory>     // for allocator_traits<>::va...
+#include <optional>
 #include <utility>    // for pair
 
 void KFParticle_caloInfo::initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number)
@@ -137,17 +138,12 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   // Radii for track projections
   const double caloRadiusEMCal = m_config.emcalRadius;  // Use function set_emcal_radius_user(float set_variable) to set this in your Fun4All macro
 
-  // Create variables and containers etc.
-  bool is_match;
-  int index;
-  RawCluster *cluster;
-
   // EMCAL******************************************************
   // Get state
   SvtxTrackState *thisState = track->get_state(caloRadiusEMCal);
 
   // Print out additional track states with high verbosity:
-  if(m_config.track2CaloVerbosity > 10 && thisState != nullptr)
+  if(m_config.verbosity > 10 && thisState != nullptr)
   {
     thisState->identify();
     std::cout << "size states " << track->size_states() << std::endl;
@@ -164,53 +160,26 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     // clustersEM->identify();
   }
 
-  // Declare variables:
-  // Track
-  float _track_phi_emc = std::numeric_limits<float>::quiet_NaN();
-  float _track_eta_emc = std::numeric_limits<float>::quiet_NaN();
-  float _track_x_emc = std::numeric_limits<float>::quiet_NaN();
-  float _track_y_emc = std::numeric_limits<float>::quiet_NaN();
-  float _track_z_emc = std::numeric_limits<float>::quiet_NaN();
-
-  // Projected track state info
-  float projection_x_emc = std::numeric_limits<float>::quiet_NaN();
-  float projection_y_emc = std::numeric_limits<float>::quiet_NaN();
+  // Projected track state info, in detector coordinates i.e. wrt (0,0,0).
+  // These are to be stored in nTuple -- not used in any calculations
   float projection_z_emc = std::numeric_limits<float>::quiet_NaN();
   float projection_phi_emc = std::numeric_limits<float>::quiet_NaN();
   float projection_eta_emc = std::numeric_limits<float>::quiet_NaN();
 
-  // Basic EMCal vectors
-  std::vector<float> v_emcal_clusE;
-  std::vector<float> v_emcal_dphi;
-  std::vector<float> v_emcal_deta;
-  std::vector<float> v_emcal_dr;
-  std::vector<float> v_emcal_dz;
-
-  // cluster prob (from RawClusterV1, cluster template probability for EM shower
-  /* as per John H. can be used as a cut to improve electron/photon signal purity in EMCAL */
-  std::vector<float> v_emcal_cluster_prob;
-
-  // Detailed Calo Info vectors
-  std::vector<float> v_projection_z_emc;
-  std::vector<float> v_projection_phi_emc;
-  std::vector<float> v_projection_eta_emc;
-  std::vector<float> v_emcal_cluster_z;
-  std::vector<float> v_emcal_cluster_eta;
-  std::vector<float> v_emcal_cluster_phi;
-  std::vector<float> v_emcal_nTowers;
-  std::vector<float> v_emcal_chi2;
-
-  // 5x5 cell info
-  RawClusterDefs::keytype _clus_key;
-  std::vector<RawClusterDefs::keytype> v_clus_key;
-  std::vector<unsigned int> v_detector_emcal_5x5Cell_Phi;
-  std::vector<unsigned int> v_detector_emcal_5x5Cell_Eta;
-  std::vector<float> v_detector_emcal_5x5Cell_E;
-
-
-  // Set variables for matching
-  is_match = false;
-  index = -1;
+  // The closest cluster (smallest dr = sqrt((R*dphi)^2 + dz^2)) among those passing the energy, dphi and dz cuts;
+  // the first of equally close clusters wins
+  struct EmcalCandidate
+  {
+    float energy, dphi, deta, dz;
+    // cluster prob (from RawClusterV1, cluster template probability for EM shower
+    /* as per John H. can be used as a cut to improve electron/photon signal purity in EMCAL */
+    float prob;
+    float clusterZ, clusterEta, clusterPhi;  // In detector coordinates!!! Not wrt to the PV. It is wrt (0,0,0)
+    unsigned int nTowers;
+    float chi2;
+    RawClusterDefs::keytype key;  // used later in Get5x5CellInfo()
+  };
+  std::optional<EmcalCandidate> best;
 
   // If the state exists, start matching process
   if (thisState != nullptr){
@@ -221,31 +190,23 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     float vz = vertex_in.GetZ();
 
     // Track state kinematics
-    _track_x_emc = thisState->get_x() - vx;
-    _track_y_emc = thisState->get_y() - vy;
-    _track_z_emc = thisState->get_z() - vz;
-    _track_phi_emc = std::atan2(_track_y_emc, _track_x_emc);
-    _track_eta_emc = std::asinh(_track_z_emc / std::sqrt((_track_x_emc * _track_x_emc) + (_track_y_emc * _track_y_emc)));
+    const float _track_x_emc = thisState->get_x() - vx;
+    const float _track_y_emc = thisState->get_y() - vy;
+    const float _track_z_emc = thisState->get_z() - vz;
+    const float _track_phi_emc = std::atan2(_track_y_emc, _track_x_emc);
+    const float _track_eta_emc = std::asinh(_track_z_emc / std::sqrt((_track_x_emc * _track_x_emc) + (_track_y_emc * _track_y_emc)));
 
-    // Same quantities as above but in detector coordinates i.e. wrt (0,0,0);
-    // There are to be stored in nTuple -- not used in any calculations
-    projection_x_emc = thisState->get_x();
-    projection_y_emc = thisState->get_y();
+    // Same quantities as above but in detector coordinates
+    const float projection_x_emc = thisState->get_x();
+    const float projection_y_emc = thisState->get_y();
     projection_z_emc = thisState->get_z();
     projection_phi_emc = std::atan2(projection_y_emc, projection_x_emc);
     projection_eta_emc = std::asinh(projection_z_emc / std::sqrt((projection_x_emc * projection_x_emc) + (projection_y_emc * projection_y_emc)));
 
-
-    // Create objects, containers, iterators for clusters
-    cluster = nullptr;
-    RawClusterContainer::Range begin_end_EMC = clustersEM->getClusters();
-    RawClusterContainer::Iterator clusIter_EMC;
-
-    // Loop over the EMCal clusters
-    for (clusIter_EMC = begin_end_EMC.first; clusIter_EMC != begin_end_EMC.second; ++clusIter_EMC)
+    float bestDr = 99999;  // a cluster this far away is never chosen
+    for (const auto &[key, cluster] : clustersEM->getClustersMap())
     {
       // Get cluster with respect to PV, not (0,0,0)
-      cluster = clusIter_EMC->second;
       CLHEP::Hep3Vector v_vertex;
       v_vertex.set(vx, vy, vz);
       CLHEP::Hep3Vector E_vec_cluster = RawClusterUtility::GetEVec(*cluster, v_vertex);
@@ -284,41 +245,8 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       float dr = std::sqrt((tmparg * tmparg) + (dz * dz));  // sqrt((R*dphi)^2 + (dz)^2
       // float dr = sqrt((dphi*dphi + deta*deta)); //previous version
 
-      // Get detailed Calo Info
-      unsigned int _emcal_nTowers = cluster->getNTowers();
-      float _emcal_chi2 = cluster->get_chi2();
-      _clus_key = cluster->get_id();
-      float detectorcoordinates_emcal_x = cluster->get_x(); // In detector coordinates!!! Not wrt to the PV. It is wrt (0,0,0)
-      float detectorcoordinates_emcal_y = cluster->get_y();
-      float detectorcoordinates_emcal_z = cluster->get_z();
-      float detectorcoordinates_emcal_phi = std::atan2(detectorcoordinates_emcal_y, detectorcoordinates_emcal_x);
-      float arg = (detectorcoordinates_emcal_x * detectorcoordinates_emcal_x) + (detectorcoordinates_emcal_y * detectorcoordinates_emcal_y);
-      float detectorcoordinates_emcal_eta = std::asinh(detectorcoordinates_emcal_z / std::sqrt(arg));
-
-
-      // Add potential match's information to vectors
-      // Basic info
-      v_emcal_clusE.push_back(cluster_energy);
-      v_emcal_dphi.push_back(dphi);
-      v_emcal_dz.push_back(dz);
-      v_emcal_deta.push_back(deta);
-      v_emcal_dr.push_back(dr);
-      v_emcal_cluster_prob.push_back( cluster->get_prob() );
-
-      // Detailed Calo Info
-      v_emcal_cluster_z.push_back(detectorcoordinates_emcal_z);
-      v_emcal_cluster_eta.push_back(detectorcoordinates_emcal_eta);
-      v_emcal_cluster_phi.push_back(detectorcoordinates_emcal_phi);
-      v_emcal_nTowers.push_back(_emcal_nTowers);
-      v_emcal_chi2.push_back(_emcal_chi2);
-
-      // 5x5 call -- key used later in Get5x5CellInfo()
-      v_clus_key.push_back(_clus_key);
-
-      is_match = true;
-
       // Print outs
-      if(m_config.track2CaloVerbosity > 5)
+      if(m_config.verbosity > 5)
       {
         std::cout << "**********DELTA INFORMATION************" << std::endl;
         std::cout << "dphi = " << dphi << std::endl;
@@ -327,25 +255,36 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
         std::cout << "dr =   " << dr <<   std::endl;
         std::cout << "****************************************" << std::endl;
       }
-    }
 
-    // Find the closest match from all potential matches
-    if (is_match)
-    {
-      float tmp = 99999;
-      for (long unsigned int i = 0; i < v_emcal_dr.size(); i++)
+      if (!(dr < bestDr))
       {
-        if (v_emcal_dr[i] < tmp)
-        {
-          index = i;
-          tmp = v_emcal_dr[i];
-        }
+        continue;
       }
+      bestDr = dr;
+
+      // Detailed Calo Info
+      const float detectorcoordinates_emcal_x = cluster->get_x();
+      const float detectorcoordinates_emcal_y = cluster->get_y();
+      const float detectorcoordinates_emcal_z = cluster->get_z();
+      const float arg = (detectorcoordinates_emcal_x * detectorcoordinates_emcal_x) + (detectorcoordinates_emcal_y * detectorcoordinates_emcal_y);
+      best = EmcalCandidate{
+          .energy = cluster_energy,
+          .dphi = dphi,
+          .deta = deta,
+          .dz = dz,
+          .prob = cluster->get_prob(),
+          .clusterZ = detectorcoordinates_emcal_z,
+          .clusterEta = std::asinh(detectorcoordinates_emcal_z / std::sqrt(arg)),
+          .clusterPhi = std::atan2(detectorcoordinates_emcal_y, detectorcoordinates_emcal_x),
+          .nTowers = static_cast<unsigned int>(cluster->getNTowers()),
+          .chi2 = cluster->get_chi2(),
+          .key = cluster->get_id(),
+      };
     }
   }
   // Save values to the branches!
   // If no match:
-  if (index == -1)
+  if (!best)
   {
     // Basic info
     detector_emcal_deltaz[daughter_id] = std::numeric_limits<float>::quiet_NaN();
@@ -384,8 +323,11 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     // Grab 3x3 and 5x5 energies & cell info from around the cluster center using the cluster key
     float energy_3x3 = 0;
     float energy_5x5 = 0;
+    std::vector<unsigned int> v_detector_emcal_5x5Cell_Phi;
+    std::vector<unsigned int> v_detector_emcal_5x5Cell_Eta;
+    std::vector<float> v_detector_emcal_5x5Cell_E;
     Get5x5CellInfo(
-      v_clus_key[index],
+      best->key,
       energy_3x3,
       energy_5x5,
       v_detector_emcal_5x5Cell_Phi,
@@ -395,13 +337,13 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
 
     // Now fill the arrays
     // Basic info
-    detector_emcal_deltaphi[daughter_id] = v_emcal_dphi[index];
-    detector_emcal_deltaeta[daughter_id] = v_emcal_deta[index];
-    detector_emcal_deltaz[daughter_id] = v_emcal_dz[index];
+    detector_emcal_deltaphi[daughter_id] = best->dphi;
+    detector_emcal_deltaeta[daughter_id] = best->deta;
+    detector_emcal_deltaz[daughter_id] = best->dz;
     detector_emcal_energy_3x3[daughter_id] = energy_3x3;
     detector_emcal_energy_5x5[daughter_id] = energy_5x5;
-    detector_emcal_cluster_energy[daughter_id] = v_emcal_clusE[index];
-    detector_emcal_cluster_prob[daughter_id] = v_emcal_cluster_prob[index];
+    detector_emcal_cluster_energy[daughter_id] = best->energy;
+    detector_emcal_cluster_prob[daughter_id] = best->prob;
 
     // Detailed Calo
     if (m_config.detailedCalorimetry)
@@ -409,11 +351,11 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       detector_emcal_projection_z[daughter_id] = projection_z_emc;
       detector_emcal_projection_eta[daughter_id] = projection_eta_emc;
       detector_emcal_projection_phi[daughter_id] = projection_phi_emc;
-      detector_emcal_cluster_z[daughter_id] = v_emcal_cluster_z[index];
-      detector_emcal_cluster_eta[daughter_id] = v_emcal_cluster_eta[index];
-      detector_emcal_cluster_phi[daughter_id] = v_emcal_cluster_phi[index];
-      detector_emcal_ntowers[daughter_id] = v_emcal_nTowers[index];
-      detector_emcal_chi2[daughter_id] = v_emcal_chi2[index];
+      detector_emcal_cluster_z[daughter_id] = best->clusterZ;
+      detector_emcal_cluster_eta[daughter_id] = best->clusterEta;
+      detector_emcal_cluster_phi[daughter_id] = best->clusterPhi;
+      detector_emcal_ntowers[daughter_id] = best->nTowers;
+      detector_emcal_chi2[daughter_id] = best->chi2;
     }
 
     // 5x5 cell
@@ -430,296 +372,113 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
 
   // HCAL*******************************************************
 
-  // INNER
-  /*
-  std::cout << "Starting IHCAL-track matching!" << std::endl;
-
-  // Track projection
-  thisState = nullptr;
-  thisState = track->get_state(caloRadiusIHCal);
-  float _track_phi_ihc = std::numeric_limits<float>::quiet_NaN();
-  float _track_eta_ihc = std::numeric_limits<float>::quiet_NaN();
-  float _track_x_ihc = std::numeric_limits<float>::quiet_NaN();
-  float _track_y_ihc = std::numeric_limits<float>::quiet_NaN();
-  float _track_z_ihc = std::numeric_limits<float>::quiet_NaN();
-
-  // IHCal variables and vectors
-  float _ihcal_phi = std::numeric_limits<float>::quiet_NaN();
-  float _ihcal_eta = std::numeric_limits<float>::quiet_NaN();
-  float _ihcal_x = std::numeric_limits<float>::quiet_NaN();
-  float _ihcal_y = std::numeric_limits<float>::quiet_NaN();
-  float _ihcal_z = std::numeric_limits<float>::quiet_NaN();
-  float _ihcal_3x3 = std::numeric_limits<float>::quiet_NaN();
-  //float _ihcal_5x5 = std::numeric_limits<float>::quiet_NaN();
-  float _ihcal_clusE = std::numeric_limits<float>::quiet_NaN();
-  radius_scale = std::numeric_limits<float>::quiet_NaN();
-  std::vector<float> v_ihcal_phi;
-  std::vector<float> v_ihcal_eta;
-  std::vector<float> v_ihcal_x;
-  std::vector<float> v_ihcal_y;
-  std::vector<float> v_ihcal_z;
-  std::vector<float> v_ihcal_dphi;
-  std::vector<float> v_ihcal_deta;
-  std::vector<float> v_ihcal_dr;
-  std::vector<float> v_ihcal_3x3;
-  //std::vector<float> v_ihcal_5x5;
-  std::vector<float> v_ihcal_clusE;
-
-  if(thisState != nullptr){
-
-  // Reset variables for matching
-  is_match = false;
-  index = -1;
-
-  _track_phi_ihc = atan2(thisState->get_y(), thisState->get_x());
-  _track_eta_ihc = asinh(thisState->get_z()/sqrt(thisState->get_x()*thisState->get_x() + thisState->get_y()*thisState->get_y()));
-  _track_x_ihc = thisState->get_x();
-  _track_y_ihc = thisState->get_y();
-  _track_z_ihc = thisState->get_z();
-
-
-  // Create objects, containers, iterators for clusters
-  cluster = nullptr;
-  RawClusterContainer::Range begin_end_IHC = clustersIH->getClusters();
-  RawClusterContainer::Iterator clusIter_IHC;
-
-  // Loop over the IHCal clusters
-  for (clusIter_IHC = begin_end_IHC.first; clusIter_IHC != begin_end_IHC.second; ++clusIter_IHC)
+  // Track-HCal matching: the closest cluster in (dphi, deta) among those above the energy cut with |dphi| and |dz|
+  // below the cuts, using the track state at the calorimeter radius. NaN if the track has no state there, the cluster
+  // node is missing, or no cluster passes
+  struct HcalMatch
   {
-
-  // Minimum energy cut
-  cluster = clusIter_IHC->second;
-  if(cluster->get_energy() < m_ihcal_e_low_cut)
+    float deltaPhi = std::numeric_limits<float>::quiet_NaN();
+    float deltaEta = std::numeric_limits<float>::quiet_NaN();
+    float clusterEnergy = std::numeric_limits<float>::quiet_NaN();
+  };
+  auto matchHcal = [&](const std::string &name, float radius, float energyLowCut, RawClusterContainer *clusters)
   {
-  continue;
-  }
+    HcalMatch match;
+    if (m_config.verbosity > 5)
+    {
+      std::cout << "Starting " << name << "-track matching!" << std::endl;
+    }
 
-  std::cout << "Found a cluster about threshhold energy!" << std::endl;
+    // Track projection
+    SvtxTrackState *state = track->get_state(radius);
+    if (state == nullptr || clusters == nullptr)
+    {
+      return match;
+    }
+    const float trackX = state->get_x();
+    const float trackY = state->get_y();
+    const float trackZ = state->get_z();
+    const float trackPhi = std::atan2(trackY, trackX);
+    const float trackEta = std::asinh(trackZ / std::sqrt(trackX * trackX + trackY * trackY));
 
-  // Get cluster information
-  _ihcal_phi = atan2(cluster->get_y(), cluster->get_x());
-  _ihcal_eta = asinh(cluster->get_z()/sqrt(cluster->get_x()*cluster->get_x() + cluster->get_y()*cluster->get_y()));
-  _ihcal_x = cluster->get_x();
-  _ihcal_y = cluster->get_y();
-  radius_scale = m_ihcal_radius_user / sqrt(_ihcal_x*_ihcal_x+_ihcal_y*_ihcal_y);
-  _ihcal_z = radius_scale*cluster->get_z();
-  // _ihcal_3x3 = get_e3x3(cluster, _towersIH, 0); //1 for ihcal
-  // _ihcal_5x5 = get_e5x5(cluster, _towersIH, 0); //1 for ihcal
-  _ihcal_3x3 = std::numeric_limits<float>::quiet_NaN();
-  _ihcal_5x5 = std::numeric_limits<float>::quiet_NaN();
-  _ihcal_clusE = cluster->get_energy();
+    struct Candidate
+    {
+      float phi, eta, x, y, z, dphi, deta, energy;
+    };
+    std::optional<Candidate> best;
+    float bestDr = 99999;  // a cluster this far away is never chosen
+    for (const auto &[key, hcalCluster] : clusters->getClustersMap())
+    {
+      // Minimum energy cut
+      if (hcalCluster->get_energy() < energyLowCut)
+      {
+        continue;
+      }
+      if (m_config.verbosity > 10)
+      {
+        std::cout << "Found a cluster about threshhold energy!" << std::endl;
+      }
 
+      // Cluster position, with z scaled to the matching radius
+      Candidate candidate{};
+      candidate.x = hcalCluster->get_x();
+      candidate.y = hcalCluster->get_y();
+      candidate.phi = std::atan2(candidate.y, candidate.x);
+      candidate.eta = std::asinh(hcalCluster->get_z() / std::sqrt(candidate.x * candidate.x + candidate.y * candidate.y));
+      const float radiusScale = radius / std::sqrt(candidate.x * candidate.x + candidate.y * candidate.y);
+      candidate.z = radiusScale * hcalCluster->get_z();
+      // _ihcal_3x3 = get_e3x3(cluster, _towersIH, 0); //1 for ihcal
+      // _ihcal_5x5 = get_e5x5(cluster, _towersIH, 0); //1 for ihcal
+      // _ohcal_3x3 = get_e3x3(cluster, _towersOH, 0); //2 for ohcal
+      // _ohcal_5x5 = get_e5x5(cluster, _towersOH, 0); //2 for ohcal
+      candidate.energy = hcalCluster->get_energy();
 
-  // Variables to determine potential matches
-  float dphi = abs(PiRange(_track_phi_ihc - _ihcal_phi));
-  float dz = abs(_track_z_ihc - _ihcal_z);
-  float deta = abs(_ihcal_eta - _track_eta_ihc);
-  float dr = sqrt((dphi*dphi + deta*deta));
+      // Requirements for a possible match; the first of equally close clusters wins
+      candidate.dphi = std::abs(PiRange(trackPhi - candidate.phi));
+      candidate.deta = std::abs(candidate.eta - trackEta);
+      const float dz = std::abs(trackZ - candidate.z);
+      const float dr = std::sqrt((candidate.dphi * candidate.dphi + candidate.deta * candidate.deta));
+      if (candidate.dphi < m_dphi_cut && dz < m_dz_cut && dr < bestDr)
+      {
+        bestDr = dr;
+        best = candidate;
+      }
+    }
 
-  // Requirements for a possible match
-  if(dphi<m_dphi_cut && dz<m_dz_cut)
-  {
-  //Add potential match's information to vectors
-  v_ihcal_phi.push_back(_ihcal_phi);
-  v_ihcal_eta.push_back(_ihcal_eta);
-  v_ihcal_x.push_back(_ihcal_x);
-  v_ihcal_y.push_back(_ihcal_y);
-  v_ihcal_z.push_back(_ihcal_z);
-  v_ihcal_dphi.push_back(dphi);
-  v_ihcal_deta.push_back(deta);
-  v_ihcal_dr.push_back(dr);
-  v_ihcal_3x3.push_back(_ihcal_3x3);
-  v_ihcal_clusE.push_back(_ihcal_clusE);
+    if (best)
+    {
+      match.deltaPhi = best->dphi;
+      match.deltaEta = best->deta;
+      match.clusterEnergy = best->energy;
+      if (m_config.verbosity > 5)
+      {
+        std::cout << "matched tracks!!!" << std::endl;
+        std::cout << name << " x = " << best->x << " , y = " << best->y << " , z = " << best->z << " , phi = " << best->phi << " , eta = " << best->eta << std::endl;
+        std::cout << "track projected x = " << trackX << " , y = " << trackY << " , z = " << trackZ << " , phi = " << trackPhi << " , eta = " << trackEta << std::endl;
+        std::cout << "track px = " << track->get_px() << " , py = " << track->get_py() << " , pz = " << track->get_pz() << " , pt = " << track->get_pt() << " , p = " << track->get_p() << " , charge = " << track->get_charge() << std::endl;
+      }
+    }
+    if (m_config.verbosity > 5)
+    {
+      std::cout << name << " CLUSTERS MATCHED TO TRACK" << std::endl;
+    }
+    return match;
+  };
 
-  is_match = true;
-  }
-  }
-
-  // Find the closest match from all potential matches
-  if (is_match == true)
-  {
-  float tmp = 99999;
-  for(long unsigned int i = 0; i < v_ihcal_dr.size(); i++){
-  if(v_ihcal_dr[i] < tmp){
-  index = i;
-  tmp = v_ihcal_dr[i];
-  }
-  }
-  }
-  }
-
-  // Print out statihents
-  if(index != -1){
-  std::cout<<"matched tracks!!!"<<std::endl;
-  std::cout<<"ihcal x = "<<v_ihcal_x[index]<<" , y = "<<v_ihcal_y[index]<<" , z = "<<v_ihcal_z[index]<<" , phi = "<<v_ihcal_phi[index]<<" , eta = "<<v_ihcal_eta[index]<<std::endl;
-  std::cout<<"track projected x = "<<_track_x_ihc<<" , y = "<<_track_y_ihc<<" , z = "<<_track_z_ihc<<" , phi = "<<_track_phi_ihc<<" , eta = "<<_track_eta_ihc<<std::endl;
-  std::cout<<"track px = "<<track->get_px()<<" , py = "<<track->get_py()<<" , pz = "<<track->get_pz()<<" , pt = "<<track->get_pt()<<" , p = "<<track->get_p()<<" , charge = "<<track->get_charge()<<std::endl;
-  }
-  */
-
-  // Save values to the branches!
-  // if(index == -1){
-  detector_ihcal_deltaphi[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  detector_ihcal_deltaeta[daughter_id] = std::numeric_limits<float>::quiet_NaN();
+  // The 3x3 and 5x5 energies stay NaN until get_e3x3/get_e5x5 exist
+  const HcalMatch ihcal = matchHcal("IHCAL", m_ihcal_radius_user, m_ihcal_e_low_cut, clustersIH);
+  detector_ihcal_deltaphi[daughter_id] = ihcal.deltaPhi;
+  detector_ihcal_deltaeta[daughter_id] = ihcal.deltaEta;
   detector_ihcal_energy_3x3[daughter_id] = std::numeric_limits<float>::quiet_NaN();
   detector_ihcal_energy_5x5[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  detector_ihcal_cluster_energy[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  // }
-  // else{
-  // detector_ihcal_deltaphi[daughter_id] = v_ihcal_dphi[index];
-  // detector_ihcal_deltaeta[daughter_id] = v_ihcal_deta[index];
-  // detector_ihcal_energy_3x3[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  // detector_ihcal_energy_5x5[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  // detector_ihcal_cluster_energy[daughter_id] = v_ihcal_clusE[index];
-  // }
+  detector_ihcal_cluster_energy[daughter_id] = ihcal.clusterEnergy;
 
-  // std::cout << "IHCAL CLLUSTERS MATCHED TO TRACK" << std::endl;
-
-  // OUTER
-
-  // std::cout << "Starting OHCAL-track matching!" << std::endl;
-
-  /*
-
-  // Track projection
-  thisState = nullptr;
-  thisState = track->get_state(caloRadiusOHCal);
-  float _track_phi_ohc = std::numeric_limits<float>::quiet_NaN();
-  float _track_eta_ohc = std::numeric_limits<float>::quiet_NaN();
-  float _track_x_ohc = std::numeric_limits<float>::quiet_NaN();
-  float _track_y_ohc = std::numeric_limits<float>::quiet_NaN();
-  float _track_z_ohc = std::numeric_limits<float>::quiet_NaN();
-
-  // OHCal variables and vectors
-  float _ohcal_phi = std::numeric_limits<float>::quiet_NaN();
-  float _ohcal_eta = std::numeric_limits<float>::quiet_NaN();
-  float _ohcal_x = std::numeric_limits<float>::quiet_NaN();
-  float _ohcal_y = std::numeric_limits<float>::quiet_NaN();
-  float _ohcal_z = std::numeric_limits<float>::quiet_NaN();
-  float _ohcal_3x3 = std::numeric_limits<float>::quiet_NaN();
-  //float _ohcal_5x5 = std::numeric_limits<float>::quiet_NaN();
-  float _ohcal_clusE = std::numeric_limits<float>::quiet_NaN();
-  radius_scale = std::numeric_limits<float>::quiet_NaN();
-  std::vector<float> v_ohcal_phi;
-  std::vector<float> v_ohcal_eta;
-  std::vector<float> v_ohcal_x;
-  std::vector<float> v_ohcal_y;
-  std::vector<float> v_ohcal_z;
-  std::vector<float> v_ohcal_dphi;
-  std::vector<float> v_ohcal_deta;
-  std::vector<float> v_ohcal_dr;
-  std::vector<float> v_ohcal_3x3;
-  //std::vector<float> v_ohcal_5x5;
-  std::vector<float> v_ohcal_clusE;
-
-  // Reset variables for matching
-  is_match = false;
-  index = -1;
-
-  if(thisState != nullptr)
-  {
-  _track_phi_ohc = atan2(thisState->get_y(), thisState->get_x());
-  _track_eta_ohc = asinh(thisState->get_z()/sqrt(thisState->get_x()*thisState->get_x() + thisState->get_y()*thisState->get_y()));
-  _track_x_ohc = thisState->get_x();
-  _track_y_ohc = thisState->get_y();
-  _track_z_ohc = thisState->get_z();
-
-
-  // Create objects, containers, iterators for clusters
-  cluster = nullptr;
-  RawClusterContainer::Range begin_end_OHC = clustersOH->getClusters();
-  RawClusterContainer::Iterator clusIter_OHC;
-
-  // Loop over the OHCal clusters
-  for (clusIter_OHC = begin_end_OHC.first; clusIter_OHC != begin_end_OHC.second; ++clusIter_OHC)
-  {
-
-  // Minimum energy cut
-  cluster = clusIter_OHC->second;
-  if(cluster->get_energy() < m_ohcal_e_low_cut)
-  {
-  continue;
-  }
-
-  // Get cluster information
-  _ohcal_phi = atan2(cluster->get_y(), cluster->get_x());
-  _ohcal_eta = asinh(cluster->get_z()/sqrt(cluster->get_x()*cluster->get_x() + cluster->get_y()*cluster->get_y()));
-  _ohcal_x = cluster->get_x();
-  _ohcal_y = cluster->get_y();
-  radius_scale = m_ohcal_radius_user / sqrt(_ohcal_x*_ohcal_x+_ohcal_y*_ohcal_y);
-  _ohcal_z = radius_scale*cluster->get_z();
-  // _ohcal_3x3 = get_e3x3(cluster, _towersOH, 0); //2 for ohcal
-  // _ohcal_5x5 = get_e5x5(cluster, _towersOH, 0); //2 for ohcal
-  _ohcal_3x3 = std::numeric_limits<float>::quiet_NaN();
-  _ohcal_5x5 = std::numeric_limits<float>::quiet_NaN();
-  _ohcal_clusE = cluster->get_energy();
-
-  // Variables to determine potential matches
-  float dphi = abs(PiRange(_track_phi_ohc - _ohcal_phi));
-  float dz = abs(_track_z_ohc - _ohcal_z);
-  float deta = abs(_ohcal_eta - _track_eta_ohc);
-  float dr = sqrt((dphi*dphi + deta*deta));
-
-  // Requirohents for a possible match
-  if(dphi<m_dphi_cut && dz<m_dz_cut)
-  {
-  //Add potential match's information to vectors
-  v_ohcal_phi.push_back(_ohcal_phi);
-  v_ohcal_eta.push_back(_ohcal_eta);
-  v_ohcal_x.push_back(_ohcal_x);
-  v_ohcal_y.push_back(_ohcal_y);
-  v_ohcal_z.push_back(_ohcal_z);
-  v_ohcal_dphi.push_back(dphi);
-  v_ohcal_deta.push_back(deta);
-  v_ohcal_dr.push_back(dr);
-  v_ohcal_3x3.push_back(_ohcal_3x3);
-  v_ohcal_clusE.push_back(_ohcal_clusE);
-
-  is_match = true;
-  }
-  }
-
-
-  // Find the closest match from all potential matches
-  if (is_match == true)
-  {
-  float tmp = 99999;
-  for(long unsigned int i = 0; i < v_ohcal_dr.size(); i++){
-  if(v_ohcal_dr[i] < tmp){
-  index = i;
-  tmp = v_ohcal_dr[i];
-  }
-  }
-  }
-  }
-
-  std::cout << "match identified" << std::endl;
-
-  // Print out statements
-  if(index != -1){
-  std::cout<<"matched tracks!!!"<<std::endl;
-  std::cout<<"ohcal x = "<<v_ohcal_x[index]<<" , y = "<<v_ohcal_y[index]<<" , z = "<<v_ohcal_z[index]<<" , phi = "<<v_ohcal_phi[index]<<" , eta = "<<v_ohcal_eta[index]<<std::endl;
-  std::cout<<"track projected x = "<<_track_x_ohc<<" , y = "<<_track_y_ohc<<" , z = "<<_track_z_ohc<<" , phi = "<<_track_phi_ohc<<" , eta = "<<_track_eta_ohc<<std::endl;
-  std::cout<<"track px = "<<track->get_px()<<" , py = "<<track->get_py()<<" , pz = "<<track->get_pz()<<" , pt = "<<track->get_pt()<<" , p = "<<track->get_p()<<" , charge = "<<track->get_charge()<<std::endl;
-  }
-  */
-
-  // Save values to the branches!
-  // if(index == -1){
-  detector_ohcal_deltaphi[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  detector_ohcal_deltaeta[daughter_id] = std::numeric_limits<float>::quiet_NaN();
+  const HcalMatch ohcal = matchHcal("OHCAL", m_ohcal_radius_user, m_ohcal_e_low_cut, clustersOH);
+  detector_ohcal_deltaphi[daughter_id] = ohcal.deltaPhi;
+  detector_ohcal_deltaeta[daughter_id] = ohcal.deltaEta;
   detector_ohcal_energy_3x3[daughter_id] = std::numeric_limits<float>::quiet_NaN();
   detector_ohcal_energy_5x5[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  detector_ohcal_cluster_energy[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  // }
-  // else{
-  // detector_ohcal_deltaphi[daughter_id] = v_ohcal_dphi[index];
-  // detector_ohcal_deltaeta[daughter_id] = v_ohcal_deta[index];
-  // detector_ohcal_energy_3x3[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  // detector_ohcal_energy_5x5[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  // detector_ohcal_cluster_energy[daughter_id] = v_ohcal_clusE[index];
-  // }
-  // std::cout << "OHCAL CLLUSTERS MATCHED TO TRACK" << std::endl;
+  detector_ohcal_cluster_energy[daughter_id] = ohcal.clusterEnergy;
 }
 
 void KFParticle_caloInfo::Get5x5CellInfo(

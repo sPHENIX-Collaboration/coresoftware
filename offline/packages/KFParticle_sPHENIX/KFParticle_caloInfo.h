@@ -53,12 +53,13 @@ class KFParticle_caloInfo
 
   const KFParticle_Config &m_config;
 
-  // Only used by the commented-out IHCal/OHCal matching; commented out until the calo rewrite
-  // (unused private fields are errors under the CI flags -Wall -Werror)
-  // float m_ihcal_radius_user{117};
-  // float m_ohcal_radius_user{177.423};
-  // float m_ihcal_e_low_cut{0.01};
-  // float m_ohcal_e_low_cut{0.01};
+  // IHCal/OHCal matching (no setters yet)
+  float m_ihcal_radius_user{117};
+  float m_ohcal_radius_user{177.423};
+  float m_ihcal_e_low_cut{0.01};
+  float m_ohcal_e_low_cut{0.01};
+  float m_dphi_cut{0.15};  // |dphi| below this; placeholder, same as the EMCal high cut
+  float m_dz_cut{10};      // |dz| below this; placeholder, same as the EMCal high cut
 
   // Vectors for calo info
   std::vector<float> detector_emcal_deltaphi;
@@ -99,10 +100,10 @@ class KFParticle_caloInfo
   TowerInfoContainer *_towersEM{nullptr};
   RawTowerGeomContainer *IHCalGeo{nullptr};
   RawClusterContainer *clustersIH{nullptr};
-  // RawTowerContainer *_towersIH{nullptr};  // unused until the calo rewrite (see above)
+  // RawTowerContainer *_towersIH{nullptr};  // only used by the commented-out get_e3x3/get_e5x5 calls
   RawTowerGeomContainer *OHCalGeo{nullptr};
   RawClusterContainer *clustersOH{nullptr};
-  // RawTowerContainer *_towersOH{nullptr};  // unused until the calo rewrite (see above)
+  // RawTowerContainer *_towersOH{nullptr};  // only used by the commented-out get_e3x3/get_e5x5 calls
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECALOINFO_H
