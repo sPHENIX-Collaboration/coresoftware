@@ -216,6 +216,10 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
     warnIfMissing("TowerInfoContainer", m_config.emcalTowerNode);
     warnIfMissing("RawClusterContainer", m_config.ihcalClusterNode);
     warnIfMissing("RawClusterContainer", m_config.ohcalClusterNode);
+    warnIfMissing("RawTowerGeomContainer", m_config.ihcalGeometryNode);
+    warnIfMissing("RawTowerGeomContainer", m_config.ohcalGeometryNode);
+    warnIfMissing("TowerInfoContainer", m_config.ihcalTowerNode);
+    warnIfMissing("TowerInfoContainer", m_config.ohcalTowerNode);
   }
   if (nTuple && (m_config.triggerInfo || notQuiet))  // the trigger branches need it; otherwise only the BCO
   {

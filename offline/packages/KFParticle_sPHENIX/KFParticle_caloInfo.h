@@ -15,7 +15,7 @@
 class KFParticle;
 class PHCompositeNode;
 class RawClusterContainer;
-class RawTowerContainer;
+class RawCluster;
 class RawTowerGeomContainer;
 class TowerInfoContainer;
 class TTree;
@@ -39,27 +39,23 @@ class KFParticle_caloInfo
   void resize(int nTracks);
 
  private:
+  // 3x3 and 5x5 energies around the cluster's most energetic tower, in the EMCal (cells stored with calo5x5CellInfo) or an HCal
   void Get5x5CellInfo(
-    RawClusterDefs::keytype key_in,
+    RawCluster *clus,
+    RawTowerGeomContainer *geometry,
+    TowerInfoContainer *towers,
+    bool isEMCal,
     float &E3x3,
     float &E5x5,
     std::vector<unsigned int> &v_emcal_5x5Cell_Phi,
     std::vector<unsigned int> &v_emcal_5x5Cell_Eta,
     std::vector<float> &v_emcal_5x5Cell_E
-  );
+  ) const;
 
   // Wrap an azimuthal difference into [-pi, pi]
   static float PiRange(float deltaPhi) { return std::remainder(deltaPhi, 2 * M_PI); }
 
   const KFParticle_Config &m_config;
-
-  // IHCal/OHCal matching (no setters yet)
-  float m_ihcal_radius_user{117};
-  float m_ohcal_radius_user{177.423};
-  float m_ihcal_e_low_cut{0.01};
-  float m_ohcal_e_low_cut{0.01};
-  float m_dphi_cut{0.15};  // |dphi| below this; placeholder, same as the EMCal high cut
-  float m_dz_cut{10};      // |dz| below this; placeholder, same as the EMCal high cut
 
   // Vectors for calo info
   std::vector<float> detector_emcal_deltaphi;
@@ -98,10 +94,12 @@ class KFParticle_caloInfo
   RawTowerGeomContainer *EMCalGeo{nullptr};
   RawClusterContainer *clustersEM{nullptr};
   TowerInfoContainer *_towersEM{nullptr};
+  RawTowerGeomContainer *IHCalGeo{nullptr};
   RawClusterContainer *clustersIH{nullptr};
-  // RawTowerContainer *_towersIH{nullptr};  // only used by the commented-out get_e3x3/get_e5x5 calls
+  TowerInfoContainer *_towersIH{nullptr};
+  RawTowerGeomContainer *OHCalGeo{nullptr};
   RawClusterContainer *clustersOH{nullptr};
-  // RawTowerContainer *_towersOH{nullptr};  // only used by the commented-out get_e3x3/get_e5x5 calls
+  TowerInfoContainer *_towersOH{nullptr};
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECALOINFO_H

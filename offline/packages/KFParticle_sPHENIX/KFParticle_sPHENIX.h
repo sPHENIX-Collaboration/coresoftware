@@ -382,6 +382,16 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void set_dz_cut_low(float set_variable) { m_config.emcalDZCutLow = set_variable; }
   void set_dz_cut_high(float set_variable) { m_config.emcalDZCutHigh = set_variable; }
 
+  // Track-to-HCal matching
+  void set_ihcal_radius_user(float set_variable) { m_config.ihcalRadius = set_variable; }
+  void set_ihcal_e_low_cut(float set_variable) { m_config.ihcalEnergyLowCut = set_variable; }
+  void set_ihcal_dphi_cut(float set_variable) { m_config.ihcalDPhiCut = set_variable; }
+  void set_ihcal_dz_cut(float set_variable) { m_config.ihcalDZCut = set_variable; }
+  void set_ohcal_radius_user(float set_variable) { m_config.ohcalRadius = set_variable; }
+  void set_ohcal_e_low_cut(float set_variable) { m_config.ohcalEnergyLowCut = set_variable; }
+  void set_ohcal_dphi_cut(float set_variable) { m_config.ohcalDPhiCut = set_variable; }
+  void set_ohcal_dz_cut(float set_variable) { m_config.ohcalDZCut = set_variable; }
+
   void bunchCrossingZeroOnly(bool bcZeroOnly = true) { m_config.bunchCrossingZeroOnly = bcZeroOnly; }
 
   /// Bunch-crossing requirement between the tracks of a combination: Any, Same (default) or Mixed (mixed-event sample)
@@ -447,8 +457,10 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void setEmcalTowerNodeName(const std::string &name) { m_config.emcalTowerNode.name = name; }
   void setIhcalClusterNodeName(const std::string &name) { m_config.ihcalClusterNode.name = name; }
   void setIhcalGeometryNodeName(const std::string &name) { m_config.ihcalGeometryNode.name = name; }
+  void setIhcalTowerNodeName(const std::string &name) { m_config.ihcalTowerNode.name = name; }
   void setOhcalClusterNodeName(const std::string &name) { m_config.ohcalClusterNode.name = name; }
   void setOhcalGeometryNodeName(const std::string &name) { m_config.ohcalGeometryNode.name = name; }
+  void setOhcalTowerNodeName(const std::string &name) { m_config.ohcalTowerNode.name = name; }
 
   void magFieldFile(const std::string &fname) { m_config.magFieldFile = fname; }
 

@@ -92,8 +92,10 @@ struct KFParticle_Config
   NodeName emcalTowerNode{"TOWERINFO_CALIB_CEMC", {"TOWERINFO_CALIB_CEMC"}};
   NodeName ihcalClusterNode{"CLUSTER_HCALIN", {"CLUSTER_HCALIN"}};
   NodeName ihcalGeometryNode{"TOWERGEOM_HCALIN", {"TOWERGEOM_HCALIN"}};
+  NodeName ihcalTowerNode{"TOWERINFO_CALIB_HCALIN", {"TOWERINFO_CALIB_HCALIN"}};
   NodeName ohcalClusterNode{"CLUSTER_HCALOUT", {"CLUSTER_HCALOUT"}};
   NodeName ohcalGeometryNode{"TOWERGEOM_HCALOUT", {"TOWERGEOM_HCALOUT"}};
+  NodeName ohcalTowerNode{"TOWERINFO_CALIB_HCALOUT", {"TOWERINFO_CALIB_HCALOUT"}};
 
   // Track selection (KFParticle_candidateSelection::isGoodTrack and the track-quality check before it)
   float trackMinPt = 0;
@@ -197,6 +199,17 @@ struct KFParticle_Config
   float emcalDPhiCutHigh = 0.15;
   float emcalDZCutLow = -10;
   float emcalDZCutHigh = 10;
+
+  // Track-HCal matching: the closest cluster above the energy cut with |dphi| and |dz| below the cuts.
+  // The dphi and dz cuts are not tuned for the HCals yet (same values as the EMCal cuts)
+  float ihcalRadius = 117;  // radius of the track state used for the match
+  float ihcalEnergyLowCut = 0.01;
+  float ihcalDPhiCut = 0.15;
+  float ihcalDZCut = 10;
+  float ohcalRadius = 177.423;
+  float ohcalEnergyLowCut = 0.01;
+  float ohcalDPhiCut = 0.15;
+  float ohcalDZCut = 10;
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECONFIG_H

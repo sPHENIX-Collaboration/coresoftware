@@ -66,7 +66,7 @@ void KFParticle_caloInfo::initializeBranches(TTree *m_tree, int daughter_id, con
   m_tree->Branch((daughter_number + "_IHCAL_energy_3x3").c_str(), &detector_ihcal_energy_3x3[daughter_id]);
   m_tree->Branch((daughter_number + "_IHCAL_energy_5x5").c_str(), &detector_ihcal_energy_5x5[daughter_id]);
   m_tree->Branch((daughter_number + "_IHCAL_energy_cluster").c_str(), &detector_ihcal_cluster_energy[daughter_id]);
-  m_tree->Branch((daughter_number + "_OHCAL_DeltaPhi").c_str(), &detector_ohcal_deltaphi[daughter_id], (daughter_number + "_OHCAL_DeltaEta/F").c_str());
+  m_tree->Branch((daughter_number + "_OHCAL_DeltaPhi").c_str(), &detector_ohcal_deltaphi[daughter_id]);
   m_tree->Branch((daughter_number + "_OHCAL_DeltaEta").c_str(), &detector_ohcal_deltaeta[daughter_id]);
   m_tree->Branch((daughter_number + "_OHCAL_energy_3x3").c_str(), &detector_ohcal_energy_3x3[daughter_id]);
   m_tree->Branch((daughter_number + "_OHCAL_energy_5x5").c_str(), &detector_ohcal_energy_5x5[daughter_id]);
@@ -84,13 +84,17 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
 
-  // Calorimeter nodes, read every call; a missing one is reported once in InitRun. EMCal matching needs the
-  // clusters and its 3x3/5x5 energies the geometry and towers; an HCal without clusters is not matched
+  // Calorimeter nodes, read every call; a missing one is reported once in InitRun. Matching needs the clusters,
+  // the 3x3/5x5 energies the geometry and towers
   clustersEM = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.emcalClusterNode);
   EMCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.emcalGeometryNode);
   _towersEM = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.emcalTowerNode);
   clustersIH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ihcalClusterNode);
+  IHCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.ihcalGeometryNode);
+  _towersIH = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.ihcalTowerNode);
   clustersOH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ohcalClusterNode);
+  OHCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.ohcalGeometryNode);
+  _towersOH = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.ohcalTowerNode);
 
   // Radii for track projections
   const double caloRadiusEMCal = m_config.emcalRadius;  // Use function set_emcal_radius_user(float set_variable) to set this in your Fun4All macro
@@ -160,7 +164,7 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     projection_phi_emc = std::atan2(projection_y_emc, projection_x_emc);
     projection_eta_emc = std::asinh(projection_z_emc / std::sqrt((projection_x_emc * projection_x_emc) + (projection_y_emc * projection_y_emc)));
 
-    float bestDr = 99999;  // a cluster this far away is never chosen
+    float bestDr = std::numeric_limits<float>::infinity();
     for (const auto &[key, cluster] : clustersEM->getClustersMap())
     {
       // Get cluster with respect to PV, not (0,0,0)
@@ -261,7 +265,7 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       detector_emcal_cluster_z[daughter_id] = std::numeric_limits<float>::quiet_NaN();
       detector_emcal_cluster_eta[daughter_id] = std::numeric_limits<float>::quiet_NaN();
       detector_emcal_cluster_phi[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-      detector_emcal_ntowers[daughter_id] = std::numeric_limits<unsigned int>::quiet_NaN();
+      detector_emcal_ntowers[daughter_id] = 0;
       detector_emcal_chi2[daughter_id] = std::numeric_limits<float>::quiet_NaN();
     }
 
@@ -287,7 +291,10 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     if (EMCalGeo != nullptr && _towersEM != nullptr)
     {
       Get5x5CellInfo(
-        best->key,
+        clustersEM->getCluster(best->key),
+        EMCalGeo,
+        _towersEM,
+        true,
         energy_3x3,
         energy_5x5,
         v_detector_emcal_5x5Cell_Phi,
@@ -341,8 +348,11 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     float deltaPhi = std::numeric_limits<float>::quiet_NaN();
     float deltaEta = std::numeric_limits<float>::quiet_NaN();
     float clusterEnergy = std::numeric_limits<float>::quiet_NaN();
+    float energy3x3 = std::numeric_limits<float>::quiet_NaN();  // also NaN without the geometry or towers
+    float energy5x5 = std::numeric_limits<float>::quiet_NaN();
   };
-  auto matchHcal = [&](const std::string &name, float radius, float energyLowCut, RawClusterContainer *clusters)
+  auto matchHcal = [&](const std::string &name, float radius, float energyLowCut, float dphiCut, float dzCut, RawClusterContainer *clusters,
+                       RawTowerGeomContainer *geometry, TowerInfoContainer *towers)
   {
     HcalMatch match;
     if (m_config.verbosity > 5)
@@ -365,9 +375,10 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     struct Candidate
     {
       float phi, eta, x, y, z, dphi, deta, energy;
+      RawCluster *cluster;
     };
     std::optional<Candidate> best;
-    float bestDr = 99999;  // a cluster this far away is never chosen
+    float bestDr = std::numeric_limits<float>::infinity();
     for (const auto &[key, hcalCluster] : clusters->getClustersMap())
     {
       // Minimum energy cut
@@ -388,18 +399,15 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       candidate.eta = std::asinh(hcalCluster->get_z() / std::sqrt(candidate.x * candidate.x + candidate.y * candidate.y));
       const float radiusScale = radius / std::sqrt(candidate.x * candidate.x + candidate.y * candidate.y);
       candidate.z = radiusScale * hcalCluster->get_z();
-      // _ihcal_3x3 = get_e3x3(cluster, _towersIH, 0); //1 for ihcal
-      // _ihcal_5x5 = get_e5x5(cluster, _towersIH, 0); //1 for ihcal
-      // _ohcal_3x3 = get_e3x3(cluster, _towersOH, 0); //2 for ohcal
-      // _ohcal_5x5 = get_e5x5(cluster, _towersOH, 0); //2 for ohcal
       candidate.energy = hcalCluster->get_energy();
+      candidate.cluster = hcalCluster;
 
       // Requirements for a possible match; the first of equally close clusters wins
       candidate.dphi = std::abs(PiRange(trackPhi - candidate.phi));
       candidate.deta = std::abs(candidate.eta - trackEta);
       const float dz = std::abs(trackZ - candidate.z);
       const float dr = std::sqrt((candidate.dphi * candidate.dphi + candidate.deta * candidate.deta));
-      if (candidate.dphi < m_dphi_cut && dz < m_dz_cut && dr < bestDr)
+      if (candidate.dphi < dphiCut && dz < dzCut && dr < bestDr)
       {
         bestDr = dr;
         best = candidate;
@@ -411,6 +419,13 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       match.deltaPhi = best->dphi;
       match.deltaEta = best->deta;
       match.clusterEnergy = best->energy;
+      if (geometry != nullptr && towers != nullptr)
+      {
+        std::vector<unsigned int> unusedPhi;  // cells are only stored for the EMCal
+        std::vector<unsigned int> unusedEta;
+        std::vector<float> unusedE;
+        Get5x5CellInfo(best->cluster, geometry, towers, false, match.energy3x3, match.energy5x5, unusedPhi, unusedEta, unusedE);
+      }
       if (m_config.verbosity > 5)
       {
         std::cout << "matched tracks!!!" << std::endl;
@@ -426,131 +441,81 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     return match;
   };
 
-  // The 3x3 and 5x5 energies stay NaN until get_e3x3/get_e5x5 exist
-  const HcalMatch ihcal = matchHcal("IHCAL", m_ihcal_radius_user, m_ihcal_e_low_cut, clustersIH);
+  const HcalMatch ihcal = matchHcal("IHCAL", m_config.ihcalRadius, m_config.ihcalEnergyLowCut, m_config.ihcalDPhiCut, m_config.ihcalDZCut, clustersIH, IHCalGeo, _towersIH);
   detector_ihcal_deltaphi[daughter_id] = ihcal.deltaPhi;
   detector_ihcal_deltaeta[daughter_id] = ihcal.deltaEta;
-  detector_ihcal_energy_3x3[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  detector_ihcal_energy_5x5[daughter_id] = std::numeric_limits<float>::quiet_NaN();
+  detector_ihcal_energy_3x3[daughter_id] = ihcal.energy3x3;
+  detector_ihcal_energy_5x5[daughter_id] = ihcal.energy5x5;
   detector_ihcal_cluster_energy[daughter_id] = ihcal.clusterEnergy;
 
-  const HcalMatch ohcal = matchHcal("OHCAL", m_ohcal_radius_user, m_ohcal_e_low_cut, clustersOH);
+  const HcalMatch ohcal = matchHcal("OHCAL", m_config.ohcalRadius, m_config.ohcalEnergyLowCut, m_config.ohcalDPhiCut, m_config.ohcalDZCut, clustersOH, OHCalGeo, _towersOH);
   detector_ohcal_deltaphi[daughter_id] = ohcal.deltaPhi;
   detector_ohcal_deltaeta[daughter_id] = ohcal.deltaEta;
-  detector_ohcal_energy_3x3[daughter_id] = std::numeric_limits<float>::quiet_NaN();
-  detector_ohcal_energy_5x5[daughter_id] = std::numeric_limits<float>::quiet_NaN();
+  detector_ohcal_energy_3x3[daughter_id] = ohcal.energy3x3;
+  detector_ohcal_energy_5x5[daughter_id] = ohcal.energy5x5;
   detector_ohcal_cluster_energy[daughter_id] = ohcal.clusterEnergy;
 }
 
 void KFParticle_caloInfo::Get5x5CellInfo(
-  RawClusterDefs::keytype key_in,
+  RawCluster *clus,
+  RawTowerGeomContainer *geometry,
+  TowerInfoContainer *towers,
+  bool isEMCal,
   float &E3x3,
   float &E5x5,
   std::vector<unsigned int> &v_emcal_5x5Cell_Phi,
   std::vector<unsigned int> &v_emcal_5x5Cell_Eta,
   std::vector<float> &v_emcal_5x5Cell_E
-  ){
-  // Make sure energy values are reset to start at 0
+  ) const {
   E5x5 = 0.0;
   E3x3 = 0.0;
 
-  // Get cluster from cluster key
-  RawCluster *clus = clustersEM->getCluster(key_in);
+  // Tower grid: EMCal 256 x 96 (phi x eta), each HCal 64 x 24
+  const int nPhiBins = isEMCal ? 256 : 64;
+  const int nEtaBins = isEMCal ? 96 : 24;
 
-  // Set up variables for looping over towers
-  unsigned int center_phi = std::numeric_limits<int>::quiet_NaN();
-  unsigned int center_eta = std::numeric_limits<int>::quiet_NaN();
-  float center_energy = -9999;
-  const RawCluster::TowerConstRange begin_end_Towers = clus->get_towers();
-  RawCluster::TowerConstIterator towersIter;
-
-  // Loop over the towers in the cluster to find the cluster center
-  for (towersIter = begin_end_Towers.first; towersIter != begin_end_Towers.second; ++towersIter)
+  // Centre tower: the most energetic tower of the cluster (phi and eta bin 0 if it has no towers)
+  int center_phi = 0;
+  int center_eta = 0;
+  float center_energy = -std::numeric_limits<float>::infinity();
+  const RawCluster::TowerConstRange clusterTowers = clus->get_towers();
+  for (auto tower = clusterTowers.first; tower != clusterTowers.second; ++tower)
   {
-    if (towersIter->second > center_energy)
+    if (tower->second > center_energy)
     {
-      // Setup for phi and eta
-      RawTowerGeom *tower_geom = EMCalGeo->get_tower_geometry(towersIter->first);
-      // Get energy, phi, and eta of center tower
-      center_energy = towersIter->second;
-      center_phi = EMCalGeo->get_phibin(tower_geom->get_phi());
-      center_eta = EMCalGeo->get_etabin(tower_geom->get_eta());
+      RawTowerGeom *tower_geom = geometry->get_tower_geometry(tower->first);
+      center_energy = tower->second;
+      center_phi = geometry->get_phibin(tower_geom->get_phi());
+      center_eta = geometry->get_etabin(tower_geom->get_eta());
     }
-  }  // Now we have the center tower and can grab the 5x5 grid info
-
-  // Vectors used in next for loops
-  std::vector<unsigned int> v_phi_tmp;
-  std::vector<unsigned int> v_eta_tmp;
-  std::vector<float> v_Tower_E;
-//   bool printthis = false;
-
-  // Get phi bins, and account for wrap-around case
-  for (int i = -2; i <= 2; i++)
-  {
-    // Wraparound in phi (256 EMCal phi bins)
-    int phibin = (static_cast<int>(center_phi) + i + 256) % 256;
-    v_phi_tmp.push_back(phibin);
   }
 
-  // Get eta bins, and account for end of acceptance
-  for (int i = -2; i <= 2; i++)
+  // The 5x5 towers around the centre, phi by phi: phi wraps around, eta bins outside the acceptance are skipped.
+  // The inner 3x3 is summed separately
+  for (int dphi = -2; dphi <= 2; ++dphi)
   {
-    int etabin = center_eta + i;
-    // End of eta acceptance case
-    if (etabin < 0 || etabin > 95) {
-      continue;
-    }
-    v_eta_tmp.push_back(etabin);
-  }
-
-  // Ranges for for-loops
-  int phi_range = v_phi_tmp.size();
-  int eta_range = v_eta_tmp.size();
-
-  // for loop to fill vectors which will be stored in the KFP output nTuple
-  for (int i = 0; i < phi_range; i++)
-  {
-    // Get ith phi bin
-    const unsigned int iphi = v_phi_tmp[i];
-
-    // Add towers to 3x3 if not first or last rows in phi
-    bool addto3x3 = false;
-    if(i < 4 && i > 0)
+    const auto iphi = static_cast<unsigned int>((center_phi + dphi + nPhiBins) % nPhiBins);
+    for (int deta = -2; deta <= 2; ++deta)
     {
-      addto3x3 = true;
-    }
-
-    // Loop over eta
-    for (int j = 0; j < eta_range; j++)
-    {
-      // Get jth eta bin
-      const unsigned int jeta = v_eta_tmp[j];
-      // Get key at phi and eta bin
-      unsigned int towerinfo_key = TowerInfoDefs::encode_emcal(jeta, iphi);
-      // Get energy
-      TowerInfo *tower = _towersEM->get_tower_at_key(towerinfo_key);
-      float energytmp = tower->get_energy();
-      // Add to 5x5 energy float
-      E5x5+=energytmp;
-      v_Tower_E.push_back(energytmp);
-       // Store in vectors
-      if(m_config.calo5x5CellInfo)
+      const int ieta = center_eta + deta;
+      if (ieta < 0 || ieta >= nEtaBins)
+      {
+        continue;
+      }
+      const unsigned int towerKey = isEMCal ? TowerInfoDefs::encode_emcal(static_cast<unsigned int>(ieta), iphi)
+                                            : TowerInfoDefs::encode_hcal(static_cast<unsigned int>(ieta), iphi);
+      const float energy = towers->get_tower_at_key(towerKey)->get_energy();
+      E5x5 += energy;
+      if (std::abs(dphi) <= 1 && std::abs(deta) <= 1)
+      {
+        E3x3 += energy;
+      }
+      if (isEMCal && m_config.calo5x5CellInfo)
       {
         v_emcal_5x5Cell_Phi.push_back(iphi);
-        v_emcal_5x5Cell_Eta.push_back(jeta);
-        v_emcal_5x5Cell_E.push_back(energytmp);
+        v_emcal_5x5Cell_Eta.push_back(static_cast<unsigned int>(ieta));
+        v_emcal_5x5Cell_E.push_back(energy);
       }
-
-      if(!addto3x3)
-      {
-        continue; // Skip adding to E3x3 if phi is outside 3x3 grid
-      }
-      int etadiff = (int) jeta-center_eta;
-      if(etadiff < 2 && etadiff > -2)
-      {
-        E3x3+=energytmp;
-      }
-
     }
   }
 }
