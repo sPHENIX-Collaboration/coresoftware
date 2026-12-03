@@ -383,6 +383,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void set_dz_cut_high(float set_variable) { m_config.emcalDZCutHigh = set_variable; }
 
   // Track-to-HCal matching
+  void setHcalMatchMethod(KFParticle_Config::HcalMatchMethod method) { m_config.hcalMatchMethod = method; }
   void set_ihcal_radius_user(float set_variable) { m_config.ihcalRadius = set_variable; }
   void set_ihcal_e_low_cut(float set_variable) { m_config.ihcalEnergyLowCut = set_variable; }
   void set_ihcal_dphi_cut_low(float set_variable) { m_config.ihcalDPhiCutLow = set_variable; }

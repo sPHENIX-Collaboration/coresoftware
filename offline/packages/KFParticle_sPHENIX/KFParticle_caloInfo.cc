@@ -6,7 +6,7 @@
 
 #include <calobase/RawCluster.h>
 #include <calobase/RawClusterContainer.h>
-#include <calobase/RawClusterUtility.h>
+#include <calobase/RawTowerDefs.h>
 #include <calobase/RawTowerGeom.h>
 #include <calobase/RawTowerGeomContainer.h>
 #include <calobase/TowerInfo.h>
@@ -16,6 +16,8 @@
 #include <phool/getClass.h>  // for getClass
 
 #include <KFParticle.h>  // for KFParticle
+
+#include <CLHEP/Vector/ThreeVector.h>
 
 #include <TTree.h>    // for TTree
 
@@ -155,60 +157,44 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       return std::nullopt;
     }
 
-    // Vertex x,y,z for correcting position when matching
-    float vx = vertex_in.GetX();
-    float vy = vertex_in.GetY();
-    float vz = vertex_in.GetZ();
-
-    // Track state kinematics
-    const float trackX = state->get_x() - vx;
-    const float trackY = state->get_y() - vy;
-    const float trackZ = state->get_z() - vz;
-    const float trackPhi = std::atan2(trackY, trackX);
-    const float trackEta = std::asinh(trackZ / std::sqrt((trackX * trackX) + (trackY * trackY)));
-
-    // Same quantities as above but in detector coordinates
-    const float projectionX = state->get_x();
-    const float projectionY = state->get_y();
-    const float projectionZ = state->get_z();
-    const float projectionPhi = std::atan2(projectionY, projectionX);
-    const float projectionEta = std::asinh(projectionZ / std::sqrt((projectionX * projectionX) + (projectionY * projectionY)));
+    // Track state and clusters are both taken as positions relative to the vertex, with the same CLHEP angle
+    // functions (RawClusterUtility::GetAzimuthAngle/GetPseudorapidity do exactly this for a cluster)
+    const CLHEP::Hep3Vector vertex(vertex_in.GetX(), vertex_in.GetY(), vertex_in.GetZ());
+    const CLHEP::Hep3Vector projection(state->get_x(), state->get_y(), state->get_z());  // detector coordinates
+    const CLHEP::Hep3Vector trackPos = projection - vertex;
+    const float trackPhi = trackPos.phi();
+    const float trackEta = trackPos.pseudoRapidity();
 
     std::optional<CaloMatch> best;
     float bestDr = std::numeric_limits<float>::infinity();
     for (const auto &[key, cluster] : clusters->getClustersMap())
     {
-      // Get cluster with respect to PV, not (0,0,0)
-      CLHEP::Hep3Vector v_vertex;
-      v_vertex.set(vx, vy, vz);
-      CLHEP::Hep3Vector E_vec_cluster = RawClusterUtility::GetEVec(*cluster, v_vertex);
+      // Cluster position with respect to the vertex, not (0,0,0)
+      const CLHEP::Hep3Vector clusterPos = cluster->get_position() - vertex;
 
       // CUT -- CLUSTER ENERGY
-      float cluster_energy = E_vec_cluster.mag();
+      const float cluster_energy = cluster->get_energy();
       if (cluster_energy < cuts.energyLow)
       {
         continue;
       }
 
       // CUT -- DPHI
-      float clPhi = E_vec_cluster.phi();
-      float dphi = PiRange(trackPhi - clPhi);
+      const float dphi = PiRange(trackPhi - clusterPos.phi());
       if (dphi > cuts.dphiHigh || dphi < cuts.dphiLow)
       {
         continue;
       }
 
       // CUT -- DZ
-      float clZ = cluster->get_z() - vz;
-      float dz = trackZ - clZ;
+      const float dz = trackPos.z() - clusterPos.z();
       if (dz > cuts.dzHigh || dz < cuts.dzLow)
       {
         continue;
       }
 
       // CUT -- DETA    // Currently not being used, but want to include functionality now
-      float clEta = E_vec_cluster.pseudoRapidity();
-      float deta = trackEta - clEta;
+      const float deta = trackEta - clusterPos.pseudoRapidity();
       // if (deta > m_deta_cut_high || deta < m_deta_cut_low) continue;
 
       // Calculate dr
@@ -232,26 +218,22 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       }
       bestDr = dr;
 
-      // Detailed Calo Info
-      const float detectorcoordinates_x = cluster->get_x();
-      const float detectorcoordinates_y = cluster->get_y();
-      const float detectorcoordinates_z = cluster->get_z();
-      const float arg = (detectorcoordinates_x * detectorcoordinates_x) + (detectorcoordinates_y * detectorcoordinates_y);
+      // Detailed Calo Info (detector coordinates)
       best = CaloMatch{
           .energy = cluster_energy,
           .dphi = dphi,
           .deta = deta,
           .dz = dz,
           .prob = cluster->get_prob(),
-          .clusterZ = detectorcoordinates_z,
-          .clusterEta = std::asinh(detectorcoordinates_z / std::sqrt(arg)),
-          .clusterPhi = std::atan2(detectorcoordinates_y, detectorcoordinates_x),
+          .clusterZ = cluster->get_z(),
+          .clusterEta = static_cast<float>(cluster->get_position().pseudoRapidity()),
+          .clusterPhi = cluster->get_phi(),
           .nTowers = static_cast<unsigned int>(cluster->getNTowers()),
           .chi2 = cluster->get_chi2(),
           .cluster = cluster,
-          .projectionZ = projectionZ,
-          .projectionEta = projectionEta,
-          .projectionPhi = projectionPhi,
+          .projectionZ = static_cast<float>(projection.z()),
+          .projectionEta = static_cast<float>(projection.pseudoRapidity()),
+          .projectionPhi = static_cast<float>(projection.phi()),
       };
     }
     if (m_config.verbosity > 5)
@@ -348,39 +330,123 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   }
 
   // HCALs******************************************************
-  // Same matching as the EMCal; the HCal branches store dphi, deta, the cluster energy and the 3x3/5x5 energies
-  // (NaN without a match; the 3x3/5x5 energies also NaN without the geometry or towers)
-  auto fillHcal = [&](const std::optional<CaloMatch> &match, RawTowerGeomContainer *geometry, TowerInfoContainer *towers,
+  // Two methods, chosen with setHcalMatchMethod; both fill the same branches (NaN where there is nothing to fill):
+  //  - TowerScan (default): start at the tower the track projection points at, then its 4 side neighbours, then the
+  //    4 diagonal ones; the first of these rings with a good tower at or above the energy cut gives the match, its
+  //    most energetic such tower. No clusters needed, so deposits below the clustering thresholds (MIPs) are seen.
+  //    DeltaPhi/DeltaEta: track minus tower centre (both relative to the vertex); energy_cluster: the matched
+  //    tower's energy; the dphi/dz windows are not used (the 3x3 is the window). The 3x3/5x5 energies are summed
+  //    around the projected tower whenever the projection is inside the acceptance, also without a matched tower
+  //  - Cluster: the EMCal cluster matching, kept to compare with
+  auto fillHcal = [&](const std::string &name, const CaloCuts &cuts, RawClusterContainer *clusters,
+                      RawTowerGeomContainer *geometry, TowerInfoContainer *towers,
                       float &deltaPhi, float &deltaEta, float &energy3x3, float &energy5x5, float &clusterEnergy)
   {
     deltaPhi = deltaEta = energy3x3 = energy5x5 = clusterEnergy = std::numeric_limits<float>::quiet_NaN();
-    if (!match)
+    std::vector<unsigned int> unusedPhi;  // cells are only stored for the EMCal
+    std::vector<unsigned int> unusedEta;
+    std::vector<float> unusedE;
+
+    if (m_config.hcalMatchMethod == KFParticle_Config::HcalMatchMethod::Cluster)
+    {
+      const std::optional<CaloMatch> match = matchCalo(name, cuts, clusters);
+      if (!match)
+      {
+        return;
+      }
+      deltaPhi = match->dphi;
+      deltaEta = match->deta;
+      clusterEnergy = match->energy;
+      if (geometry != nullptr && towers != nullptr)
+      {
+        Get5x5CellInfo(match->cluster, geometry, towers, false, energy3x3, energy5x5, unusedPhi, unusedEta, unusedE);
+      }
+      return;
+    }
+
+    SvtxTrackState *state = track->get_state(cuts.radius);
+    if (state == nullptr || geometry == nullptr || towers == nullptr)
     {
       return;
     }
-    deltaPhi = match->dphi;
-    deltaEta = match->deta;
-    clusterEnergy = match->energy;
-    if (geometry != nullptr && towers != nullptr)
+
+    // Tower the projection points at, in detector coordinates like the tower geometry. get_etabin returns the
+    // nearest bin even outside the acceptance, so the eta range is checked first
+    const CLHEP::Hep3Vector projection(state->get_x(), state->get_y(), state->get_z());
+    const double projectionEta = projection.pseudoRapidity();
+    const int nEtaBins = geometry->get_etabins();
+    const int nPhiBins = geometry->get_phibins();
+    if (projectionEta < geometry->get_etabounds(0).first || projectionEta >= geometry->get_etabounds(nEtaBins - 1).second)
     {
-      std::vector<unsigned int> unusedPhi;  // cells are only stored for the EMCal
-      std::vector<unsigned int> unusedEta;
-      std::vector<float> unusedE;
-      Get5x5CellInfo(match->cluster, geometry, towers, false, energy3x3, energy5x5, unusedPhi, unusedEta, unusedE);
+      return;
     }
+    const int centerEta = geometry->get_etabin(projectionEta);
+    const int centerPhi = geometry->get_phibin(projection.phi());
+    SumAroundTower(centerPhi, centerEta, towers, false, energy3x3, energy5x5, unusedPhi, unusedEta, unusedE);
+
+    // Ring 0: the centre tower, ring 1: the 4 sharing a side, ring 2: the 4 diagonals (ring = |dphi| + |deta|)
+    TowerInfo *best = nullptr;
+    int bestEta = 0;
+    int bestPhi = 0;
+    for (int ring = 0; ring <= 2 && best == nullptr; ++ring)
+    {
+      for (int dphi = -1; dphi <= 1; ++dphi)
+      {
+        for (int deta = -1; deta <= 1; ++deta)
+        {
+          const int ieta = centerEta + deta;
+          if (std::abs(dphi) + std::abs(deta) != ring || ieta < 0 || ieta >= nEtaBins)
+          {
+            continue;
+          }
+          const int iphi = (centerPhi + dphi + nPhiBins) % nPhiBins;
+          TowerInfo *tower = towers->get_tower_at_key(TowerInfoDefs::encode_hcal(static_cast<unsigned int>(ieta), static_cast<unsigned int>(iphi)));
+          if (tower == nullptr || !tower->get_isGood() || tower->get_energy() < cuts.energyLow)
+          {
+            continue;
+          }
+          if (best == nullptr || tower->get_energy() > best->get_energy())
+          {
+            best = tower;
+            bestEta = ieta;
+            bestPhi = iphi;
+          }
+        }
+      }
+    }
+    if (m_config.verbosity > 5)
+    {
+      std::cout << name << " TOWER MATCHED TO TRACK: " << (best != nullptr ? "yes" : "no") << std::endl;
+    }
+    if (best == nullptr)
+    {
+      return;
+    }
+    RawTowerGeom *towerGeom = geometry->get_tower_geometry(
+        RawTowerDefs::encode_towerid(geometry->get_calorimeter_id(), static_cast<unsigned int>(bestEta), static_cast<unsigned int>(bestPhi)));
+    if (towerGeom == nullptr)
+    {
+      return;
+    }
+
+    // Track and tower centre relative to the vertex, as in the cluster matching
+    const CLHEP::Hep3Vector vertex(vertex_in.GetX(), vertex_in.GetY(), vertex_in.GetZ());
+    const CLHEP::Hep3Vector trackPos = projection - vertex;
+    const CLHEP::Hep3Vector towerPos = CLHEP::Hep3Vector(towerGeom->get_center_x(), towerGeom->get_center_y(), towerGeom->get_center_z()) - vertex;
+    deltaPhi = PiRange(static_cast<float>(trackPos.phi() - towerPos.phi()));
+    deltaEta = static_cast<float>(trackPos.pseudoRapidity() - towerPos.pseudoRapidity());
+    clusterEnergy = best->get_energy();
   };
 
-  fillHcal(matchCalo("IHCAL",
-                     {m_config.ihcalRadius, m_config.ihcalEnergyLowCut, m_config.ihcalDPhiCutLow, m_config.ihcalDPhiCutHigh, m_config.ihcalDZCutLow, m_config.ihcalDZCutHigh},
-                     clustersIH),
-           IHCalGeo, _towersIH,
+  fillHcal("IHCAL",
+           {m_config.ihcalRadius, m_config.ihcalEnergyLowCut, m_config.ihcalDPhiCutLow, m_config.ihcalDPhiCutHigh, m_config.ihcalDZCutLow, m_config.ihcalDZCutHigh},
+           clustersIH, IHCalGeo, _towersIH,
            detector_ihcal_deltaphi[daughter_id], detector_ihcal_deltaeta[daughter_id], detector_ihcal_energy_3x3[daughter_id],
            detector_ihcal_energy_5x5[daughter_id], detector_ihcal_cluster_energy[daughter_id]);
 
-  fillHcal(matchCalo("OHCAL",
-                     {m_config.ohcalRadius, m_config.ohcalEnergyLowCut, m_config.ohcalDPhiCutLow, m_config.ohcalDPhiCutHigh, m_config.ohcalDZCutLow, m_config.ohcalDZCutHigh},
-                     clustersOH),
-           OHCalGeo, _towersOH,
+  fillHcal("OHCAL",
+           {m_config.ohcalRadius, m_config.ohcalEnergyLowCut, m_config.ohcalDPhiCutLow, m_config.ohcalDPhiCutHigh, m_config.ohcalDZCutLow, m_config.ohcalDZCutHigh},
+           clustersOH, OHCalGeo, _towersOH,
            detector_ohcal_deltaphi[daughter_id], detector_ohcal_deltaeta[daughter_id], detector_ohcal_energy_3x3[daughter_id],
            detector_ohcal_energy_5x5[daughter_id], detector_ohcal_cluster_energy[daughter_id]);
 }
@@ -396,13 +462,6 @@ void KFParticle_caloInfo::Get5x5CellInfo(
   std::vector<unsigned int> &v_emcal_5x5Cell_Eta,
   std::vector<float> &v_emcal_5x5Cell_E
   ) const {
-  E5x5 = 0.0;
-  E3x3 = 0.0;
-
-  // Tower grid: EMCal 256 x 96 (phi x eta), each HCal 64 x 24
-  const int nPhiBins = isEMCal ? 256 : 64;
-  const int nEtaBins = isEMCal ? 96 : 24;
-
   // Centre tower: the most energetic tower of the cluster (phi and eta bin 0 if it has no towers)
   int center_phi = 0;
   int center_eta = 0;
@@ -418,6 +477,27 @@ void KFParticle_caloInfo::Get5x5CellInfo(
       center_eta = geometry->get_etabin(tower_geom->get_eta());
     }
   }
+
+  SumAroundTower(center_phi, center_eta, towers, isEMCal, E3x3, E5x5, v_emcal_5x5Cell_Phi, v_emcal_5x5Cell_Eta, v_emcal_5x5Cell_E);
+}
+
+void KFParticle_caloInfo::SumAroundTower(
+  int center_phi,
+  int center_eta,
+  TowerInfoContainer *towers,
+  bool isEMCal,
+  float &E3x3,
+  float &E5x5,
+  std::vector<unsigned int> &v_emcal_5x5Cell_Phi,
+  std::vector<unsigned int> &v_emcal_5x5Cell_Eta,
+  std::vector<float> &v_emcal_5x5Cell_E
+  ) const {
+  E5x5 = 0.0;
+  E3x3 = 0.0;
+
+  // Tower grid: EMCal 256 x 96 (phi x eta), each HCal 64 x 24
+  const int nPhiBins = isEMCal ? 256 : 64;
+  const int nEtaBins = isEMCal ? 96 : 24;
 
   // The 5x5 towers around the centre, phi by phi: phi wraps around, eta bins outside the acceptance are skipped.
   // The inner 3x3 is summed separately

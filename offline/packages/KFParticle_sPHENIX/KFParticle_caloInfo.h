@@ -20,7 +20,7 @@ class RawTowerGeomContainer;
 class TowerInfoContainer;
 class TTree;
 
-// Per-daughter track-to-calorimeter matching (EMCal live; IHCal/OHCal branches are NaN for now) for the nTuple
+// Per-daughter track-to-calorimeter matching (EMCal clusters; IHCal/OHCal towers or clusters) for the nTuple
 class KFParticle_caloInfo
 {
  public:
@@ -43,6 +43,20 @@ class KFParticle_caloInfo
   void Get5x5CellInfo(
     RawCluster *clus,
     RawTowerGeomContainer *geometry,
+    TowerInfoContainer *towers,
+    bool isEMCal,
+    float &E3x3,
+    float &E5x5,
+    std::vector<unsigned int> &v_emcal_5x5Cell_Phi,
+    std::vector<unsigned int> &v_emcal_5x5Cell_Eta,
+    std::vector<float> &v_emcal_5x5Cell_E
+  ) const;
+
+  // 3x3 and 5x5 energies around a given tower (phi wraps, eta bins outside the acceptance skipped); the EMCal cells
+  // are stored with calo5x5CellInfo
+  void SumAroundTower(
+    int center_phi,
+    int center_eta,
     TowerInfoContainer *towers,
     bool isEMCal,
     float &E3x3,

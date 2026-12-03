@@ -200,8 +200,15 @@ struct KFParticle_Config
   float emcalDZCutLow = -10;
   float emcalDZCutHigh = 10;
 
-  // Track-HCal matching, the same method as the EMCal. The dphi and dz windows are not tuned for the HCals yet
-  // (same values as the EMCal ones)
+  // Track-HCal matching. TowerScan: the tower the track points at, then its 4 side neighbours, then the 4 diagonal
+  // ones; the energy cut is the tower threshold and the dphi/dz windows are not used. Cluster: the EMCal method
+  // (kept to compare with); its dphi and dz windows are not tuned for the HCals yet (same values as the EMCal ones)
+  enum class HcalMatchMethod
+  {
+    TowerScan,
+    Cluster
+  };
+  HcalMatchMethod hcalMatchMethod = HcalMatchMethod::TowerScan;
   float ihcalRadius = 117;  // radius of the track state used for the match
   float ihcalEnergyLowCut = 0.01;
   float ihcalDPhiCutLow = -0.15;
