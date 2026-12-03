@@ -375,7 +375,11 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void get_dEdx_info(bool set_variable = true) { m_config.dEdxInfo = set_variable; }
 
   // Track-to-EMCal matching
-  void set_emcal_radius_user(float set_variable) { m_config.emcalRadius = set_variable; }
+  void set_emcal_radius_user(float set_variable)
+  {
+    m_config.emcalRadius = set_variable;
+    m_config.emcalRadiusUser = true;
+  }
   void set_emcal_e_low_cut(float set_variable) { m_config.emcalEnergyLowCut = set_variable; }
   void set_dphi_cut_low(float set_variable) { m_config.emcalDPhiCutLow = set_variable; }
   void set_dphi_cut_high(float set_variable) { m_config.emcalDPhiCutHigh = set_variable; }
@@ -384,13 +388,21 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   // Track-to-HCal matching
   void setHcalMatchMethod(KFParticle_Config::HcalMatchMethod method) { m_config.hcalMatchMethod = method; }
-  void set_ihcal_radius_user(float set_variable) { m_config.ihcalRadius = set_variable; }
+  void set_ihcal_radius_user(float set_variable)
+  {
+    m_config.ihcalRadius = set_variable;
+    m_config.ihcalRadiusUser = true;
+  }
   void set_ihcal_e_low_cut(float set_variable) { m_config.ihcalEnergyLowCut = set_variable; }
   void set_ihcal_dphi_cut_low(float set_variable) { m_config.ihcalDPhiCutLow = set_variable; }
   void set_ihcal_dphi_cut_high(float set_variable) { m_config.ihcalDPhiCutHigh = set_variable; }
   void set_ihcal_dz_cut_low(float set_variable) { m_config.ihcalDZCutLow = set_variable; }
   void set_ihcal_dz_cut_high(float set_variable) { m_config.ihcalDZCutHigh = set_variable; }
-  void set_ohcal_radius_user(float set_variable) { m_config.ohcalRadius = set_variable; }
+  void set_ohcal_radius_user(float set_variable)
+  {
+    m_config.ohcalRadius = set_variable;
+    m_config.ohcalRadiusUser = true;
+  }
   void set_ohcal_e_low_cut(float set_variable) { m_config.ohcalEnergyLowCut = set_variable; }
   void set_ohcal_dphi_cut_low(float set_variable) { m_config.ohcalDPhiCutLow = set_variable; }
   void set_ohcal_dphi_cut_high(float set_variable) { m_config.ohcalDPhiCutHigh = set_variable; }

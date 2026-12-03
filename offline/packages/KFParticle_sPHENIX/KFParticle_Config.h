@@ -193,7 +193,10 @@ struct KFParticle_Config
   std::string magFieldFile = "FIELDMAP_TRACKING";  // file path or CDB tag; getField() replaces a tag with the resolved path
 
   // Track-EMCal matching
-  float emcalRadius = 100.70;     // radius of the track state used for the match
+  // Radius of the track state used for the match. InitRun replaces it with the TOWERGEOM_CEMC radius, where
+  // PHActsTrackProjection puts the state unless its macro overrides it; this value is the backup if the node is missing
+  float emcalRadius = 100.70;
+  bool emcalRadiusUser = false;   // set by set_emcal_radius_user: kept as is (must match the projection's setLayerRadius)
   float emcalEnergyLowCut = 0.2;  // minimum cluster energy
   float emcalDPhiCutLow = -0.15;
   float emcalDPhiCutHigh = 0.15;
@@ -209,13 +212,15 @@ struct KFParticle_Config
     Cluster
   };
   HcalMatchMethod hcalMatchMethod = HcalMatchMethod::TowerScan;
-  float ihcalRadius = 117;  // radius of the track state used for the match
+  float ihcalRadius = 115;  // as emcalRadius, from TOWERGEOM_HCALIN (115 is the CaloGeomMapping value)
+  bool ihcalRadiusUser = false;
   float ihcalEnergyLowCut = 0.01;
   float ihcalDPhiCutLow = -0.15;
   float ihcalDPhiCutHigh = 0.15;
   float ihcalDZCutLow = -10;
   float ihcalDZCutHigh = 10;
-  float ohcalRadius = 177.423;
+  float ohcalRadius = 177.423;  // as emcalRadius, from TOWERGEOM_HCALOUT
+  bool ohcalRadiusUser = false;
   float ohcalEnergyLowCut = 0.01;
   float ohcalDPhiCutLow = -0.15;
   float ohcalDPhiCutHigh = 0.15;

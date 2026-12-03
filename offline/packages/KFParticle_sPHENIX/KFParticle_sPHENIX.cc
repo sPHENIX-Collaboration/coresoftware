@@ -22,6 +22,7 @@
 #include "KFParticle_sPHENIX.h"
 #include "KFParticle_util.h"
 
+#include <calobase/RawTowerGeomContainer.h>
 #include <globalvertex/MbdVertex.h>
 #include <globalvertex/MbdVertexMap.h>
 #include <globalvertex/SvtxVertexMap.h>
@@ -220,6 +221,23 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
     warnIfMissing("RawTowerGeomContainer", m_config.ohcalGeometryNode);
     warnIfMissing("TowerInfoContainer", m_config.ihcalTowerNode);
     warnIfMissing("TowerInfoContainer", m_config.ohcalTowerNode);
+
+    // get_state() needs the exact radius of the projected track state: take it from the geometry the projection used,
+    // unless set in the macro; with the node missing (warned above) the config default stays
+    auto useGeometryRadius = [topNode](const KFParticle_Config::NodeName &node, bool userSet, float &radius)
+    {
+      if (userSet)
+      {
+        return;
+      }
+      if (const auto *geometry = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, node))
+      {
+        radius = geometry->get_radius();
+      }
+    };
+    useGeometryRadius(m_config.emcalGeometryNode, m_config.emcalRadiusUser, m_config.emcalRadius);
+    useGeometryRadius(m_config.ihcalGeometryNode, m_config.ihcalRadiusUser, m_config.ihcalRadius);
+    useGeometryRadius(m_config.ohcalGeometryNode, m_config.ohcalRadiusUser, m_config.ohcalRadius);
   }
   if (nTuple && (m_config.triggerInfo || notQuiet))  // the trigger branches need it; otherwise only the BCO
   {
