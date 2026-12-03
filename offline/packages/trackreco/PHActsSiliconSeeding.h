@@ -115,17 +115,16 @@ class PHActsSiliconSeeding : public SubsysReco
     m_mvtx_x0 = X;
     m_mvtx_y0 = Y;
   }
-  /// Default beam spot (cm). It is used when no beam-spot payload is found
-  /// for the run, or when the CDB lookup is switched off
+  /// Fix the beam spot (cm) and switch the CDB lookup off, so an explicit
+  /// value (e.g. (0, 0) for simulation) is never overridden by a payload
   void set_beamSpotXY(const float X, const float Y)
   {
-    m_beamSpotxDefault = X;
-    m_beamSpotyDefault = Y;
     m_beamSpotx = X;
     m_beamSpoty = Y;
+    m_beamSpotFromCDB = false;
   }
-  /// Read the beam spot for each run from the CDB (on by default). A payload
-  /// found for the run overrides the default from set_beamSpotXY
+  /// Read the beam spot for each run from the CDB (on unless set_beamSpotXY
+  /// was called). Without a payload for the run the run3pp default is used
   void useBeamSpotFromCDB(const bool flag = true) { m_beamSpotFromCDB = flag; }
   /// CDB domain of the beam-spot payload, or a local CDBTTree file (name
   /// ending in .root), which is then used for every run
@@ -330,18 +329,18 @@ class PHActsSiliconSeeding : public SubsysReco
   double m_mvtxrPhiSearchWin = 0.2;
   float m_mvtxzSearchWin = 0.5;
 
-  // collision point in sPHENIX coordinates, from vertex finder (pp run 3)
-  float m_beamSpotx = -0.072;  // cm
-  float m_beamSpoty = 0.141;   // cm
-
-  // default beam spot, used when the CDB has no payload for the run
-  float m_beamSpotxDefault = -0.072;  // cm
-  float m_beamSpotyDefault = 0.141;   // cm
+  // collision point in sPHENIX coordinates, from vertex finder (pp run 3);
+  // used when the CDB has no beam-spot payload for the run
+  static constexpr float kDefaultBeamSpotX = -0.072;  // cm
+  static constexpr float kDefaultBeamSpotY = 0.141;   // cm
+  float m_beamSpotx = kDefaultBeamSpotX;
+  float m_beamSpoty = kDefaultBeamSpotY;
 
   /// per-run beam spot from the CDB: single floats "beamspot_x", "beamspot_y" (cm)
   bool m_beamSpotFromCDB = true;
   std::string m_beamSpotCDBName = "SILICON_SEEDING_BEAMSPOT";
   void loadBeamSpot(int runnumber);
+  static bool payloadReadable(const std::string &url);
 
   // center of MVTX barrel in sPHENIX coordinates - default is for Run 3 pp
   float m_mvtx_x0 = 0.6;  // cm

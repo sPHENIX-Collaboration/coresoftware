@@ -38,6 +38,8 @@
 #include <trackbase_historic/TrackSeedHelper.h>
 #include <trackbase_historic/TrackSeed_v2.h>
 
+#include <TDirectory.h>
+
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer2.hpp>
 #include <Acts/EventData/SpacePointContainer2.hpp>
@@ -156,48 +158,77 @@ int PHActsSiliconSeeding::InitRun(PHCompositeNode *topNode)
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
+bool PHActsSiliconSeeding::payloadReadable(const std::string &url)
+{
+  // open and close the file without changing the current ROOT directory
+  TDirectory::TContext dirContext;
+  std::unique_ptr<TFile> file(TFile::Open(url.c_str(), "READ"));
+  return file && !file->IsZombie();
+}
+
 void PHActsSiliconSeeding::loadBeamSpot(int runnumber)
 {
+  if (!m_beamSpotFromCDB)
+  {
+    std::cout << Name() << ": run " << runnumber << " beam spot (x, y) = ("
+              << m_beamSpotx << ", " << m_beamSpoty << ") cm, set in the macro" << std::endl;
+    return;
+  }
+
   // start every run from the default, so a run without a payload never keeps
   // the beam spot of the previous run
-  m_beamSpotx = m_beamSpotxDefault;
-  m_beamSpoty = m_beamSpotyDefault;
+  m_beamSpotx = kDefaultBeamSpotX;
+  m_beamSpoty = kDefaultBeamSpotY;
   std::string source = "default";
 
-  if (m_beamSpotFromCDB)
-  {
-    std::string url;
-    if (m_beamSpotCDBName.ends_with(".root"))
-    {
-      url = m_beamSpotCDBName;
-    }
-    else
-    {
-      url = CDBInterface::instance()->getUrl(m_beamSpotCDBName);
-    }
+  const bool localFile = m_beamSpotCDBName.ends_with(".root");
+  // CDBInterface::getUrl() exits the job if the CDB is not configured, so
+  // a job without CDB_GLOBALTAG / TIMESTAMP keeps the default beam spot
+  auto *rc = recoConsts::instance();
+  const bool cdbConfigured = rc->FlagExist("CDB_GLOBALTAG") && rc->FlagExist("TIMESTAMP");
 
-    if (url.empty())
+  std::string url;
+  if (localFile)
+  {
+    url = m_beamSpotCDBName;
+  }
+  else if (cdbConfigured)
+  {
+    url = CDBInterface::instance()->getUrl(m_beamSpotCDBName);
+  }
+
+  if (!localFile && !cdbConfigured)
+  {
+    source = "default, CDB not configured (no CDB_GLOBALTAG / TIMESTAMP flag)";
+  }
+  else if (url.empty())
+  {
+    source = "default, no " + m_beamSpotCDBName + " payload for this run";
+  }
+  else if (!payloadReadable(url))
+  {
+    // CDBTTree::LoadCalibrations() exits the job if the file cannot be opened
+    std::cout << PHWHERE << " cannot open beam-spot payload " << url
+              << ", using the default beam spot" << std::endl;
+    source = "default, payload " + url + " not readable";
+  }
+  else
+  {
+    CDBTTree cdbtree(url);
+    cdbtree.LoadCalibrations();
+    const float x = cdbtree.GetSingleFloatValue("beamspot_x");
+    const float y = cdbtree.GetSingleFloatValue("beamspot_y");
+    if (std::isfinite(x) && std::isfinite(y))
     {
-      source = "default, no " + m_beamSpotCDBName + " payload for this run";
+      m_beamSpotx = x;
+      m_beamSpoty = y;
+      source = url;
     }
     else
     {
-      CDBTTree cdbtree(url);
-      cdbtree.LoadCalibrations();
-      const float x = cdbtree.GetSingleFloatValue("beamspot_x");
-      const float y = cdbtree.GetSingleFloatValue("beamspot_y");
-      if (std::isfinite(x) && std::isfinite(y))
-      {
-        m_beamSpotx = x;
-        m_beamSpoty = y;
-        source = url;
-      }
-      else
-      {
-        std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url
-                  << ", using the default beam spot" << std::endl;
-        source = "default, payload without beamspot_x / beamspot_y";
-      }
+      std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url
+                << ", using the default beam spot" << std::endl;
+      source = "default, payload without beamspot_x / beamspot_y";
     }
   }
 
