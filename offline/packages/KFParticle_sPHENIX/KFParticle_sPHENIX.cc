@@ -209,7 +209,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
       warnIfMissing("GlobalVertexMap", m_config.globalVertexMapNode);
     }
   }
-  if (nTuple && m_config.caloInfo)  // the HCal geometry reads are unused
+  if (nTuple && m_config.caloInfo)
   {
     warnIfMissing("RawClusterContainer", m_config.emcalClusterNode);
     warnIfMissing("RawTowerGeomContainer", m_config.emcalGeometryNode);

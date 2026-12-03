@@ -17,7 +17,6 @@
 
 #include <KFParticle.h>  // for KFParticle
 
-#include <TSystem.h>  // for gSystem->Exit()
 #include <TTree.h>    // for TTree
 
 #include <algorithm>  // for max, find
@@ -81,59 +80,17 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
                                const KFParticle &vertex_in)
 {
 
-  // Get track map
+  // Get track (process_event skips events without the track map, so it exists here)
   auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
-  if (!dst_trackmap)
-  {
-    std::cout << "KFParticle truth matching: " << m_config.trackMapNode.name << " does not exist" << std::endl;
-    gSystem->Exit(1);
-    exit(1);
-  }
-
-  // Get track
   SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
 
-  // EMCal info
-  if (!clustersEM)
-  {
-    clustersEM = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.emcalClusterNode);
-    if (!clustersEM)
-    {
-      std::cout << __FILE__ << "::" << __func__ << " : FATAL ERROR, cannot find cluster container " << "CLUSTERINFO_CEMC" << std::endl;
-    }
-  }
-  if (!EMCalGeo)
-  {
-    EMCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.emcalGeometryNode);
-    if (!EMCalGeo)
-    {
-      std::cout << __FILE__ << "::" << __func__ << " : FATAL ERROR, cannot find cluster container " << "TOWERGEOM_CEMC" << std::endl;
-    }
-  }
-  if (!_towersEM)
-  {
-    _towersEM = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.emcalTowerNode);
-    if (!_towersEM)
-    {
-      std::cout << __FILE__ << "::" << __func__ << " : FATAL ERROR, cannot find cluster container " << "TOWER_CALIB_CEMC" << std::endl;
-    }
-  }
-  if (!clustersIH)
-  {
-    clustersIH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ihcalClusterNode);
-  }
-  if (!IHCalGeo)
-  {
-    IHCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.ihcalGeometryNode);
-  }
-  if (!clustersOH)
-  {
-    clustersOH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ohcalClusterNode);
-  }
-  if (!OHCalGeo)
-  {
-    OHCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.ohcalGeometryNode);
-  }
+  // Calorimeter nodes, read every call; a missing one is reported once in InitRun. EMCal matching needs the
+  // clusters and its 3x3/5x5 energies the geometry and towers; an HCal without clusters is not matched
+  clustersEM = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.emcalClusterNode);
+  EMCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.emcalGeometryNode);
+  _towersEM = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.emcalTowerNode);
+  clustersIH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ihcalClusterNode);
+  clustersOH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ohcalClusterNode);
 
   // Radii for track projections
   const double caloRadiusEMCal = m_config.emcalRadius;  // Use function set_emcal_radius_user(float set_variable) to set this in your Fun4All macro
@@ -181,8 +138,8 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   };
   std::optional<EmcalCandidate> best;
 
-  // If the state exists, start matching process
-  if (thisState != nullptr){
+  // If the state and the clusters exist, start matching process
+  if (thisState != nullptr && clustersEM != nullptr){
 
     // Vertex x,y,z for forrecting position when matching
     float vx = vertex_in.GetX();
@@ -321,19 +278,23 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   else
   {
     // Grab 3x3 and 5x5 energies & cell info from around the cluster center using the cluster key
-    float energy_3x3 = 0;
-    float energy_5x5 = 0;
+    // (NaN energies and no cells without the EMCal geometry or towers)
+    float energy_3x3 = std::numeric_limits<float>::quiet_NaN();
+    float energy_5x5 = std::numeric_limits<float>::quiet_NaN();
     std::vector<unsigned int> v_detector_emcal_5x5Cell_Phi;
     std::vector<unsigned int> v_detector_emcal_5x5Cell_Eta;
     std::vector<float> v_detector_emcal_5x5Cell_E;
-    Get5x5CellInfo(
-      best->key,
-      energy_3x3,
-      energy_5x5,
-      v_detector_emcal_5x5Cell_Phi,
-      v_detector_emcal_5x5Cell_Eta,
-      v_detector_emcal_5x5Cell_E
-    );
+    if (EMCalGeo != nullptr && _towersEM != nullptr)
+    {
+      Get5x5CellInfo(
+        best->key,
+        energy_3x3,
+        energy_5x5,
+        v_detector_emcal_5x5Cell_Phi,
+        v_detector_emcal_5x5Cell_Eta,
+        v_detector_emcal_5x5Cell_E
+      );
+    }
 
     // Now fill the arrays
     // Basic info

@@ -98,10 +98,8 @@ class KFParticle_caloInfo
   RawTowerGeomContainer *EMCalGeo{nullptr};
   RawClusterContainer *clustersEM{nullptr};
   TowerInfoContainer *_towersEM{nullptr};
-  RawTowerGeomContainer *IHCalGeo{nullptr};
   RawClusterContainer *clustersIH{nullptr};
   // RawTowerContainer *_towersIH{nullptr};  // only used by the commented-out get_e3x3/get_e5x5 calls
-  RawTowerGeomContainer *OHCalGeo{nullptr};
   RawClusterContainer *clustersOH{nullptr};
   // RawTowerContainer *_towersOH{nullptr};  // only used by the commented-out get_e3x3/get_e5x5 calls
 };
