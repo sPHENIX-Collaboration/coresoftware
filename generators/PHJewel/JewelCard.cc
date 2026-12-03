@@ -83,11 +83,11 @@ namespace JewelCard
           {"ISRSCAT", Type::Logical, Role::Physics, false, "T", "", "ISR partons scatter in the medium"},
           {"SHORTHEPMC", Type::Logical, Role::Physics, false, "T", "", "final state only (F = full history)"},
           {"COMPRESS", Type::Logical, Role::Physics, false, "T", "", "compress the event record"},
-          {"WRITESCATCEN", Type::Logical, Role::Physics, false, "F", "", "write thermal momenta (status 3); required T with recoils"},
+          {"WRITESCATCEN", Type::Logical, Role::Physics, false, "F", "", "write thermal momenta (status 3); = KEEPRECOILS, F with DOSUBTRACTION"},
           {"WRITEDUMMIES", Type::Logical, Role::Physics, false, "F", "", "dummy status-1 pi0s; refused in PHJewel"},
-          {"DOSUBTRACTION", Type::Logical, Role::Physics, false, "F", "", "4MomSub inside JEWEL; refused in PHJewel"},
-          {"RSUB", Type::Real, Role::Physics, false, "1.", "", "subtraction radius (unused without DOSUBTRACTION)"},
-          {"PUTONSHELL", Type::Int, Role::Physics, false, "0", "0 1 2", "subtraction mass treatment (unused)"},
+          {"DOSUBTRACTION", Type::Logical, Role::Physics, false, "F", "", "constituent subtraction inside JEWEL (needs PUTONSHELL 1 or 2)"},
+          {"RSUB", Type::Real, Role::Physics, false, "1.", "", "constituent-subtraction radius (unused without DOSUBTRACTION)"},
+          {"PUTONSHELL", Type::Int, Role::Physics, false, "0", "0 1 2", "after DOSUBTRACTION: 1 PDG mass, keep 3-momentum; 2 PDG mass, keep event 4-momentum"},
           {"RECSOFTCUT", Type::Real, Role::Physics, false, "0.", "", "recoil soft cut [GeV]"},
           {"RECHARDCUT", Type::Real, Role::Physics, false, "5.", "", "recoil hard cut [GeV]"},
           {"KINMODE", Type::Int, Role::Physics, false, "1", "0 1 2 3", "scattering kinematics mode"},
@@ -704,17 +704,43 @@ namespace JewelCard
           "per event, which Geant and any truth-particle count treat as real particles; recoil subtraction "
           "needs only WRITESCATCEN T");
     }
-    if (L(m, "DOSUBTRACTION"))
+    const bool dosub = L(m, "DOSUBTRACTION");
+    if (dosub)
     {
-      E.emplace_back(
-          "DOSUBTRACTION T rewrites the final state inside JEWEL; a detector simulation needs the "
-          "unsubtracted event (subtract at analysis level from the status-3 thermal momenta)");
+      if (I(m, "PUTONSHELL") == 0)
+      {
+        E.emplace_back(
+            "DOSUBTRACTION T needs PUTONSHELL 1 or 2: with 0 the subtracted particles keep arbitrary masses "
+            "(many massless, some NaN), and Geant, which takes the PDG mass and the 3-momentum, would "
+            "simulate other energies than the truth record holds");
+      }
+      if (has({"KEEPRECOILS"}) && !L(m, "KEEPRECOILS"))
+      {
+        E.emplace_back("DOSUBTRACTION T needs KEEPRECOILS T: without recoils there is nothing to subtract");
+      }
+      if (L(m, "WRITESCATCEN"))
+      {
+        E.emplace_back("DOSUBTRACTION T: JEWEL forces WRITESCATCEN F (the thermal momenta are used up); write F");
+      }
+      if (R(m, "RSUB") <= 0)
+      {
+        E.emplace_back("RSUB must be > 0");
+      }
+      r.notes.push_back("DOSUBTRACTION T: the event is constituent-subtracted inside JEWEL (RSUB " + m.at("RSUB") +
+                        ", PUTONSHELL " + m.at("PUTONSHELL") +
+                        "); the DST holds no thermal momenta and cannot be unsubtracted");
     }
-    if (has({"KEEPRECOILS"}) && (L(m, "KEEPRECOILS") && !L(m, "WRITESCATCEN")))
+    if (has({"KEEPRECOILS"}) && (L(m, "KEEPRECOILS") && !L(m, "WRITESCATCEN") && !dosub))
     {
       E.emplace_back(
           "KEEPRECOILS T needs WRITESCATCEN T: without the thermal momenta (status 3) the recoil "
           "contribution can never be subtracted");
+    }
+    if (has({"KEEPRECOILS"}) && (!L(m, "KEEPRECOILS") && L(m, "WRITESCATCEN")))
+    {
+      E.emplace_back(
+          "KEEPRECOILS F needs WRITESCATCEN F: JEWEL still writes the thermal momenta (status 3), "
+          "and 4MomSub would subtract momentum whose recoils were never added");
     }
     if (has({"KEEPRECOILS"}) && (I(m, "RECMODE") == 2 && L(m, "KEEPRECOILS")))
     {
@@ -735,7 +761,7 @@ namespace JewelCard
     {
       r.notes.emplace_back("MPI T: PYTHIA 6 underlying event; JEWEL's MPI partons are not quenched");
     }
-    if (pm.entries.contains("RSUB") || pm.entries.contains("PUTONSHELL"))
+    if (!dosub && (pm.entries.contains("RSUB") || pm.entries.contains("PUTONSHELL")))
     {
       r.notes.emplace_back("RSUB / PUTONSHELL have no effect without DOSUBTRACTION");
     }

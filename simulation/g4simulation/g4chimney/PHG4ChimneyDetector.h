@@ -1,4 +1,4 @@
-// sPHENIX magnet chimney (valve box extension): box on the cryostat, horizontal Al tube, copper bus. Draft 2026-10-26.
+// sPHENIX magnet chimney (valve box extension): box on the cryostat, horizontal Al tube, copper bus.
 #ifndef PHG4CHIMNEYDETECTOR_H
 #define PHG4CHIMNEYDETECTOR_H
 
@@ -17,7 +17,7 @@ class PHParameters;
 class PHG4ChimneyDetector : public PHG4Detector
 {
  public:
-  PHG4ChimneyDetector(PHG4Subsystem *subsys, PHCompositeNode *Node, PHParameters *parameters, const std::string &dnam);
+  PHG4ChimneyDetector(PHG4Subsystem *subsys, PHCompositeNode *Node, PHParameters *parameters, const std::string &dnam, const int part);
   ~PHG4ChimneyDetector() override = default;
 
   void ConstructMe(G4LogicalVolume *world) override;
@@ -30,6 +30,7 @@ class PHG4ChimneyDetector : public PHG4Detector
  private:
   PHG4ChimneyDisplayAction *m_DisplayAction = nullptr;
   PHParameters *m_Params = nullptr;
+  int m_Part = 1;  // = subsystem layer. 0: box 1 above the OHCal envelope radius (mother = OHCal envelope), 1: world parts, 2: doors
   std::string m_SuperDetector;
   std::set<G4LogicalVolume *> m_LogicalVolSet;
 };
