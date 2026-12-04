@@ -346,7 +346,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void saveLightweightNTupleToQA(bool minimal = true) { m_config.lightweightNTuple = m_config.lightweightNTupleToQA = minimal; }  // also turns on the lightweight nTuple
 
   /// Functions to get detailed subsystem information
-  void GetDetailedTracking(bool set_variable = true)
+  void getDetailedTracking(bool set_variable = true)
   {
     m_config.detailedTracking = set_variable;
     if (set_variable)
@@ -354,8 +354,9 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
       m_config.detectorInfo = true;
     }
   }
+  
   // Function that will add additional calorimetry info to the output TTree
-  void GetDetailedCalorimetry(bool set_variable = true)
+  void getDetailedCalorimetry(bool set_variable = true)
   {
     m_config.detailedCalorimetry = set_variable;
     if (set_variable)
@@ -363,6 +364,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
       m_config.caloInfo = true;
     }
   }
+ 
   // Function that will add info from the 5x5 cell of towers around the cluster center to the output TTree
   void GetCalo5x5CellInfo(bool set_variable = true)
   {
@@ -391,6 +393,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     m_config.bunchCrossingMode = mode;
     m_forceMixedEvent = mode == KFParticle_Config::BunchCrossingMode::Mixed;
     m_requireBunchCrossingMatch = mode != KFParticle_Config::BunchCrossingMode::Any;
+    m_bunchCrossingMatchRequested = false;  // an explicit mode is never a conflict
   }
 
   /// Shortcut for setBunchCrossingMode(Mixed) (true) or back to the requireBunchCrossingMatch choice (false);
@@ -405,6 +408,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void requireBunchCrossingMatch(bool require = true)
   {
     m_requireBunchCrossingMatch = require;
+    m_bunchCrossingMatchRequested = require;
     updateBunchCrossingMode();
   }
 
@@ -439,9 +443,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void setTpcGeometryNodeName(const std::string &name) { m_config.tpcGeometryNode.name = name; }
   void setSiliconSeedNodeName(const std::string &name) { m_config.siliconSeedNode.name = name; }
   void setTpcSeedNodeName(const std::string &name) { m_config.tpcSeedNode.name = name; }
-  void setHepMCEventMapNodeName(const std::string &name) { m_config.hepMCEventMapNode.name = name; }
   // Future work: truth particle map, truth info, GL1 and TriggerRunInfo setters, once SvtxEvalStack and TriggerAnalyzer take node names
-  void setEventHeaderNodeName(const std::string &name) { m_config.eventHeaderNode.name = name; }
   void setCentralityNodeName(const std::string &name) { m_config.centralityNode.name = name; }
   void setEmcalClusterNodeName(const std::string &name) { m_config.emcalClusterNode.name = name; }
   void setEmcalGeometryNodeName(const std::string &name) { m_config.emcalGeometryNode.name = name; }
@@ -465,6 +467,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   // Last values given to the two shortcut setters, so that any call order gives the same mode
   bool m_forceMixedEvent{false};
   bool m_requireBunchCrossingMatch{true};
+  bool m_bunchCrossingMatchRequested{false};  // requireBunchCrossingMatch(true) called by the user, for the conflict warning
   void updateBunchCrossingMode()
   {
     using Mode = KFParticle_Config::BunchCrossingMode;

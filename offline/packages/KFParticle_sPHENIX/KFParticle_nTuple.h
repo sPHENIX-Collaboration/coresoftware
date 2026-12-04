@@ -3,7 +3,7 @@
 
 #include "KFParticle_Config.h"
 #include "KFParticle_caloInfo.h"
-#include "KFParticle_detectorInfo.h"
+#include "KFParticle_trackerInfo.h"
 #include "KFParticle_triggerInfo.h"
 #include "KFParticle_truthInfo.h"
 #include "KFParticle_util.h"
@@ -62,7 +62,7 @@ class KFParticle_nTuple
 
   bool isTrackEMCalmatch{true};  // all daughters matched to an EMCal cluster (fillConditionMet)
 
-  KFParticle_detectorInfo m_detector;
+  KFParticle_trackerInfo m_detector;
   KFParticle_truthInfo m_truth;
   KFParticle_caloInfo m_calo;
   KFParticle_triggerInfo m_trigger;

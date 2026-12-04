@@ -67,7 +67,7 @@ namespace
   // Same: the tracks must all come from one bunch crossing; Mixed: from more than one; Any: either
   bool crossingModeAccepts(BunchCrossingMode mode, bool sameCrossing)
   {
-    return !((mode == BunchCrossingMode::Same && !sameCrossing) || (mode == BunchCrossingMode::Mixed && sameCrossing));
+    return mode == BunchCrossingMode::Any || (mode == BunchCrossingMode::Same && sameCrossing) || (mode == BunchCrossingMode::Mixed && !sameCrossing);
   }
 
   // The tracks moved to their common vertex: a mother is built from them and set as each one's production vertex
@@ -420,7 +420,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findTwoProngs(const
         KFVertex twoParticleVertex;
         twoParticleVertex += dummy_tracks[0];
         twoParticleVertex += dummy_tracks[1];
-        if (!passesSVSelection(twoParticleVertex, dummy_tracks, "This track pair", primaryVertices))
+        if (!passesSVselection(twoParticleVertex, dummy_tracks, "This track pair", primaryVertices))
         {
           continue;
         }
@@ -519,7 +519,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const s
         {
           particleVertex += track;
         }
-        if (!passesSVSelection(particleVertex, dummy_tracks, "This SV combination", primaryVertices))
+        if (!passesSVselection(particleVertex, dummy_tracks, "This SV combination", primaryVertices))
         {
           continue;
         }
@@ -538,7 +538,7 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const s
   return moreProngs;
 }
 
-bool KFParticle_candidateSelection::passesSVSelection(const KFVertex &vertex, const std::vector<KFParticle> &tracks,
+bool KFParticle_candidateSelection::passesSVselection(const KFVertex &vertex, const std::vector<KFParticle> &tracks,
                                                       const std::string &label, const std::vector<KFParticle> &primaryVertices) const
 {
   const float vertexchi2ndof = vertex.GetChi2() / vertex.GetNDF();
