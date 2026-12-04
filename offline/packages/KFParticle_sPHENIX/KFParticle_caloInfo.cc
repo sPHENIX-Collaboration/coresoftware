@@ -345,11 +345,11 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
 
   // HCALs******************************************************
   // Two methods, chosen with setHcalMatchMethod; both fill the same branches (NaN where there is nothing to fill):
-  //  - TowerScan (default): start at the tower the track projection points at, then its 4 side neighbours, then the
-  //    4 diagonal ones; the first of these rings with a good tower at or above the energy cut gives the match, its
-  //    most energetic such tower. No clusters needed, so deposits below the clustering thresholds (MIPs) are seen.
+  //  - TowerScan (default): search the 5x5 around the tower the track projection points at, ring by ring outwards
+  //    (rings by squared distance in towers); the first ring with a good tower at or above the energy cut gives the
+  //    match, its most energetic such tower. No clusters needed, so deposits below the clustering thresholds (MIPs) are seen.
   //    DeltaPhi/DeltaEta: track minus tower centre (both relative to the vertex); energy_cluster: the matched
-  //    tower's energy; the dphi/dz windows are not used (the 3x3 is the window). The 3x3/5x5 energies are summed
+  //    tower's energy; the dphi/dz windows are not used (the 5x5 is the window). The 3x3/5x5 energies are summed
   //    around the projected tower whenever the projection is inside the acceptance, also without a matched tower
   //  - Cluster: the EMCal cluster matching, kept to compare with
   auto fillHcal = [&](const std::string &name, const CaloCuts &cuts, RawClusterContainer *clusters,
@@ -396,20 +396,27 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     }
     const int centerEta = geometry->get_etabin(projectionEta);
     const int centerPhi = geometry->get_phibin(projection.phi());
+    // TODO: fix later, unnecessary work: this reads the same 25 towers the ring search below reads again
     SumAroundTower(centerPhi, centerEta, towers, false, energy3x3, energy5x5, unusedPhi, unusedEta, unusedE);
 
-    // Ring 0: the centre tower, ring 1: the 4 sharing a side, ring 2: the 4 diagonals (ring = |dphi| + |deta|)
+    // Rings by squared distance (ring = dphi^2 + deta^2), searched in this order: 0 the centre, 1 the 4 sharing a side,
+    // 2 the 4 diagonals (the 3x3 so far), 4 the 4 two away in a line, 5 the 8 a knight's move away, 8 the 4 corners
+    // TODO: fix later, these loops do unnecessary work: every ring walks the whole 5x5 and skips all but its own towers
     TowerInfo *best = nullptr;
     int bestEta = 0;
     int bestPhi = 0;
-    for (int ring = 0; ring <= 2 && best == nullptr; ++ring)
+    for (const int ring : {0, 1, 2, 4, 5, 8})
     {
-      for (int dphi = -1; dphi <= 1; ++dphi)
+      if (best != nullptr)
       {
-        for (int deta = -1; deta <= 1; ++deta)
+        break;
+      }
+      for (int dphi = -2; dphi <= 2; ++dphi)
+      {
+        for (int deta = -2; deta <= 2; ++deta)
         {
           const int ieta = centerEta + deta;
-          if (std::abs(dphi) + std::abs(deta) != ring || ieta < 0 || ieta >= nEtaBins)
+          if (dphi * dphi + deta * deta != ring || ieta < 0 || ieta >= nEtaBins)
           {
             continue;
           }
