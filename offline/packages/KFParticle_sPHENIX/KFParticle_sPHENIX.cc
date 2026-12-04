@@ -83,7 +83,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 
   if (m_config.decayDescriptor.empty())
   {
-    std::cout << "KFParticle - [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
+    std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
   int returnCode = parseDecayDescriptor();
@@ -100,7 +100,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
       }
       if (Verbosity() > VERBOSITY_QUIET)
       {
-        std::cout << "KFParticle - [WARNING] - " << name << " has " << list.size() << " entries for " << nIntermediates
+        std::cout << __FILE__ << " [WARNING] - " << name << " has " << list.size() << " entries for " << nIntermediates
                   << " intermediate states; the others are not cut on" << std::endl;
       }
       list.resize(nIntermediates, noCut);
@@ -124,12 +124,18 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 
   if (m_config.usePID && !init_dEdx_fits())
   {
-    returnCode = Fun4AllReturnCodes::ABORTRUN;
+    std::cout << __FILE__ << " [WARNING] - dE/dx fits could not be loaded, PID selection is OFF for this run" << std::endl;
+    m_config.usePID = false;
+  }
+
+  if (m_forceMixedEvent && m_bunchCrossingMatchRequested)
+  {
+    std::cout << __FILE__ << " [WARNING] - forceMixedEvent and requireBunchCrossingMatch are both set; making a mixed-event sample (bunch-crossing match ignored)" << std::endl;
   }
 
   if (m_config.bunchCrossingMode == KFParticle_Config::BunchCrossingMode::Mixed && Verbosity() >= VERBOSITY_MORE)
   {
-    std::cout << "KFParticle: You have forced to make a mixed-event sample. This overwrites any request to match bunch-crossings between tracks and primary vertices" << std::endl;
+    std::cout << __FILE__ << " [INFO] - KFParticle: You have forced to make a mixed-event sample. This overwrites any request to match bunch-crossings between tracks and primary vertices" << std::endl;
   }
 
   // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
@@ -149,7 +155,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
   const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
   for (const auto &node : nodes.missing)
   {
-    std::cout << "KFParticle - [ERROR] - can't find " << node << std::endl;
+    std::cout << __FILE__ << " [ERROR] - can't find " << node << std::endl;
   }
   if (!nodes.missing.empty())
   {
@@ -177,13 +183,13 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
       {
         if (node.name != node.fallbacks.front())  // a custom name: say which node is read instead
         {
-          std::cout << "KFParticle - [WARNING] - can't find " << type << " node " << node.name << ", using " << fallback << std::endl;
+          std::cout << __FILE__ << " [WARNING] - can't find " << type << " node " << node.name << ", using " << fallback << std::endl;
         }
         return;
       }
       tried += " or " + fallback;
     }
-    std::cout << "KFParticle - [WARNING] - can't find " << type << " node " << tried << std::endl;
+    std::cout << __FILE__ << " [WARNING] - can't find " << type << " node " << tried << std::endl;
   };
 
   const bool nTuple = m_config.saveOutput;
@@ -309,7 +315,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   {
     if (Verbosity() >= VERBOSITY_MORE)
     {
-      std::cout << "KFParticle: EventHeader or GL1 packet not found" << std::endl;
+      std::cout << __FILE__ << " [WARNING] - EventHeader or GL1 packet not found" << std::endl;
     }
     m_this_event_bco = 0;
     m_last_event_bco = 0;
@@ -325,7 +331,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   {
     if (Verbosity() >= VERBOSITY_SOME)
     {
-      std::cout << "KFParticle: Event skipped as there are no tracks" << std::endl;
+      std::cout << __FILE__ << " [WARNING] - KFParticle: Event skipped as there are no tracks" << std::endl;
     }
     return Fun4AllReturnCodes::EVENT_OK;
   }
@@ -340,7 +346,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
     {
       if (Verbosity() >= VERBOSITY_SOME)
       {
-        std::cout << "KFParticle: Event skipped as there are no vertices" << std::endl;
+        std::cout << __FILE__ << " [WARNING] - KFParticle: Event skipped as there are no vertices" << std::endl;
       }
       return Fun4AllReturnCodes::EVENT_OK;
     }
@@ -523,7 +529,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
         {
           if (Verbosity() >= VERBOSITY_MORE)
           {
-            std::cout << "The charge of " << daughterChargeString << " was not known" << std::endl;
+            std::cout << __FILE__ << " [WARNING] - The charge of " << daughterChargeString << " was not known" << std::endl;
           }
           ddCanBeParsed = false;
         }
@@ -577,7 +583,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   {
     if (Verbosity() >= VERBOSITY_SOME)
     {
-      std::cout << "KFParticle: Your decay descriptor, " << Name() << " cannot be parsed"
+      std::cout << __FILE__ << " [ERROR] - KFParticle: Your decay descriptor, " << Name() << " cannot be parsed"
                 << "\nExiting!" << std::endl;
     }
     return Fun4AllReturnCodes::ABORTRUN;
@@ -613,7 +619,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
 
   if (Verbosity() >= VERBOSITY_MORE)
   {
-    std::cout << "Your decay descriptor can be parsed" << std::endl;
+    std::cout << __FILE__ << " [INFO] - Your decay descriptor can be parsed" << std::endl;
   }
   return 0;
 }
@@ -625,7 +631,7 @@ void KFParticle_sPHENIX::getField()
 
   if (Verbosity() > 0)
   {
-    std::cout << PHWHERE << ": using fieldmap : " << m_config.magFieldFile << std::endl;
+    std::cout << __FILE__ << " [INFO] - using fieldmap : " << m_config.magFieldFile << std::endl;
   }
 
   TFile *fin = new TFile(m_config.magFieldFile.c_str());

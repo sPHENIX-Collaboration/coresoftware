@@ -1,4 +1,4 @@
-#include "KFParticle_detectorInfo.h"
+#include "KFParticle_trackerInfo.h"
 #include "KFParticle_util.h"
 
 #include <trackbase/ActsGeometry.h>
@@ -21,7 +21,7 @@
 #include <limits>
 #include <string>
 
-void KFParticle_detectorInfo::initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number)
+void KFParticle_trackerInfo::initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number)
 {
   if (m_config.detailedTracking)
   {
@@ -36,7 +36,7 @@ void KFParticle_detectorInfo::initializeBranches(TTree *m_tree, int daughter_id,
   initializeSubDetectorBranches(m_tree, "TPC", daughter_id, daughter_number);
   initializeSubDetectorBranches(m_tree, "TPOT", daughter_id, daughter_number);
 }
-void KFParticle_detectorInfo::initializeSubDetectorBranches(TTree *m_tree, const std::string &detectorName, int daughter_id, const std::string &daughter_number)
+void KFParticle_trackerInfo::initializeSubDetectorBranches(TTree *m_tree, const std::string &detectorName, int daughter_id, const std::string &daughter_number)
 {
   const std::string branchName = daughter_number + "_" + detectorName;
   if (detectorName == "MVTX")
@@ -76,7 +76,7 @@ void KFParticle_detectorInfo::initializeSubDetectorBranches(TTree *m_tree, const
   }
 }
 
-void KFParticle_detectorInfo::prepare(PHCompositeNode *topNode)
+void KFParticle_trackerInfo::prepare(PHCompositeNode *topNode)
 {
   // a missing geometry, cluster map or seed container is reported once in InitRun and handled in fill
   m_geometry = KFParticle_util::getNode<ActsGeometry>(topNode, m_config.actsGeometryNode);
@@ -85,7 +85,7 @@ void KFParticle_detectorInfo::prepare(PHCompositeNode *topNode)
   m_tpcSeeds = KFParticle_util::getNode<TrackSeedContainer>(topNode, m_config.tpcSeedNode);
 }
 
-void KFParticle_detectorInfo::fill(SvtxTrack *track, int daughter_id)
+void KFParticle_trackerInfo::fill(SvtxTrack *track, int daughter_id)
 {
   detector_nHits_MVTX[daughter_id] = 0;
   detector_nHits_INTT[daughter_id] = 0;
@@ -240,7 +240,7 @@ void KFParticle_detectorInfo::fill(SvtxTrack *track, int daughter_id)
   }
 }
 
-void KFParticle_detectorInfo::resize(int nTracks)
+void KFParticle_trackerInfo::resize(int nTracks)
 {
   const auto n = static_cast<size_t>(nTracks);
   for (std::vector<unsigned int> *buffer : {&detector_nHits_MVTX, &detector_nHits_INTT, &detector_nHits_TPC, &detector_nHits_TPOT, &detector_nStates_MVTX, &detector_nStates_INTT, &detector_nStates_TPC, &detector_nStates_TPOT})
@@ -257,7 +257,7 @@ void KFParticle_detectorInfo::resize(int nTracks)
   }
 }
 
-void KFParticle_detectorInfo::clear(int nTracks)
+void KFParticle_trackerInfo::clear(int nTracks)
 {
   for (int i = 0; i < nTracks; ++i)
   {

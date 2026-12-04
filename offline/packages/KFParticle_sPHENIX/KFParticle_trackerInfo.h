@@ -1,5 +1,5 @@
-#ifndef KFPARTICLESPHENIX_KFPARTICLEDETECTORINFO_H
-#define KFPARTICLESPHENIX_KFPARTICLEDETECTORINFO_H
+#ifndef KFPARTICLESPHENIX_KFPARTICLETRACKERINFO_H
+#define KFPARTICLESPHENIX_KFPARTICLETRACKERINFO_H
 
 #include "KFParticle_Config.h"
 #include "KFParticle_util.h"
@@ -15,15 +15,15 @@ class TrkrClusterContainer;
 class TTree;
 
 // Per-daughter tracking-detector information (hits, states, residuals, sensor IDs) for the nTuple
-class KFParticle_detectorInfo
+class KFParticle_trackerInfo
 {
  public:
   // Binds the configuration only; it is not read until the branches are booked
-  explicit KFParticle_detectorInfo(const KFParticle_Config &config)
+  explicit KFParticle_trackerInfo(const KFParticle_Config &config)
     : m_config(config)
   {
   }
-  KFParticle_detectorInfo(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
+  KFParticle_trackerInfo(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number);
 
@@ -65,4 +65,4 @@ class KFParticle_detectorInfo
   std::vector<std::vector<int>> tpc_side;
 };
 
-#endif  // KFPARTICLESPHENIX_KFPARTICLEDETECTORINFO_H
+#endif  // KFPARTICLESPHENIX_KFPARTICLETRACKERINFO_H

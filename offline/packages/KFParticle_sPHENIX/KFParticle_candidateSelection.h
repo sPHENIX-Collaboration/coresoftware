@@ -102,7 +102,7 @@ class KFParticle_candidateSelection
   std::vector<int> getParticleCrossings(const KFParticle &particle) const;
 
   /// Vertex quality (chi2/nDoF) and radius selection, then isGoodTrack on every track; printout at verbosity >= 10
-  bool passesSVSelection(const KFVertex &vertex, const std::vector<KFParticle> &tracks, const std::string &label, const std::vector<KFParticle> &primaryVertices) const;
+  bool passesSVselection(const KFVertex &vertex, const std::vector<KFParticle> &tracks, const std::string &label, const std::vector<KFParticle> &primaryVertices) const;
 
   const KFParticle_Config &m_config;
 
