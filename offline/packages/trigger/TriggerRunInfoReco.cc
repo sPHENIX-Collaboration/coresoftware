@@ -1,5 +1,5 @@
 #include "TriggerRunInfoReco.h"
-#include "TriggerRunInfov1.h"
+#include "TriggerRunInfov2.h"
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
@@ -36,7 +36,7 @@ int TriggerRunInfoReco::Init(PHCompositeNode *topNode)
   }
 
   // Create the TriggerRunInfo object and add it to the RUN node
-  TriggerRunInfo *triggerRunInfo = new TriggerRunInfov1();
+  TriggerRunInfo *triggerRunInfo = new TriggerRunInfov2();
   PHIODataNode<PHObject> *newNode = new PHIODataNode<PHObject>(triggerRunInfo, "TriggerRunInfo", "PHObject");
   runNode->addNode(newNode);
 
@@ -77,6 +77,13 @@ int TriggerRunInfoReco::InitRun(PHCompositeNode *topNode)
   if (fetchTriggerScalers(runnumber, triggerRunInfo) != 0)
   {
     std::cout << "Failed to fetch trigger prescales for run number " << runnumber << std::endl;
+    return Fun4AllReturnCodes::ABORTEVENT;
+  }
+
+  // Fetch gl1p_switchyard and fill the TriggerRunInfo object
+  if (fetchGl1pSwitchyard(runnumber, triggerRunInfo) != 0)
+  {
+    std::cout << "Failed to fetch gl1p switchyard for run number " << runnumber << std::endl;
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
@@ -228,6 +235,60 @@ int TriggerRunInfoReco::fetchTriggerScalers(int runnumber, TriggerRunInfo *trigg
       prescale = live / scaled;
     }
     triggerRunInfo->setTriggerPrescale(i, prescale);
+  }
+
+  return 0;
+}
+
+int TriggerRunInfoReco::fetchGl1pSwitchyard(int runnumber, TriggerRunInfo *triggerRunInfo)
+{
+  odbc::Connection *dbConnection = nullptr;
+  try
+  {
+    dbConnection = odbc::DriverManager::getConnection("daq", "", "");
+  }
+  catch (odbc::SQLException &e)
+  {
+    std::cout << "Database connection failed: " << e.getMessage() << std::endl;
+    return 1;
+  }
+
+  std::string sql = "SELECT * FROM gl1p_switchyard WHERE runnumber = " + std::to_string(runnumber) + ";";
+  odbc::Statement *stmt = dbConnection->createStatement();
+  odbc::ResultSet *resultSet = stmt->executeQuery(sql);
+  std::array<int, 16> gl1p_switchyard{};  // initialize to zero
+  std::string colname_base = "switchyard";
+  if (!resultSet)
+  {
+    std::cout << "No data found for run number " << runnumber << std::endl;
+    delete resultSet;
+    delete stmt;
+    delete dbConnection;
+    return 1;
+  }
+
+  while (resultSet->next())
+  {
+    for (int i=0; i<16; i++)
+    {
+      std::string colname = colname_base;
+      if (i < 10)
+      {
+        colname += "0";
+      }
+
+      colname += std::to_string(i);
+      gl1p_switchyard[i] = resultSet->getInt(colname);
+    }
+  }
+
+  delete resultSet;
+  delete stmt;
+  delete dbConnection;
+
+  for (int i = 0; i < 16; i++)
+  {
+    triggerRunInfo->setGl1pTrigbit(i, gl1p_switchyard[i]);
   }
 
   return 0;
