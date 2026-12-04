@@ -1,41 +1,44 @@
 #include "KFParticle_triggerInfo.h"
+#include "KFParticle_util.h"
 
+#include <calotrigger/TriggerAnalyzer.h>
 #include <calotrigger/TriggerRunInfo.h>
 #include <ffarawobjects/Gl1Packet.h>
 #include <phool/getClass.h>
 
 #include <TTree.h>
 
+#include <map>
+#include <string>
+
 KFParticle_triggerInfo::KFParticle_triggerInfo() = default;  // Constructor
 
 KFParticle_triggerInfo::~KFParticle_triggerInfo() = default;  // Destructor
 
-bool KFParticle_triggerInfo::buildTriggerBranches(PHCompositeNode *topNode, TTree *m_tree)
+bool KFParticle_triggerInfo::initializeBranches(PHCompositeNode *topNode, TTree *m_tree, const KFParticle_Config &config)
 {
-  //First, check whether we actually have the right information
-  auto *gl1packet =findNode::getClass<Gl1Packet>(topNode, "GL1RAWHIT");
+  // First, check whether we actually have the right information
+  auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, config.gl1Node);
   if (!gl1packet)
   {
-    gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
-    if (!gl1packet)
-    {
-      return false;
-    }
+    return false;
   }
 
-  auto *triggerruninfo =findNode::getClass<TriggerRunInfo>(topNode, "TriggerRunInfo");
+  auto *triggerruninfo = KFParticle_util::getNode<TriggerRunInfo>(topNode, config.triggerRunInfoNode);
   if (!triggerruninfo)
   {
     return false;
   }
 
-  size_t pos;
   const std::map<std::string, std::string> forbiddenStrings = {
-      {" ", "_"}, {",", ""}, {"/", "_"}, {"&", "and"}, {"=", "eq"},
-      {"<", "l"}, {">", "g"}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
+      {" ", "_"}, {",", ""}, {"/", "_"}, {"&", "and"}, {"=", "eq"}, {"<", "l"}, {">", "g"}, {"+", "plus"}, {"-", "minus"}, {"*", "star"}};
 
   std::string trigger_header = "trigger_";
 
+  if (!triggeranalyzer)
+  {
+    triggeranalyzer = std::make_unique<TriggerAnalyzer>();
+  }
   triggeranalyzer->decodeTriggers(topNode);
 
   for (int i = 0; i < nTriggerBits; ++i)
@@ -47,24 +50,16 @@ bool KFParticle_triggerInfo::buildTriggerBranches(PHCompositeNode *topNode, TTre
       continue;
     }
 
-    std::string branchName = trigger_header + triggerName;
+    const std::string branchName = KFParticle_util::replaceAll(trigger_header + triggerName, forbiddenStrings);
 
-    for (const auto& [badString, goodString] : forbiddenStrings)
-    {
-      while ((pos = branchName.find(badString)) != std::string::npos)
-      {
-        branchName.replace(pos, 1, goodString);
-      }
-    }
-
-    std::string branchNameType = branchName + "/O";
-    m_tree->Branch(branchName.c_str(), &m_trigger_bit[i], branchNameType.c_str());
+    m_tree->Branch(branchName.c_str(), &m_trigger_bit[i]);
   }
 
+  m_available = true;
   return true;
 }
 
-void KFParticle_triggerInfo::fillTriggerBranches(PHCompositeNode *topNode)
+void KFParticle_triggerInfo::fill(PHCompositeNode *topNode)
 {
   triggeranalyzer->decodeTriggers(topNode);
   for (int i = 0; i < nTriggerBits; ++i)
@@ -80,7 +75,7 @@ void KFParticle_triggerInfo::fillTriggerBranches(PHCompositeNode *topNode)
   }
 }
 
-void KFParticle_triggerInfo::resetTriggerBranches()
+void KFParticle_triggerInfo::clear()
 {
   for (bool &bit : m_trigger_bit)
   {
