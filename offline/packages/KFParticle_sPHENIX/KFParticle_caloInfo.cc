@@ -128,7 +128,8 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   // ones). No match if the track has no state at that radius or the cluster node is missing
   struct CaloCuts
   {
-    double radius;  // radius of the track state used for the match
+    double radius;          // radius of the track state used for the match
+    std::string stateName;  // name PHActsTrackProjection gives that state
     float energyLow;
     float dphiLow, dphiHigh;
     float dzLow, dzHigh;
@@ -145,13 +146,26 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     RawCluster *cluster;                              // used later in Get5x5CellInfo()
     float projectionZ, projectionEta, projectionPhi;  // track state in detector coordinates, not used in any calculations
   };
+  // Track state at a calorimeter: the one PHActsTrackProjection tagged with its name, whatever radius it used.
+  // Productions from before the tag have no name on the state: found by the radius as before
+  auto stateAt = [&](const CaloCuts &cuts) -> SvtxTrackState *
+  {
+    for (auto it = track->begin_states(); it != track->end_states(); ++it)
+    {
+      if (it->second->get_name() == cuts.stateName)
+      {
+        return it->second;
+      }
+    }
+    return track->get_state(cuts.radius);
+  };
   auto matchCalo = [&](const std::string &name, const CaloCuts &cuts, RawClusterContainer *clusters) -> std::optional<CaloMatch>
   {
     if (m_config.verbosity > 5)
     {
       std::cout << "Starting " << name << "-track matching!" << std::endl;
     }
-    SvtxTrackState *state = track->get_state(cuts.radius);
+    SvtxTrackState *state = stateAt(cuts);
     if (state == nullptr || clusters == nullptr)
     {
       return std::nullopt;
@@ -245,7 +259,7 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
 
   // EMCAL******************************************************
   const std::optional<CaloMatch> emcal = matchCalo("EMCAL",
-                                                   {caloRadiusEMCal, m_config.emcalEnergyLowCut, m_config.emcalDPhiCutLow, m_config.emcalDPhiCutHigh, m_config.emcalDZCutLow, m_config.emcalDZCutHigh},
+                                                   {caloRadiusEMCal, "CEMC", m_config.emcalEnergyLowCut, m_config.emcalDPhiCutLow, m_config.emcalDPhiCutHigh, m_config.emcalDZCutLow, m_config.emcalDZCutHigh},
                                                    clustersEM);
 
   // Save values to the branches!
@@ -364,7 +378,7 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       return;
     }
 
-    SvtxTrackState *state = track->get_state(cuts.radius);
+    SvtxTrackState *state = stateAt(cuts);
     if (state == nullptr || geometry == nullptr || towers == nullptr)
     {
       return;
@@ -439,13 +453,13 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   };
 
   fillHcal("IHCAL",
-           {m_config.ihcalRadius, m_config.ihcalEnergyLowCut, m_config.ihcalDPhiCutLow, m_config.ihcalDPhiCutHigh, m_config.ihcalDZCutLow, m_config.ihcalDZCutHigh},
+           {m_config.ihcalRadius, "HCALIN", m_config.ihcalEnergyLowCut, m_config.ihcalDPhiCutLow, m_config.ihcalDPhiCutHigh, m_config.ihcalDZCutLow, m_config.ihcalDZCutHigh},
            clustersIH, IHCalGeo, _towersIH,
            detector_ihcal_deltaphi[daughter_id], detector_ihcal_deltaeta[daughter_id], detector_ihcal_energy_3x3[daughter_id],
            detector_ihcal_energy_5x5[daughter_id], detector_ihcal_cluster_energy[daughter_id]);
 
   fillHcal("OHCAL",
-           {m_config.ohcalRadius, m_config.ohcalEnergyLowCut, m_config.ohcalDPhiCutLow, m_config.ohcalDPhiCutHigh, m_config.ohcalDZCutLow, m_config.ohcalDZCutHigh},
+           {m_config.ohcalRadius, "HCALOUT", m_config.ohcalEnergyLowCut, m_config.ohcalDPhiCutLow, m_config.ohcalDPhiCutHigh, m_config.ohcalDZCutLow, m_config.ohcalDZCutHigh},
            clustersOH, OHCalGeo, _towersOH,
            detector_ohcal_deltaphi[daughter_id], detector_ohcal_deltaeta[daughter_id], detector_ohcal_energy_3x3[daughter_id],
            detector_ohcal_energy_5x5[daughter_id], detector_ohcal_cluster_energy[daughter_id]);
