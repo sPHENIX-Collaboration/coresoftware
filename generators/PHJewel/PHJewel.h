@@ -64,7 +64,7 @@ class PHJewel : public SubsysReco, public PHHepMCGenHelper
   // ---- truth triggers, as PHPythia8 / PHHerwig7 -----------------------------
   // PHJewelJetTrigger, PHJewelPhotonTrigger; applied inside the generation
   // loop, so only passing events reach the node tree.  Not owned by PHJewel.
-  // Note: with KEEPRECOILS T the jet trigger sees UNSUBTRACTED jets (see
+  // Note: with KEEPRECOILS T and DOSUBTRACTION F the jet trigger sees UNSUBTRACTED jets (see
   // PHJewelJetTrigger.h).
   void register_trigger(PHJewelGenTrigger *trigger);
   void set_trigger_OR() { m_TriggersOR = true; }  // default

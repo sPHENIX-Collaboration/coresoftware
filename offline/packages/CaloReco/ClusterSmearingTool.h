@@ -9,25 +9,40 @@
 
 #include <memory>  // for unique_ptr
 #include <string>
+#include <vector>
 
+class CDBTTree;
 class PHCompositeNode;
 class RawCluster;
 class RawClusterContainer;
 
 /**
- * Applies additional energy and position smearing to (MC) clusters so that
- * the resolution matches data. The smearing model is
+ * Applies additional energy and position smearing and an energy scale to (MC)
+ * clusters so that the resolution and the scale match data. The model is
  *
+ *   E'            = s * E * (1 + sigma_E/E * z)
  *   sigma_E / E   = A/E (+) B/sqrt(E) (+) C
  *   sigma_pos     = D/sqrt(E) (+) F        (applied to both eta and phi)
  *
- * where (+) denotes addition in quadrature and E is the cluster energy in GeV.
- * The parameters are read from the CDB (calib name CEMC_ClusterSmearing by
- * default) or from a file given with set_directURL().
+ * where (+) denotes addition in quadrature, E is the cluster energy in GeV and
+ * z a standard normal random number.
  *
- * By default the clusters in the input node are modified in place. Calling
- * set_outputNodeName() instead writes smeared copies into a new node and leaves
- * the input node untouched.
+ * The nominal parameters are read from the CDB (calib name CEMC_ClusterSmearing
+ * by default) or from a file given with set_directURL(): smearE_A, smearE_B,
+ * smearE_C, smearPos_D, smearPos_F and the optional scale (1 if absent).
+ *
+ * By default the nominal smearing modifies the clusters of the input node in
+ * place. Calling set_outputNodeName() instead writes smeared copies into a new
+ * node and leaves the input node untouched.
+ *
+ * Systematic variations (add_variation(), add_systematicVariations()) write
+ * smeared copies of the input clusters into their own nodes, named
+ * <input node>_<variation> by default. A variation reads the same parameters
+ * with the suffix _<variation> (smearE_A_resUp, ..., scale_resUp), so it can
+ * change the resolution and the scale at the same time; a parameter missing
+ * for a variation is taken from the nominal. The nominal and all variations
+ * use the same random numbers for a given cluster, so the variations are fully
+ * correlated with the nominal.
  */
 class ClusterSmearingTool : public SubsysReco
 {
@@ -64,6 +79,12 @@ class ClusterSmearingTool : public SubsysReco
     return;
   }
 
+  // systematic variation written to its own node (default <input node>_<name>)
+  void add_variation(const std::string &name, const std::string &nodeName = "");
+
+  // the four standard variations: resUp, resDown, scaleUp, scaleDown
+  void add_systematicVariations();
+
   void set_seed(unsigned int seed)
   {
     m_seed = seed;
@@ -82,15 +103,44 @@ class ClusterSmearingTool : public SubsysReco
     return;
   }
 
-  float get_A() const { return m_parA; }
-  float get_B() const { return m_parB; }
-  float get_C() const { return m_parC; }
-  float get_D() const { return m_parD; }
-  float get_F() const { return m_parF; }
+  float get_A() const { return m_nominal.A; }
+  float get_B() const { return m_nominal.B; }
+  float get_C() const { return m_nominal.C; }
+  float get_D() const { return m_nominal.D; }
+  float get_F() const { return m_nominal.F; }
+  float get_scale() const { return m_nominal.scale; }
 
  private:
+  struct SmearParameters
+  {
+    float A{0};
+    float B{0};
+    float C{0};
+    float D{0};
+    float F{0};
+    float scale{1};
+  };
+
+  struct Variation
+  {
+    std::string name;
+    std::string nodeName;
+    SmearParameters pars;
+  };
+
+  // standard normal random numbers of one cluster, shared by the nominal and the variations
+  struct ClusterRandoms
+  {
+    float energy{0};
+    float eta{0};
+    float phi{0};
+  };
+
   void LoadCalib();
-  void SmearCluster(RawCluster *cluster, float vtx_z);
+  static SmearParameters ReadParameters(CDBTTree &cdbttree, const std::string &suffix, const SmearParameters &fallback);
+  static void PrintParameters(const std::string &label, const SmearParameters &pars);
+  void SmearCluster(RawCluster *cluster, const SmearParameters &pars, const ClusterRandoms &rnd, float vtx_z) const;
+  static void CopyClusters(const RawClusterContainer *from, RawClusterContainer *to);
 
   std::string m_detector{"CEMC"};
   std::string m_calibName{"CEMC_ClusterSmearing"};
@@ -111,11 +161,8 @@ class ClusterSmearingTool : public SubsysReco
   bool m_overrideSeed{false};
 
   // smearing parameters, see class description
-  float m_parA{0};
-  float m_parB{0};
-  float m_parC{0};
-  float m_parD{0};
-  float m_parF{0};
+  SmearParameters m_nominal;
+  std::vector<Variation> m_variations;
 
   class Deleter
   {

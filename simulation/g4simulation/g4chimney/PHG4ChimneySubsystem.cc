@@ -25,7 +25,7 @@ PHG4ChimneySubsystem::~PHG4ChimneySubsystem()
 int PHG4ChimneySubsystem::InitRunSubsystem(PHCompositeNode *topNode)
 {
   m_DisplayAction = new PHG4ChimneyDisplayAction(Name());
-  m_Detector = new PHG4ChimneyDetector(this, topNode, GetParams(), Name());
+  m_Detector = new PHG4ChimneyDetector(this, topNode, GetParams(), Name(), GetLayer());
   m_Detector->SuperDetector(SuperDetector());
   m_Detector->OverlapCheck(CheckOverlap());
   m_Detector->Verbosity(Verbosity());
@@ -50,7 +50,6 @@ PHG4Detector *PHG4ChimneySubsystem::GetDetector() const
 void PHG4ChimneySubsystem::SetDefaultParameters()
 {
   // all lengths in cm. Sources: BNL 46010010/200/300/311/321/340/400 (Kovach 2015), SP00-000-006 (Ruggiero 2014), Ansaldo 620RM07241.
-  set_default_int_param("part", 1);               // 0: box 1 above the OHCal envelope radius (mother = OHCal envelope), 1: world parts, 2: doors
   set_default_double_param("r_env", 177.42);      // OHCal envelope inner radius
   set_default_double_param("box_wall", 1.5);      // effective Al wall (80 kg camino, 52 kg frame + covers)
   set_default_double_param("box1_zmin", -251.4);  // SP00-000-006: 23.18 in beyond the cryostat end (-192.5)
@@ -88,7 +87,6 @@ void PHG4ChimneySubsystem::SetDefaultParameters()
   set_default_double_param("door_south_shift", 115.0);  // mode 3: south door inner face at -445.8, beyond box 2 (-421.5) and the valve box (-432)
   set_default_double_param("chase_halfwidth", 30.0);    // ASSUMED: clears the 51 cm box
   set_default_double_param("chase_rlo", 140.0);         // ASSUMED: down to the box floor
-  set_default_double_param("door_hole_d", 24.0);        // unused (the slot is known)
   set_default_double_param("door_slot_w", 33.0);        // 205-0600-3036: D-slot 13 in deep from the center edge into the southwest half
   set_default_double_param("door_slot_h", 33.0);        // 13 in tall (r 149-182 cm), rounded end R 6.5 in
   set_default_double_param("door_slot_r", 165.1);       // slot center 65 in above the beam line
