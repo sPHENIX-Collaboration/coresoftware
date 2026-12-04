@@ -33,7 +33,6 @@ class KFParticle_caloInfo
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number);
   void fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, bool &isTrackEMCalmatch, const KFParticle &vertex_in);
-  void clear(int nTracks);
 
   // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
   void resize(int nTracks);

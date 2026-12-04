@@ -274,6 +274,11 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
                                                    {caloRadiusEMCal, "CEMC", m_config.emcalEnergyLowCut, m_config.emcalDPhiCutLow, m_config.emcalDPhiCutHigh, m_config.emcalDZCutLow, m_config.emcalDZCutHigh},
                                                    clustersEM);
 
+  // 5x5 cells around the matched cluster: stay empty without a match (or without the EMCal geometry or towers)
+  std::vector<unsigned int> v_detector_emcal_5x5Cell_Phi;
+  std::vector<unsigned int> v_detector_emcal_5x5Cell_Eta;
+  std::vector<float> v_detector_emcal_5x5Cell_E;
+
   // Save values to the branches!
   // If no match:
   if (!emcal)
@@ -300,8 +305,6 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       detector_emcal_chi2[daughter_id] = std::numeric_limits<float>::quiet_NaN();
     }
 
-    // 5x5 cell vectors stay empty (cleared after each candidate in clear())
-
     isTrackEMCalmatch = false;
   }
 
@@ -312,9 +315,6 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     // (NaN energies and no cells without the EMCal geometry or towers)
     float energy_3x3 = std::numeric_limits<float>::quiet_NaN();
     float energy_5x5 = std::numeric_limits<float>::quiet_NaN();
-    std::vector<unsigned int> v_detector_emcal_5x5Cell_Phi;
-    std::vector<unsigned int> v_detector_emcal_5x5Cell_Eta;
-    std::vector<float> v_detector_emcal_5x5Cell_E;
     if (EMCalGeo != nullptr && _towersEM != nullptr)
     {
       Get5x5CellInfo(emcal->cluster, EMCalGeo, _towersEM, true, energy_3x3, energy_5x5,
@@ -344,15 +344,15 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
       detector_emcal_chi2[daughter_id] = emcal->chi2;
     }
 
-    // 5x5 cell
-    if (m_config.calo5x5CellInfo)
-    {
-      detector_emcal_5x5Cell_Phi[daughter_id] = v_detector_emcal_5x5Cell_Phi;
-      detector_emcal_5x5Cell_Eta[daughter_id] = v_detector_emcal_5x5Cell_Eta;
-      detector_emcal_5x5Cell_E[daughter_id] = v_detector_emcal_5x5Cell_E;
-    }
-
     isTrackEMCalmatch = true;
+  }
+
+  // 5x5 cell: written with or without a match, so nothing is left from the previous candidate
+  if (m_config.calo5x5CellInfo)
+  {
+    detector_emcal_5x5Cell_Phi[daughter_id] = std::move(v_detector_emcal_5x5Cell_Phi);
+    detector_emcal_5x5Cell_Eta[daughter_id] = std::move(v_detector_emcal_5x5Cell_Eta);
+    detector_emcal_5x5Cell_E[daughter_id] = std::move(v_detector_emcal_5x5Cell_E);
   }
 
   // HCALs******************************************************
@@ -585,19 +585,5 @@ void KFParticle_caloInfo::resize(int nTracks)
   for (std::vector<std::vector<float>> *buffer : {&detector_emcal_5x5Cell_E})
   {
     buffer->assign(n, {});
-  }
-}
-
-void KFParticle_caloInfo::clear(int nTracks)
-{
-  for (int i = 0; i < nTracks; ++i)
-  {
-    // Detailed Calo
-    if (m_config.calo5x5CellInfo)
-    {
-      detector_emcal_5x5Cell_Phi[i].clear();
-      detector_emcal_5x5Cell_Eta[i].clear();
-      detector_emcal_5x5Cell_E[i].clear();
-    }
   }
 }
