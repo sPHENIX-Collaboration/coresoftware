@@ -192,11 +192,15 @@ struct KFParticle_Config
   // Magnetic field
   std::string magFieldFile = "FIELDMAP_TRACKING";  // file path or CDB tag; getField() replaces a tag with the resolved path
 
+  // Track state at each calorimeter: the one PHActsTrackProjection named (CEMC, HCALIN, HCALOUT), whatever radius it
+  // used, else the state at the radius below. Off: by the radius only (the old lookup).
+  // DEPRECATED: the radius lookup (off, and the fallback for unnamed states) will be removed at a later date
+  bool caloStateByName = true;
+
   // Track-EMCal matching
-  // Radius of the track state used for the match. InitRun replaces it with the TOWERGEOM_CEMC radius, where
-  // PHActsTrackProjection puts the state unless its macro overrides it; this value is the backup if the node is missing
+  // Radius of the track state, used in dr = sqrt((R*dphi)^2 + dz^2) and to find the state when it has no name
+  // (productions from before PHActsTrackProjection named its calorimeter states) or caloStateByName is off
   float emcalRadius = 100.70;
-  bool emcalRadiusUser = false;   // set by set_emcal_radius_user: kept as is (must match the projection's setLayerRadius)
   float emcalEnergyLowCut = 0.2;  // minimum cluster energy
   float emcalDPhiCutLow = -0.15;
   float emcalDPhiCutHigh = 0.15;
@@ -212,15 +216,13 @@ struct KFParticle_Config
     Cluster
   };
   HcalMatchMethod hcalMatchMethod = HcalMatchMethod::TowerScan;
-  float ihcalRadius = 115;  // as emcalRadius, from TOWERGEOM_HCALIN (115 is the CaloGeomMapping value)
-  bool ihcalRadiusUser = false;
+  float ihcalRadius = 115;  // as emcalRadius (115 is the CaloGeomMapping value)
   float ihcalEnergyLowCut = 0.01;
   float ihcalDPhiCutLow = -0.15;
   float ihcalDPhiCutHigh = 0.15;
   float ihcalDZCutLow = -10;
   float ihcalDZCutHigh = 10;
-  float ohcalRadius = 177.423;  // as emcalRadius, from TOWERGEOM_HCALOUT
-  bool ohcalRadiusUser = false;
+  float ohcalRadius = 177.423;  // as emcalRadius
   float ohcalEnergyLowCut = 0.01;
   float ohcalDPhiCutLow = -0.15;
   float ohcalDPhiCutHigh = 0.15;

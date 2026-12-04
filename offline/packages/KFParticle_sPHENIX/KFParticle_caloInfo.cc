@@ -14,6 +14,7 @@
 #include <calobase/TowerInfoDefs.h>
 
 #include <phool/getClass.h>  // for getClass
+#include <phool/phool.h>     // for PHWHERE
 
 #include <KFParticle.h>  // for KFParticle
 
@@ -147,17 +148,28 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
     float projectionZ, projectionEta, projectionPhi;  // track state in detector coordinates, not used in any calculations
   };
   // Track state at a calorimeter: the one PHActsTrackProjection tagged with its name, whatever radius it used.
-  // Productions from before the tag have no name on the state: found by the radius as before
+  // Productions from before the tag have no name on the state, and caloStateByName off skips the search: found by
+  // the radius as before. DEPRECATED: the radius lookup will be removed at a later date
   auto stateAt = [&](const CaloCuts &cuts) -> SvtxTrackState *
   {
-    for (auto it = track->begin_states(); it != track->end_states(); ++it)
+    if (m_config.caloStateByName)
     {
-      if (it->second->get_name() == cuts.stateName)
+      for (auto it = track->begin_states(); it != track->end_states(); ++it)
       {
-        return it->second;
+        if (it->second->get_name() == cuts.stateName)
+        {
+          return it->second;
+        }
       }
     }
-    return track->get_state(cuts.radius);
+    SvtxTrackState *byRadius = track->get_state(cuts.radius);
+    if (byRadius != nullptr && m_config.caloStateByName && !m_warnedRadiusLookup)  // switched off: InitRun warned
+    {
+      std::cout << PHWHERE << "[WARNING] - calorimeter track state found by radius, not by name (production from before "
+                << "PHActsTrackProjection named its states); the radius lookup is deprecated and will be removed at a later date" << std::endl;
+      m_warnedRadiusLookup = true;
+    }
+    return byRadius;
   };
   auto matchCalo = [&](const std::string &name, const CaloCuts &cuts, RawClusterContainer *clusters) -> std::optional<CaloMatch>
   {

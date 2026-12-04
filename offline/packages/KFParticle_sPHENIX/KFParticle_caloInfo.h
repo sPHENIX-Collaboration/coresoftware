@@ -114,6 +114,8 @@ class KFParticle_caloInfo
   RawTowerGeomContainer *OHCalGeo{nullptr};
   RawClusterContainer *clustersOH{nullptr};
   TowerInfoContainer *_towersOH{nullptr};
+
+  bool m_warnedRadiusLookup{false};  // the deprecated radius lookup is reported once per job
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECALOINFO_H
