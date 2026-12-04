@@ -47,19 +47,6 @@ void TriggerRunInfov1::setTriggerPrescale(int index, double prescale)
   return;
 }
 
-void TriggerRunInfov1::setGl1pTrigbit(int gl1p_index, int trigbit)
-{
-  if (!(gl1p_index >= 0 && gl1p_index < 16))
-  {
-    std::cout << PHWHERE << "Index out of bounds: " << gl1p_index << std::endl;
-    return;
-  }
-
-  gl1p_switchyard[gl1p_index] = trigbit;
-
-  return;
-}
-
 double TriggerRunInfov1::getPrescaleByName(const std::string& name) const
 {
   for (int i = 0; i < 64; ++i)
@@ -188,19 +175,6 @@ uint32_t TriggerRunInfov1::getTriggerBitByName(const std::string& name) const
   }
   std::cout << PHWHERE << "Trigger name not found: " << name << std::endl;
   return 0;
-}
-
-int TriggerRunInfov1::getGl1pIndexByBit(int triggerbit) const
-{
-  for (int i = 0; i < 16; ++i)
-  {
-    if (gl1p_switchyard[i] == triggerbit)
-    {
-      return i;
-    }
-  }
-  std::cout << PHWHERE << "Trigger bit not in gl1p switchyard!" << std::endl;
-  return -1;
 }
 
 void TriggerRunInfov1::identify(std::ostream& os) const

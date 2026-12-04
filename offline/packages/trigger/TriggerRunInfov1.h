@@ -21,8 +21,6 @@ class TriggerRunInfov1 : public TriggerRunInfo
 
   void setTriggerPrescale(int index, double prescale) override;
 
-  void setGl1pTrigbit(int gl1p_index, int trigbit) override;
-
   double getPrescaleByName(const std::string& name) const override;
 
   double getPrescaleByBit(int triggerbit) const override;
@@ -49,21 +47,15 @@ class TriggerRunInfov1 : public TriggerRunInfo
 
   std::string getTriggerName(int triggerbit) const override;
 
-  int getGl1pIndexByBit(int triggerbit) const override;
-
-
-
-
  private:
   std::array<std::string, 64> trigger_names{};
   std::array<int, 64> trigger_bits{};
   std::array<int, 64> trigger_initial_prescales{};
   std::array<double, 64> trigger_prescales{};
   std::array<std::array<uint64_t, 3>, 64> trigger_scalers{};
-  std::array<int, 16> gl1p_switchyard{};
 
  private:  // so the ClassDef does not show up with doc++
-  ClassDefOverride(TriggerRunInfov1, 2);
+  ClassDefOverride(TriggerRunInfov1, 1);
 };
 
 #endif

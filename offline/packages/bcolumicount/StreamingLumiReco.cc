@@ -93,6 +93,8 @@ int StreamingLumiReco::process_event(PHCompositeNode *topNode)
     // Are these really MBDNS scalers? The name seems misleading
 
     m_bunchnumber_MBDNS[bunchno] = bcoinfo->get_current_MBDNS_scalers();
+    m_bunchnumber_ZDCNS[bunchno] = bcoinfo->get_current_ZDCNS_scalers();
+
 
     m_rawgl1scaler = bcoinfo->get_current_rawgl1scalers();
 
@@ -139,17 +141,31 @@ int StreamingLumiReco::process_event(PHCompositeNode *topNode)
 int StreamingLumiReco::EndRun(int /*runnumber*/)
 {
   uint64_t rawgl1scalers_per_bunch = m_rawgl1scaler/120.;
+
+  // temporary until we save it in sphenix_constants...
+  double xsec_ZDCNS = 0.2378*1e9;
   for (int i=0; i<m_bunches; i++)
   {
+
     m_bunchnumber_lumi[i] = ( m_bunchnumber_crossings[i] * m_bunchnumber_MBDNS[i] ) / ( rawgl1scalers_per_bunch * sphenix_constants::m_xsec_MBDNS );
+    m_bunchnumber_lumi_ZDC[i] = ( m_bunchnumber_crossings[i] * m_bunchnumber_ZDCNS[i] ) / ( rawgl1scalers_per_bunch * xsec_ZDCNS );
+
 
     m_lumi += m_bunchnumber_lumi[i];
+    m_lumi_ZDC += m_bunchnumber_lumi_ZDC[i];
 
     if (Verbosity() > 1)
     {
       std::cout << "bunchno : " << i << " m_bunchnumber_MBDNS  : " << m_bunchnumber_MBDNS[i] << std::endl;
       std::cout << "bunchno : " << i << " m_bunchnumber_crossings  : " << m_bunchnumber_crossings[i] << std::endl;
       std::cout << "bunchno : " << i << " lumi : " << m_bunchnumber_lumi[i] << std::endl;
+      std::cout << std::endl;
+
+      std::cout << "bunchno : " << i << " m_bunchnumber_ZDCNS  : " << m_bunchnumber_ZDCNS[i] << std::endl;
+      std::cout << "bunchno : " << i << " lumi_ZDC : " << m_bunchnumber_lumi_ZDC[i] << std::endl;
+      std::cout << std::endl;
+      std::cout << std::endl;
+
     }
   }
   if (!m_streaming_lumi_info)
@@ -160,18 +176,27 @@ int StreamingLumiReco::EndRun(int /*runnumber*/)
 
   m_streaming_lumi_info->set_bunchnumber_lumi(get_bunchnumber_lumi());
   m_streaming_lumi_info->set_lumi(get_lumi());
+  m_streaming_lumi_info->set_bunchnumber_lumi_ZDC(get_bunchnumber_lumi_ZDC());
+  m_streaming_lumi_info->set_lumi_ZDC(get_lumi_ZDC());
+
 
   
   if (Verbosity() > 1)
   {
     std::cout << "MBD xsec : " << sphenix_constants::m_xsec_MBDNS << std::endl;
+    std::cout << "ZDC xsec : " << xsec_ZDCNS << std::endl;
     std::cout << "total lumi : " << m_lumi << std::endl;
+    std::cout << "total lumi (ZDC) : " << m_lumi_ZDC << std::endl;
+
   }
 
   m_bunchnumber_lumi.fill(0);
+  m_bunchnumber_lumi_ZDC.fill(0);
   m_bunchnumber_crossings.fill(0);
   m_bunchnumber_MBDNS.fill(0);
+  m_bunchnumber_ZDCNS.fill(0);
   m_lumi = 0.;
+  m_lumi_ZDC = 0.;
   m_rawgl1scaler = 0;
 
   return Fun4AllReturnCodes::EVENT_OK;

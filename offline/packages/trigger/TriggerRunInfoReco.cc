@@ -1,5 +1,5 @@
 #include "TriggerRunInfoReco.h"
-#include "TriggerRunInfov1.h"
+#include "TriggerRunInfov2.h"
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
@@ -36,7 +36,7 @@ int TriggerRunInfoReco::Init(PHCompositeNode *topNode)
   }
 
   // Create the TriggerRunInfo object and add it to the RUN node
-  TriggerRunInfo *triggerRunInfo = new TriggerRunInfov1();
+  TriggerRunInfo *triggerRunInfo = new TriggerRunInfov2();
   PHIODataNode<PHObject> *newNode = new PHIODataNode<PHObject>(triggerRunInfo, "TriggerRunInfo", "PHObject");
   runNode->addNode(newNode);
 
@@ -273,9 +273,11 @@ int TriggerRunInfoReco::fetchGl1pSwitchyard(int runnumber, TriggerRunInfo *trigg
     {
       std::string colname = colname_base;
       if (i < 10)
-        colname = colname + "0";
+      {
+        colname += "0";
+      }
 
-      colname = colname + std::to_string(i);
+      colname += std::to_string(i);
       gl1p_switchyard[i] = resultSet->getInt(colname);
     }
   }
