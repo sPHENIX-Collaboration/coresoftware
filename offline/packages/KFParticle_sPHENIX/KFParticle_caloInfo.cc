@@ -13,8 +13,7 @@
 #include <calobase/TowerInfoContainer.h>
 #include <calobase/TowerInfoDefs.h>
 
-#include <phool/getClass.h>  // for getClass
-#include <phool/phool.h>     // for PHWHERE
+#include <phool/phool.h>  // for PHWHERE
 
 #include <KFParticle.h>  // for KFParticle
 
@@ -24,7 +23,7 @@
 
 #include <algorithm>  // for max, find
 #include <cmath>      // for pow, sqrt
-#include <cstdlib>    // for NULL, abs
+#include <cstdlib>    // for abs
 #include <iostream>   // for operator<<, endl, basi...
 #include <iterator>   // for end, begin
 #include <map>        // for _Rb_tree_iterator, map
@@ -63,7 +62,7 @@ void KFParticle_caloInfo::initializeBranches(TTree *m_tree, int daughter_id, con
     m_tree->Branch((daughter_number + "_EMCAL_5x5Cell_E").c_str(), &detector_emcal_5x5Cell_E[daughter_id]);
   }
 
-  // Inner and outer HCal -- not yet functional; fills with NAN by default until software is developed
+  // Inner and outer HCal (NaN where there is no match)
   m_tree->Branch((daughter_number + "_IHCAL_DeltaPhi").c_str(), &detector_ihcal_deltaphi[daughter_id]);
   m_tree->Branch((daughter_number + "_IHCAL_DeltaEta").c_str(), &detector_ihcal_deltaeta[daughter_id]);
   m_tree->Branch((daughter_number + "_IHCAL_energy_3x3").c_str(), &detector_ihcal_energy_3x3[daughter_id]);
@@ -76,19 +75,11 @@ void KFParticle_caloInfo::initializeBranches(TTree *m_tree, int daughter_id, con
   m_tree->Branch((daughter_number + "_OHCAL_energy_cluster").c_str(), &detector_ohcal_cluster_energy[daughter_id]);
 }
 
-/*
-The following function matches tracks to calo clusters. As of 8/18/2025, this only extends to the EMCal. HCal matching is in development.
-*/
-void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, bool &isTrackEMCalmatch,
-                               const KFParticle &vertex_in)
+void KFParticle_caloInfo::prepare(PHCompositeNode *topNode)
 {
-
-  // Get track (process_event skips events without the track map, so it exists here)
-  auto *dst_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
-  SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), dst_trackmap);
-
-  // Calorimeter nodes, read every call; a missing one is reported once in InitRun. Matching needs the clusters,
-  // the 3x3/5x5 energies the geometry and towers
+  // process_event skips events without the track map, so it exists here. A missing calorimeter node is reported
+  // once in InitRun; matching needs the clusters, the 3x3/5x5 energies the geometry and towers
+  m_trackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
   clustersEM = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.emcalClusterNode);
   EMCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.emcalGeometryNode);
   _towersEM = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.emcalTowerNode);
@@ -98,30 +89,16 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   clustersOH = KFParticle_util::getNode<RawClusterContainer>(topNode, m_config.ohcalClusterNode);
   OHCalGeo = KFParticle_util::getNode<RawTowerGeomContainer>(topNode, m_config.ohcalGeometryNode);
   _towersOH = KFParticle_util::getNode<TowerInfoContainer>(topNode, m_config.ohcalTowerNode);
+}
 
-  // Radii for track projections
-  const double caloRadiusEMCal = m_config.emcalRadius;  // Use function set_emcal_radius_user(float set_variable) to set this in your Fun4All macro
+// Matches the daughter's track to the EMCal (clusters) and both HCals (towers or clusters, setHcalMatchMethod)
+void KFParticle_caloInfo::fill(const KFParticle &daughter, int daughter_id, bool &isTrackEMCalmatch, const KFParticle &vertex_in)
+{
+  // A track missing from the map has no states: every calorimeter gets the no-match values
+  SvtxTrack *track = KFParticle_util::getTrack(daughter.Id(), m_trackMap);
 
-  // Print out the track states with high verbosity:
-  if (m_config.verbosity > 10)
-  {
-    SvtxTrackState *thisState = track->get_state(caloRadiusEMCal);
-    if (thisState != nullptr)
-    {
-      thisState->identify();
-      std::cout << "size states " << track->size_states() << std::endl;
-      for (auto state_iter = track->begin_states();
-           state_iter != track->end_states();
-           ++state_iter)
-      {
-        SvtxTrackState *tstate = state_iter->second;
-        tstate->identify();
-        std::cout << "radius " << std::sqrt((tstate->get_x()) * (tstate->get_x()) + (tstate->get_y()) * (tstate->get_y())) << std::endl;
-      }
-      // Useful for debugging:
-      // clustersEM->identify();
-    }
-  }
+  // Radius of the EMCal state (dr and the deprecated radius lookup); set_emcal_radius_user sets it in the macro
+  const double caloRadiusEMCal = m_config.emcalRadius;
 
   // Track-calorimeter matching, the same for the EMCal and both HCals. The track state at the calorimeter radius and
   // the clusters are taken relative to the primary vertex; clusters above the energy cut and inside the dphi and dz
@@ -152,6 +129,10 @@ void KFParticle_caloInfo::fill(PHCompositeNode *topNode, const KFParticle &daugh
   // the radius as before. DEPRECATED: the radius lookup will be removed at a later date
   auto stateAt = [&](const CaloCuts &cuts) -> SvtxTrackState *
   {
+    if (track == nullptr)
+    {
+      return nullptr;
+    }
     if (m_config.caloStateByName)
     {
       for (auto it = track->begin_states(); it != track->end_states(); ++it)
@@ -505,6 +486,10 @@ void KFParticle_caloInfo::Get5x5CellInfo(
     if (tower->second > center_energy)
     {
       RawTowerGeom *tower_geom = geometry->get_tower_geometry(tower->first);
+      if (tower_geom == nullptr)
+      {
+        continue;
+      }
       center_energy = tower->second;
       center_phi = geometry->get_phibin(tower_geom->get_phi());
       center_eta = geometry->get_etabin(tower_geom->get_eta());
@@ -546,7 +531,12 @@ void KFParticle_caloInfo::SumAroundTower(
       }
       const unsigned int towerKey = isEMCal ? TowerInfoDefs::encode_emcal(static_cast<unsigned int>(ieta), iphi)
                                             : TowerInfoDefs::encode_hcal(static_cast<unsigned int>(ieta), iphi);
-      const float energy = towers->get_tower_at_key(towerKey)->get_energy();
+      TowerInfo *tower = towers->get_tower_at_key(towerKey);  // TowerInfo getters are not const
+      if (tower == nullptr)
+      {
+        continue;
+      }
+      const float energy = tower->get_energy();
       E5x5 += energy;
       if (std::abs(dphi) <= 1 && std::abs(deta) <= 1)
       {

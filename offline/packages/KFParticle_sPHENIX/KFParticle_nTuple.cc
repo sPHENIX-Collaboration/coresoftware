@@ -469,6 +469,10 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   {
     m_detector.prepare(topNode);
   }
+  if (m_config.caloInfo)
+  {
+    m_calo.prepare(topNode);
+  }
   for (int i = 0; i < m_config.numTracks; ++i)
   {
     m_calculated_daughter_mass[i] = daughters[i].GetMass();
@@ -523,7 +527,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     bool tempEMCalmatch = false;
     if (m_config.caloInfo)
     {
-      m_calo.fill(topNode, daughters[i], i, tempEMCalmatch, vertex_fillbranch);
+      m_calo.fill(daughters[i], i, tempEMCalmatch, vertex_fillbranch);
       if (m_config.requireTrackEMCalMatch && !tempEMCalmatch)
       {
         isTrackEMCalmatch = false;

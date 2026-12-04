@@ -17,6 +17,7 @@ class PHCompositeNode;
 class RawClusterContainer;
 class RawCluster;
 class RawTowerGeomContainer;
+class SvtxTrackMap;
 class TowerInfoContainer;
 class TTree;
 
@@ -32,7 +33,10 @@ class KFParticle_caloInfo
   KFParticle_caloInfo(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   void initializeBranches(TTree *m_tree, int daughter_id, const std::string &daughter_number);
-  void fill(PHCompositeNode *topNode, const KFParticle &daughter, int daughter_id, bool &isTrackEMCalmatch, const KFParticle &vertex_in);
+
+  // Once per candidate, before fill: the nodes fill reads
+  void prepare(PHCompositeNode *topNode);
+  void fill(const KFParticle &daughter, int daughter_id, bool &isTrackEMCalmatch, const KFParticle &vertex_in);
 
   // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
   void resize(int nTracks);
@@ -103,7 +107,8 @@ class KFParticle_caloInfo
   std::vector<std::vector<unsigned int>> detector_emcal_5x5Cell_Eta;
   std::vector<std::vector<float>> detector_emcal_5x5Cell_E;
 
-  // Containers for calo info
+  // Nodes read by fill, set by prepare
+  SvtxTrackMap *m_trackMap{nullptr};
   RawTowerGeomContainer *EMCalGeo{nullptr};
   RawClusterContainer *clustersEM{nullptr};
   TowerInfoContainer *_towersEM{nullptr};
