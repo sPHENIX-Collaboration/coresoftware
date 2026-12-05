@@ -1708,12 +1708,13 @@ if (defined $prodtype)
 	if (defined $nopileup)
 	{
 	    $filenamestring = sprintf("AMPT_OO_200GeV");
+            $notlike{$filenamestring} = ["bkg","pythia8" ,"single", "special"];
 	}
 	else
 	{
 	    $filenamestring = sprintf("AMPT_OO_200GeV_%skHz_bkg_AMPT_OO_200GeV",$pileup);
+            $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
 	}
-        $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
         $pileupstring = sprintf("%dkHz",$pileup);
 	&commonfiletypes();
     }
@@ -1723,12 +1724,13 @@ if (defined $prodtype)
 	if (defined $nopileup)
 	{
 	    $filenamestring = sprintf("EPOS4_OO_200GeV");
+            $notlike{$filenamestring} = ["bkg","pythia8" ,"single", "special"];
 	}
 	else
 	{
 	    $filenamestring = sprintf("EPOS4_OO_200GeV_%dkHz_bkg_EPOS4_OO_200GeV",$pileup);
+            $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
 	}
-        $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
         $pileupstring = sprintf("%dkHz",$pileup);
 	&commonfiletypes();
     }
