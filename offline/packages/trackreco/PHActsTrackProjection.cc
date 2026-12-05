@@ -229,6 +229,7 @@ void PHActsTrackProjection::updateSvtxTrack(
   const auto params = parameters.second;
   const float calorad = m_caloRadii.at(caloLayer);
   SvtxTrackState_v1 out(calorad);
+  out.set_name(m_caloNames.at(caloLayer));  // lets readers find the state without knowing the radius
 
   const auto projectionPos = params.position(m_tGeometry->geometry().getGeoContext());
   const auto momentum = params.momentum();
