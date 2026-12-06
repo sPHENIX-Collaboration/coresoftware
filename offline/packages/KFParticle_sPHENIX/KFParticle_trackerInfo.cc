@@ -96,6 +96,18 @@ void KFParticle_trackerInfo::fill(SvtxTrack *track, int daughter_id)
   detector_nStates_TPC[daughter_id] = 0;
   detector_nStates_TPOT[daughter_id] = 0;
 
+  // These are built with push_back, so start them empty
+  residual_x[daughter_id].clear();
+  residual_y[daughter_id].clear();
+  residual_z[daughter_id].clear();
+  detector_layer[daughter_id].clear();
+  mvtx_staveID[daughter_id].clear();
+  mvtx_chipID[daughter_id].clear();
+  intt_ladderZID[daughter_id].clear();
+  intt_ladderPhiID[daughter_id].clear();
+  tpc_sectorID[daughter_id].clear();
+  tpc_side[daughter_id].clear();
+
   if (!track)
   {
     return;
@@ -254,23 +266,5 @@ void KFParticle_trackerInfo::resize(int nTracks)
   for (std::vector<std::vector<int>> *buffer : {&detector_layer, &mvtx_staveID, &mvtx_chipID, &intt_ladderZID, &intt_ladderPhiID, &tpc_sectorID, &tpc_side})
   {
     buffer->assign(n, {});
-  }
-}
-
-void KFParticle_trackerInfo::clear(int nTracks)
-{
-  for (int i = 0; i < nTracks; ++i)
-  {
-    // Detector vectors
-    residual_x[i].clear();
-    residual_y[i].clear();
-    residual_z[i].clear();
-    detector_layer[i].clear();
-    mvtx_staveID[i].clear();
-    mvtx_chipID[i].clear();
-    intt_ladderZID[i].clear();
-    intt_ladderPhiID[i].clear();
-    tpc_sectorID[i].clear();
-    tpc_side[i].clear();
   }
 }

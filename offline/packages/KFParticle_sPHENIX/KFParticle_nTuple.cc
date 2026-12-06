@@ -679,11 +679,7 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
     m_tree->Fill();
   }
 
-  // Each helper empties the per-candidate vectors it filled (caloInfo overwrites its own in fill)
-  if (m_config.detectorInfo)
-  {
-    m_detector.clear(m_config.numTracks);
-  }
+  // allPVInfo vectors are filled with push_back; the calo, truth, tracker and trigger fills overwrite their own
   if (m_config.allPVInfo)
   {
     clearAllPVInfo();

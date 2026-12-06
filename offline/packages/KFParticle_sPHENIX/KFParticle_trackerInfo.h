@@ -30,7 +30,6 @@ class KFParticle_trackerInfo
   // Once per candidate, before fill: the nodes fill reads
   void prepare(PHCompositeNode *topNode);
   void fill(SvtxTrack *track, int daughter_id);
-  void clear(int nTracks);
 
   // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
   void resize(int nTracks);
