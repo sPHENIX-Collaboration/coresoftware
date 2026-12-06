@@ -18,6 +18,7 @@
 #include <trackbase_historic/SvtxTrackMap.h>  // for SvtxTrackMap, SvtxTr...
 #include <trackbase_historic/SvtxTrackMap_v2.h>
 #include <trackbase_historic/SvtxTrack_v4.h>
+#include <trackbase_historic/SvtxTrack_v5.h>
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
@@ -137,24 +138,24 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
     }
   };
 
-  insertAtFreeKey(buildSvtxTrack(motherParticle).get(), resonanceCounter, -1);
+  SvtxTrackMap *originalTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
+  const SvtxTrack *inputTrack = originalTrackMap->empty() ? nullptr : originalTrackMap->begin()->second;  // sets the track version
+  insertAtFreeKey(buildSvtxTrack(motherParticle, inputTrack).get(), resonanceCounter, -1);
 
   if (m_config.hasIntermediates)
   {
     for (const auto &intermediate : intermediates)
     {
-      insertAtFreeKey(buildSvtxTrack(intermediate).get(), resonanceCounter, -1);
+      insertAtFreeKey(buildSvtxTrack(intermediate, inputTrack).get(), resonanceCounter, -1);
     }
   }
-
-  SvtxTrackMap *originalTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
   for (const auto &daughter : daughters)
   {
     if (originalTrackMap->empty())
     {
       std::cout << "There was no original track map found, the tracks will have no cluster information!" << std::endl;
-      insertAtFreeKey(buildSvtxTrack(daughter).get(), daughterCounter, 1);
+      insertAtFreeKey(buildSvtxTrack(daughter, inputTrack).get(), daughterCounter, 1);
     }
     else
     {
@@ -225,9 +226,18 @@ void KFParticle_DST::fillParticleNode_Particle(PHCompositeNode *topNode, KFParti
   m_recoParticleMap->insert(&motherParticle);
 }
 
-std::unique_ptr<SvtxTrack> KFParticle_DST::buildSvtxTrack(const KFParticle &particle)
+std::unique_ptr<SvtxTrack> KFParticle_DST::buildSvtxTrack(const KFParticle &particle, const SvtxTrack *inputTrack)
 {
-  auto track = std::make_unique<SvtxTrack_v4>();
+  // v5 when the input tracks are v5, otherwise v4 (also when there are no input tracks)
+  std::unique_ptr<SvtxTrack> track;
+  if (dynamic_cast<const SvtxTrack_v5 *>(inputTrack))
+  {
+    track = std::make_unique<SvtxTrack_v5>();
+  }
+  else
+  {
+    track = std::make_unique<SvtxTrack_v4>();
+  }
 
   track->set_id(std::abs(particle.GetPDG()));
   track->set_charge((int) particle.GetQ());

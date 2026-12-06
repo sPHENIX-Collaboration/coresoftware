@@ -55,7 +55,8 @@ class KFParticle_DST
   const KFParticle_Config &m_config;
   SvtxTrackMap *m_recoTrackMap = nullptr;
   KFParticle_Container *m_recoParticleMap = nullptr;
-  std::unique_ptr<SvtxTrack> buildSvtxTrack(const KFParticle &particle);  // the output map stores a clone
+  // the output map stores a clone; inputTrack (may be null) sets the SvtxTrack version
+  std::unique_ptr<SvtxTrack> buildSvtxTrack(const KFParticle &particle, const SvtxTrack *inputTrack);
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLEDST_H
