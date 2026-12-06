@@ -463,6 +463,13 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
     manipulateDecayDescriptor.replace(pos, 1, "");
   }
 
+  // Too short to be a decay (the charge conjugate check below reads the last 3 characters)
+  if (manipulateDecayDescriptor.size() < 3)
+  {
+    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
   // Check for charge conjugate requirement
   std::string checkForCC = manipulateDecayDescriptor.substr(0, 1) + manipulateDecayDescriptor.substr(manipulateDecayDescriptor.size() - 3, 3);
   std::for_each(checkForCC.begin(), checkForCC.end(), [](char &c)
