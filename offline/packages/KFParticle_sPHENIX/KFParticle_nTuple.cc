@@ -680,10 +680,6 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   }
 
   // Each helper empties the per-candidate vectors it filled (caloInfo overwrites its own in fill)
-  if (m_config.truthMatching)
-  {
-    m_truth.clear(m_config.numTracks);
-  }
   if (m_config.detectorInfo)
   {
     m_detector.clear(m_config.numTracks);

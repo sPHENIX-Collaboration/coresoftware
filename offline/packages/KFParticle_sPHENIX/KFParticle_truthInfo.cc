@@ -316,6 +316,15 @@ void KFParticle_truthInfo::fillHepMCBranch(HepMC::GenParticle *particle, int dau
 
 void KFParticle_truthInfo::getHepMCInfo(PHG4Particle *g4particle, int daughter_id)
 {
+  // The history is built with push_back, so start it empty
+  m_true_daughter_track_history_PDG_ID[daughter_id].clear();
+  m_true_daughter_track_history_PDG_mass[daughter_id].clear();
+  m_true_daughter_track_history_px[daughter_id].clear();
+  m_true_daughter_track_history_py[daughter_id].clear();
+  m_true_daughter_track_history_pz[daughter_id].clear();
+  m_true_daughter_track_history_pE[daughter_id].clear();
+  m_true_daughter_track_history_pT[daughter_id].clear();
+
   // Make dummy particle for null pointers and missing nodes
   HepMC::GenParticle dummyParticle;
   HepMC::FourVector dummyFourVector(0, 0, 0, 0);
@@ -408,20 +417,5 @@ void KFParticle_truthInfo::resize(int nTracks)
   for (std::vector<std::vector<float>> *buffer : {&m_true_daughter_track_history_PDG_mass, &m_true_daughter_track_history_px, &m_true_daughter_track_history_py, &m_true_daughter_track_history_pz, &m_true_daughter_track_history_pE, &m_true_daughter_track_history_pT})
   {
     buffer->assign(n, {});
-  }
-}
-
-void KFParticle_truthInfo::clear(int nTracks)
-{
-  for (int i = 0; i < nTracks; ++i)
-  {
-    // Truth vectors
-    m_true_daughter_track_history_PDG_ID[i].clear();
-    m_true_daughter_track_history_PDG_mass[i].clear();
-    m_true_daughter_track_history_px[i].clear();
-    m_true_daughter_track_history_py[i].clear();
-    m_true_daughter_track_history_pz[i].clear();
-    m_true_daughter_track_history_pE[i].clear();
-    m_true_daughter_track_history_pT[i].clear();
   }
 }

@@ -50,7 +50,6 @@ class KFParticle_truthInfo
   PHG4Particle *getTruthTrack(SvtxTrack *thisTrack) const;
   void fill(PHG4Particle *g4particle, int daughter_id, const KFParticle &kfvertex, bool m_constrain_to_vertex_truthMatch);
   void getHepMCInfo(PHG4Particle *g4particle, int daughter_id);
-  void clear(int nTracks);
 
   // Sizes the per-track buffers; call once, before initializeBranches (the branches hold their addresses)
   void resize(int nTracks);
