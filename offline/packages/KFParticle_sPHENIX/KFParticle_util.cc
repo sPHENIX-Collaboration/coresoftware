@@ -22,6 +22,7 @@
 #include <trackbase/TrkrClusterContainer.h>
 
 #include <phool/getClass.h>
+#include <phool/phool.h>  // for PHWHERE
 
 #include <KFParticle.h>
 
@@ -316,7 +317,7 @@ std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(const DstVertice
 
   if (!globalVertexMap)
   {
-    std::cout << "Can't continue in KFParticle_util::makeAllPrimaryVertices" << std::endl;
+    std::cout << PHWHERE << "[ERROR] - can't find the GlobalVertexMap, no primary vertices" << std::endl;
     return primaryVertices;
   }
 
@@ -402,7 +403,7 @@ int KFParticle_util::getPVCrossing(PHCompositeNode *topNode, const KFParticle &k
         return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : noPVCrossing;
       }
 
-      std::cout << "KFParticle vertex matching: " << config.mbdVertexMapNode.name << " does not exist" << std::endl;
+      std::cout << PHWHERE << "[WARNING] - can't find " << config.mbdVertexMapNode.name << ", no bunch crossing for the vertex" << std::endl;
     }
     else
     {
@@ -413,7 +414,7 @@ int KFParticle_util::getPVCrossing(PHCompositeNode *topNode, const KFParticle &k
         return m_dst_vertex ? m_dst_vertex->get_beam_crossing() : noPVCrossing;
       }
 
-      std::cout << "KFParticle vertex matching: " << config.vertexMapNode.name << " does not exist" << std::endl;
+      std::cout << PHWHERE << "[WARNING] - can't find " << config.vertexMapNode.name << ", no bunch crossing for the vertex" << std::endl;
     }
   }
   else

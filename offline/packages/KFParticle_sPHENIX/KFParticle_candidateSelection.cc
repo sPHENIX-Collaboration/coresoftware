@@ -927,22 +927,18 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
 {
   const std::string dedx_fitparams = m_config.useLocalPIDFile ? m_config.localPIDFilename : CDBInterface::instance()->getUrl("TPC_DEDX_FITPARAM");
 
-  std::cout << PHWHERE << " opening " << dedx_fitparams << std::endl;
+  std::cout << __FILE__ << " [INFO] - opening dE/dx fits " << dedx_fitparams << std::endl;
 
   TFile *filefit = TFile::Open(dedx_fitparams.c_str());
 
   if (!filefit || !filefit->IsOpen())
   {
-    std::cerr << "Error opening filefit!" << std::endl;
+    std::cout << __FILE__ << " [WARNING] - can't open dE/dx fits " << dedx_fitparams << std::endl;
     return false;
   }
 
   if (m_config.useLocalPIDFile)
   {
-    if (m_config.verbosity > 4)
-    {
-      std::cout << PHWHERE << " using local file " << m_config.localPIDFilename << std::endl;
-    }
     // new method is independent of charge
     filefit->GetObject("pi_band", f_pion_plus);
     filefit->GetObject("K_band", f_kaon_plus);

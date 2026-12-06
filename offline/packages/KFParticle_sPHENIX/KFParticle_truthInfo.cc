@@ -24,6 +24,7 @@
 #include <phhepmc/PHHepMCGenEventMap.h>  // for PHHepMCGenEventMap
 
 #include <phool/getClass.h>  // for getClass
+#include <phool/phool.h>  // for PHWHERE
 
 #include <KFParticle.h>  // for KFParticle
 
@@ -176,7 +177,7 @@ void KFParticle_truthInfo::fill(PHG4Particle *g4particle, int daughter_id, const
     {
       if (m_globalvertexmap)  // a missing map is reported once in InitRun
       {
-        std::cout << "KFParticle truth matching: reconstructed vertex " << kfvertex.Id() << " not found, no true PV DCA" << std::endl;
+        std::cout << PHWHERE << "[WARNING] - reconstructed vertex " << kfvertex.Id() << " not found, no true PV DCA" << std::endl;
       }
       m_true_daughter_ip[daughter_id] = -99.;
       m_true_daughter_ip_xy[daughter_id] = -99.;
@@ -194,7 +195,7 @@ void KFParticle_truthInfo::fill(PHG4Particle *g4particle, int daughter_id, const
     if (svtxviter == recoVertex->end_vertexes())
     {
       std::string vtxType = m_config.useMbdVertex ? "MBD" : "silicon";
-      std::cout << "Have a global vertex with no " << vtxType << " vertex... shouldn't happen in KFParticle_truthInfo::fill..." << std::endl;
+      std::cout << PHWHERE << "[WARNING] - global vertex has no " << vtxType << " vertex" << std::endl;
     }
     else
     {
@@ -233,8 +234,7 @@ void KFParticle_truthInfo::fill(PHG4Particle *g4particle, int daughter_id, const
       PHG4Particle *g4mother = trutheval->get_parent_particle(g4particle);
       if (!g4mother)
       {
-        std::cout << "KFParticle truth matching: True mother not found!\n";
-        std::cout << "Your truth track DCA will be measured wrt a reconstructed vertex!" << std::endl;
+        std::cout << PHWHERE << "[WARNING] - true mother not found, true DCA measured from the reconstructed vertex" << std::endl;
         truePoint = nullptr;
       }
       else
@@ -249,8 +249,7 @@ void KFParticle_truthInfo::fill(PHG4Particle *g4particle, int daughter_id, const
 
     if (truePoint == nullptr)
     {
-      std::cout << "KFParticle truth matching: This event has no PHG4VtxPoint information!\n";
-      std::cout << "Your truth track DCA will be measured wrt a reconstructed vertex!" << std::endl;
+      std::cout << PHWHERE << "[WARNING] - no PHG4VtxPoint, true DCA measured from the reconstructed vertex" << std::endl;
 
       f_vertexParameters[0] = recoVertex->get_x();
       f_vertexParameters[1] = recoVertex->get_y();
@@ -336,7 +335,7 @@ void KFParticle_truthInfo::getHepMCInfo(PHG4Particle *g4particle, int daughter_i
 
   if (!isParticleValid)
   {
-    std::cout << "KFParticle truth matching: this track is a ghost" << std::endl;
+    std::cout << PHWHERE << "[INFO] - no truth particle for this track (ghost)" << std::endl;
     fillHepMCBranch(&dummyParticle, daughter_id);
     return;
   }
@@ -349,8 +348,7 @@ void KFParticle_truthInfo::getHepMCInfo(PHG4Particle *g4particle, int daughter_i
 
   if (!m_genevt)
   {
-    std::cout << "KFParticle truth matching: Missing node PHHepMCGenEvent" << std::endl;
-    std::cout << "You will have no mother information" << std::endl;
+    std::cout << PHWHERE << "[WARNING] - no HepMC event, no mother information" << std::endl;
     fillHepMCBranch(&dummyParticle, daughter_id);
     return;
   }

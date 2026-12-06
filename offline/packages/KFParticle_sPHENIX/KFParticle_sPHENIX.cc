@@ -33,6 +33,7 @@
 #include <ffarawobjects/Gl1Packet.h>
 #include <phool/PHNodeIterator.h>
 #include <phool/getClass.h>
+#include <phool/phool.h>  // for PHWHERE
 
 #include <TEntryList.h>
 #include <TFile.h>
@@ -134,7 +135,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 
   if (m_config.bunchCrossingMode == KFParticle_Config::BunchCrossingMode::Mixed && Verbosity() >= VERBOSITY_MORE)
   {
-    std::cout << __FILE__ << " [INFO] - KFParticle: You have forced to make a mixed-event sample. This overwrites any request to match bunch-crossings between tracks and primary vertices" << std::endl;
+    std::cout << __FILE__ << " [INFO] - making a mixed-event sample, no bunch-crossing matching" << std::endl;
   }
 
   // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
@@ -291,7 +292,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   {
     if (Verbosity() >= VERBOSITY_MORE)
     {
-      std::cout << __FILE__ << " [WARNING] - EventHeader or GL1 packet not found" << std::endl;
+      std::cout << PHWHERE << "[WARNING] - no EventHeader or GL1 packet, BCOs set to 0" << std::endl;
     }
     m_this_event_bco = 0;
     m_last_event_bco = 0;
@@ -307,7 +308,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   {
     if (Verbosity() >= VERBOSITY_SOME)
     {
-      std::cout << __FILE__ << " [WARNING] - KFParticle: Event skipped as there are no tracks" << std::endl;
+      std::cout << PHWHERE << "[INFO] - event skipped: no tracks" << std::endl;
     }
     return Fun4AllReturnCodes::EVENT_OK;
   }
@@ -322,7 +323,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
     {
       if (Verbosity() >= VERBOSITY_SOME)
       {
-        std::cout << __FILE__ << " [WARNING] - KFParticle: Event skipped as there are no vertices" << std::endl;
+        std::cout << PHWHERE << "[INFO] - event skipped: no vertices" << std::endl;
       }
       return Fun4AllReturnCodes::EVENT_OK;
     }
@@ -505,7 +506,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
         {
           if (Verbosity() >= VERBOSITY_MORE)
           {
-            std::cout << __FILE__ << " [WARNING] - The charge of " << daughterChargeString << " was not known" << std::endl;
+            std::cout << __FILE__ << " [WARNING] - unknown charge \"" << daughterChargeString << "\" in the decay descriptor" << std::endl;
           }
           ddCanBeParsed = false;
         }
@@ -557,11 +558,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   // Stop here if anything could not be parsed: the name and charge lists may then be out of step with the track counts
   if (!ddCanBeParsed)
   {
-    if (Verbosity() >= VERBOSITY_SOME)
-    {
-      std::cout << __FILE__ << " [ERROR] - KFParticle: Your decay descriptor, " << Name() << " cannot be parsed"
-                << "\nExiting!" << std::endl;
-    }
+    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
@@ -595,7 +592,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
 
   if (Verbosity() >= VERBOSITY_MORE)
   {
-    std::cout << __FILE__ << " [INFO] - Your decay descriptor can be parsed" << std::endl;
+    std::cout << __FILE__ << " [INFO] - decay descriptor parsed" << std::endl;
   }
   return 0;
 }
@@ -607,7 +604,7 @@ void KFParticle_sPHENIX::getField()
 
   if (Verbosity() > 0)
   {
-    std::cout << __FILE__ << " [INFO] - using fieldmap : " << m_config.magFieldFile << std::endl;
+    std::cout << __FILE__ << " [INFO] - using field map " << m_config.magFieldFile << std::endl;
   }
 
   TFile *fin = new TFile(m_config.magFieldFile.c_str());

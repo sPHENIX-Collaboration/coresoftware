@@ -28,6 +28,7 @@
 #include <phool/PHNodeIterator.h>
 #include <phool/PHObject.h>  // for PHObject
 #include <phool/getClass.h>
+#include <phool/phool.h>  // for PHWHERE
 
 #include <KFParticle.h>  // for KFParticle
 
@@ -119,7 +120,7 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
   m_recoTrackMap = findNode::getClass<SvtxTrackMap>(topNode, trackNodeName);
   if (!m_recoTrackMap)
   {
-    std::cout << "KFParticle_DST: " << trackNodeName << " does not exist, no tracks saved" << std::endl;
+    std::cout << PHWHERE << "[WARNING] - can't find " << trackNodeName << ", no tracks saved" << std::endl;
     return;
   }
 
@@ -154,7 +155,7 @@ void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle
   {
     if (originalTrackMap->empty())
     {
-      std::cout << "There was no original track map found, the tracks will have no cluster information!" << std::endl;
+      std::cout << PHWHERE << "[WARNING] - " << m_config.trackMapNode.name << " is empty, output tracks have no cluster information" << std::endl;
       insertAtFreeKey(buildSvtxTrack(daughter, inputTrack).get(), daughterCounter, 1);
     }
     else

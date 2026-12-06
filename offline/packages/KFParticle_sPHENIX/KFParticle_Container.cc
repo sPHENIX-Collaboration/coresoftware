@@ -10,6 +10,8 @@
 
 #include <KFParticle.h>
 
+#include <phool/phool.h>  // for PHWHERE
+
 #include <cstdlib>
 #include <iterator>  // for reverse_iterator
 #include <map>       // for _Rb_tree_const_iterator, _Rb_tree_iterator
@@ -88,7 +90,7 @@ KFParticle_Container::addParticleSpecifyKey(unsigned int id, KFParticle *particl
   auto ret = m_kfpmap.insert(std::make_pair(id, particle));
   if (!ret.second)
   {
-    std::cout << "KFParticle_Container::AddParticleSpecifyKey: duplicate id: " << id << " exiting now" << std::endl;
+    std::cout << PHWHERE << "[ERROR] - duplicate particle id " << id << ", exiting" << std::endl;
     exit(1);
   }
   return ret.first;
