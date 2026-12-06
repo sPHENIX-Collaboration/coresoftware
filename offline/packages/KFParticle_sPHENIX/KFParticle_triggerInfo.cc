@@ -68,17 +68,10 @@ void KFParticle_triggerInfo::fill(PHCompositeNode *topNode)
 
     if (triggerName.find("unknown") != std::string::npos)
     {
+      m_trigger_bit[i] = false;
       continue;
     }
 
     m_trigger_bit[i] = triggeranalyzer->didTriggerFire(i);
-  }
-}
-
-void KFParticle_triggerInfo::clear()
-{
-  for (bool &bit : m_trigger_bit)
-  {
-    bit = std::numeric_limits<bool>::quiet_NaN();
   }
 }

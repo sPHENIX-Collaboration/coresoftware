@@ -692,11 +692,6 @@ void KFParticle_nTuple::fillBranch(PHCompositeNode *topNode,
   {
     clearAllPVInfo();
   }
-
-  if (m_trigger.isAvailable())
-  {
-    m_trigger.clear();
-  }
 }
 
 void KFParticle_nTuple::initializeMomentumCalibrationBranches(const std::string &mother_name)

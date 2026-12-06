@@ -26,7 +26,6 @@ class KFParticle_triggerInfo
   // Books the trigger branches; returns false (and books nothing) if GL1 or TriggerRunInfo is missing
   bool initializeBranches(PHCompositeNode *topNode, TTree *m_tree, const KFParticle_Config &config);
   void fill(PHCompositeNode *topNode);
-  void clear();
 
   // True once initializeBranches has found the trigger information
   bool isAvailable() const { return m_available; }
