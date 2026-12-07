@@ -98,7 +98,7 @@ namespace KFParticle_util
   std::vector<KFParticle> makeAllPrimaryVertices(PHCompositeNode *topNode, const KFParticle_Config &config);
 
   // The DST nodes the reconstruction reads, fetched by createDecay at the start of each event. InitRun also calls
-  // eventNodes once and aborts if a required node is missing, so the reconstruction does not check the pointers again.
+  // eventNodes once and turns KFParticle off for the run if a required node is missing, so the reconstruction does not check the pointers again.
   struct EventNodes
   {
     const SvtxTrackMap *trackMap{nullptr};

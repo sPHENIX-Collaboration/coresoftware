@@ -153,14 +153,13 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
   // The nodes the reconstruction reads every event; checked once here (KFParticle runs after the modules that make them)
   const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
+  m_disabled = !nodes.missing.empty();  // re-evaluated every run
   for (const auto &node : nodes.missing)
   {
-    std::cout << __FILE__ << " [ERROR] - can't find " << node << std::endl;
+    std::cout << __FILE__ << " [ERROR] - can't find " << node << ", KFParticle is off for this run" << std::endl;
   }
-  m_disabled = !nodes.missing.empty();  // re-evaluated every run
   if (m_disabled)
   {
-    std::cout << __FILE__ << " [ERROR] - KFParticle is off for this run" << std::endl;
     return Fun4AllReturnCodes::EVENT_OK;
   }
 

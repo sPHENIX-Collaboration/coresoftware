@@ -463,7 +463,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
  private:
   KFParticle_Config m_config;  // the only writable configuration; base classes hold a const reference to it
-  bool m_disabled{false};      // set by InitRun when nodes are missing: Fun4All exits on any non-EVENT_OK code from InitRun, so KFParticle switches itself off
+  bool m_disabled{false};      // InitRun found a required node missing; Fun4All exits on a non-EVENT_OK InitRun code
 
   // Last values given to the two shortcut setters, so that any call order gives the same mode
   bool m_forceMixedEvent{false};
