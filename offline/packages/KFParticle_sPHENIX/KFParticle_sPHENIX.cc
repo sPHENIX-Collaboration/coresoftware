@@ -81,6 +81,11 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     std::cout << "Output nTuple: " << m_config.outputName << std::endl;
   }
 
+  if (m_config.saveDST)
+  {
+    createParticleNode(topNode);
+  }
+
   if (m_config.decayDescriptor.empty())
   {
     std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor), KFParticle is OFF" << std::endl;
@@ -141,12 +146,6 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
   if (m_config.bunchCrossingMode == KFParticle_Config::BunchCrossingMode::Mixed && Verbosity() >= VERBOSITY_MORE)
   {
     std::cout << __FILE__ << " [INFO] - making a mixed-event sample, no bunch-crossing matching" << std::endl;
-  }
-
-  // Output nodes only for a valid configuration
-  if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
-  {
-    return Fun4AllReturnCodes::EVENT_OK;
   }
 
   return returnCode;
