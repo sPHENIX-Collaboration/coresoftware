@@ -86,7 +86,11 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor), KFParticle is not registered" << std::endl;
     return Fun4AllReturnCodes::DONOTREGISTERSUBSYSTEM;
   }
-  int returnCode = parseDecayDescriptor();
+  const int returnCode = parseDecayDescriptor();
+  if (returnCode != Fun4AllReturnCodes::EVENT_OK)
+  {
+    return returnCode;
+  }
 
   // Per-intermediate cuts: a list shorter than the number of intermediates is padded with values that don't cut
   if (m_config.hasIntermediates)
@@ -138,13 +142,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     std::cout << __FILE__ << " [INFO] - making a mixed-event sample, no bunch-crossing matching" << std::endl;
   }
 
-  // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
-  if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST)
-  {
-    returnCode = createParticleNode(topNode);
-  }
-
-  return returnCode;
+  return m_config.saveDST ? createParticleNode(topNode) : Fun4AllReturnCodes::EVENT_OK;
 }
 
 int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
@@ -152,7 +150,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
   assert(topNode);
 
   // The nodes the reconstruction reads every event; checked once here (KFParticle runs after the modules that make them)
-  const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
+  const EventNodes nodes = eventNodes(topNode);
   m_disabled = !nodes.missing.empty();  // re-evaluated every run
   for (const auto &node : nodes.missing)
   {
