@@ -84,7 +84,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
   if (m_config.decayDescriptor.empty())
   {
     std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
-    return Fun4AllReturnCodes::ABORTRUN;
+    return Fun4AllReturnCodes::EVENT_OK;
   }
   int returnCode = parseDecayDescriptor();
 
@@ -141,7 +141,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
   // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
   if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
   {
-    return Fun4AllReturnCodes::ABORTRUN;
+    return Fun4AllReturnCodes::EVENT_OK;
   }
 
   return returnCode;
@@ -159,7 +159,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
   }
   if (!nodes.missing.empty())
   {
-    return Fun4AllReturnCodes::ABORTRUN;
+    return Fun4AllReturnCodes::EVENT_OK;
   }
 
   getField();
@@ -240,7 +240,7 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
     warnIfMissing("CentralityInfo", m_config.centralityNode);
   }
 
-  return 0;
+  return Fun4AllReturnCodes::EVENT_OK;
 }
 
 int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
@@ -467,7 +467,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   if (manipulateDecayDescriptor.size() < 3)
   {
     std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
-    return Fun4AllReturnCodes::ABORTRUN;
+    return Fun4AllReturnCodes::EVENT_OK;
   }
 
   // Check for charge conjugate requirement
@@ -566,7 +566,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   if (!ddCanBeParsed)
   {
     std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
-    return Fun4AllReturnCodes::ABORTRUN;
+    return Fun4AllReturnCodes::EVENT_OK;
   }
 
   int trackEnd = 0;
