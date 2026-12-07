@@ -10,6 +10,8 @@
 
 #include <KFParticle.h>
 
+#include <phool/phool.h>  // for PHWHERE
+
 #include <cstdlib>
 #include <iterator>  // for reverse_iterator
 #include <map>       // for _Rb_tree_const_iterator, _Rb_tree_iterator
@@ -19,20 +21,20 @@
 KFParticle_Container::KFParticle_Container() = default;
 
 // NOLINTNEXTLINE(bugprone-copy-constructor-init)
-KFParticle_Container::KFParticle_Container(const KFParticle_Container& kfparticlemap)
+KFParticle_Container::KFParticle_Container(const KFParticle_Container &kfparticlemap)
 {
-  for (const auto& [id, particle] : kfparticlemap)
+  for (const auto &[id, particle] : kfparticlemap)
   {
-    m_kfpmap.emplace(id, dynamic_cast<KFParticle*>(particle->Clone()));
+    m_kfpmap.emplace(id, new KFParticle(*particle));
   }
 }
 
-KFParticle_Container& KFParticle_Container::operator=(const KFParticle_Container& kfparticlemap)
+KFParticle_Container &KFParticle_Container::operator=(const KFParticle_Container &kfparticlemap)
 {
   Reset();
-  for (const auto& [id, particle] : kfparticlemap)
+  for (const auto &[id, particle] : kfparticlemap)
   {
-    m_kfpmap.emplace(id, dynamic_cast<KFParticle*>(particle->Clone()));
+    m_kfpmap.emplace(id, new KFParticle(*particle));
   }
   return *this;
 }
@@ -44,51 +46,51 @@ KFParticle_Container::~KFParticle_Container()
 
 void KFParticle_Container::Reset()
 {
-  for (auto& iter : m_kfpmap)
+  for (auto &iter : m_kfpmap)
   {
-    KFParticle* particle = iter.second;
+    KFParticle *particle = iter.second;
     delete particle;
   }
   m_kfpmap.clear();
 }
 
-void KFParticle_Container::identify(std::ostream& os) const
+void KFParticle_Container::identify(std::ostream &os) const
 {
   os << "KFParticle_Container: size = " << m_kfpmap.size() << std::endl;
 }
 
-const KFParticle* KFParticle_Container::get(unsigned int id) const
+const KFParticle *KFParticle_Container::get(unsigned int id) const
 {
   const auto iter = m_kfpmap.find(id);
   return iter == m_kfpmap.end() ? nullptr : iter->second;
 }
 
-KFParticle* KFParticle_Container::get(unsigned int id)
+KFParticle *KFParticle_Container::get(unsigned int id)
 {
   const auto iter = m_kfpmap.find(id);
   return iter == m_kfpmap.end() ? nullptr : iter->second;
 }
 
-KFParticle* KFParticle_Container::insert(const KFParticle* particle)
+KFParticle *KFParticle_Container::insert(const KFParticle *particle)
 {
   const unsigned int index = m_kfpmap.empty() ? 0 : m_kfpmap.rbegin()->first + 1;
   // m_kfpmap[index]->SetId(index);
-  return m_kfpmap.emplace(index, dynamic_cast<KFParticle*>(particle->Clone())).first->second;
+  return m_kfpmap.emplace(index, new KFParticle(*particle)).first->second;
 }
 
 KFParticle_Container::ConstIter
-KFParticle_Container::addParticle(KFParticle* particle)
+KFParticle_Container::addParticle(KFParticle *particle)
 {
   return addParticleSpecifyKey(particle->Id(), particle);
 }
 
 KFParticle_Container::ConstIter
-KFParticle_Container::addParticleSpecifyKey(unsigned int id, KFParticle* particle)
+KFParticle_Container::addParticleSpecifyKey(unsigned int id, KFParticle *particle)
 {
   auto ret = m_kfpmap.insert(std::make_pair(id, particle));
   if (!ret.second)
   {
-    std::cout << "KFParticle_Container::AddParticleSpecifyKey: duplicate id: " << id << " exiting now" << std::endl;
+    std::cout << PHWHERE << "[ERROR] - duplicate particle id " << id << ", exiting" << std::endl;
     exit(1);
   }
   return ret.first;
@@ -99,7 +101,7 @@ KFParticle_Container::returnParticlesByPDGid(int PDGid)
 {
   Map requiredParticles;
 
-  for (const auto& iter : m_kfpmap)
+  for (const auto &iter : m_kfpmap)
   {
     if (iter.second->GetPDG() == PDGid)
     {

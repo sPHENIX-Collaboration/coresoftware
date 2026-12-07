@@ -20,8 +20,7 @@
  */
 
 #include "KFParticle_sPHENIX.h"
-
-#include <centrality/CentralityInfo.h>
+#include "KFParticle_util.h"
 
 #include <globalvertex/MbdVertex.h>
 #include <globalvertex/MbdVertexMap.h>
@@ -30,17 +29,17 @@
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
-#include <phool/getClass.h>
 #include <ffaobjects/EventHeader.h>
 #include <ffarawobjects/Gl1Packet.h>
+#include <phool/PHNodeIterator.h>
+#include <phool/getClass.h>
+#include <phool/phool.h>  // for PHWHERE
 
 #include <TEntryList.h>
 #include <TFile.h>
 #include <TLeaf.h>
-#include <TSystem.h>
 #include <TTree.h>  // for getting the TTree from the file
 
-#include <KFPVertex.h>
 #include <KFParticle.h>           // for KFParticle
 #include <fun4all/Fun4AllBase.h>  // for Fun4AllBase::VERBOSITY...
 #include <fun4all/SubsysReco.h>   // for SubsysReco
@@ -52,81 +51,97 @@
 #include <filesystem>
 #include <iostream>  // for operator<<, endl, basi...
 #include <map>       // for map
-#include <tuple>     // for tie, tuple
+#include <string>
+#include <vector>
 
 class PHCompositeNode;
 
-namespace TMVA
-{
-  class Reader;
-}
-
-//int candidateCounter = 0;
-
 /// KFParticle constructor
-KFParticle_sPHENIX::KFParticle_sPHENIX() : KFParticle_sPHENIX("KFPARTICLE"){}
+KFParticle_sPHENIX::KFParticle_sPHENIX()
+  : KFParticle_sPHENIX("KFPARTICLE")
+{
+}
 
 KFParticle_sPHENIX::KFParticle_sPHENIX(const std::string &name)
   : SubsysReco(name)
-  , m_has_intermediates_sPHENIX(false)
-  , m_constrain_to_vertex_sPHENIX(false)
-  , m_save_dst(false)
-  , m_save_output(true)
-  , m_outfile_name("outputData.root")
+  , KFParticle_nTuple(m_config)               // binds only; m_config is constructed before any of it is read
+  , KFParticle_DST(m_config)                  // same
+  , KFParticle_eventReconstruction(m_config)  // same
   , m_outfile(nullptr)
 {
-  setToolsInstance(static_cast<KFParticle_Tools *>(this));
 }
 
 int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 {
-  m_verbosity = Verbosity();
-  m_qa_tree_path = Name() + "/DecayTree";  // one directory per module so several KFParticle modules do not clash
-  m_verbosity_nTuple = Verbosity();
-  
-  if (m_save_output && !m_minimal_output_to_qa && Verbosity() >= VERBOSITY_SOME)
+  m_config.verbosity = Verbosity();
+  m_config.qaTreePath = Name() + "/DecayTree";  // one directory per module so several KFParticle modules do not clash
+
+  if (m_config.saveOutput && !m_config.lightweightNTupleToQA && Verbosity() >= VERBOSITY_SOME)
   {
-    std::cout << "Output nTuple: " << m_outfile_name << std::endl;
+    std::cout << "Output nTuple: " << m_config.outputName << std::endl;
   }
 
-  if (m_save_dst)
+  if (m_config.decayDescriptor.empty())
   {
-    createParticleNode(topNode);
+    std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
+    return Fun4AllReturnCodes::EVENT_OK;
   }
+  int returnCode = parseDecayDescriptor();
 
-/* DEPRECATED: Code is initialized to be completely discarded
-  if (m_require_mva)
+  // Per-intermediate cuts: a list shorter than the number of intermediates is padded with values that don't cut
+  if (m_config.hasIntermediates)
   {
-    TMVA::Reader *reader;
-    std::vector<Float_t> MVA_parValues;
-    tie(reader, MVA_parValues) = initMVA();
-  }
-*/
-  int returnCode = 0;
-  if (!m_decayDescriptor.empty())
-  {
-    returnCode = parseDecayDescriptor();
-  }
-
-  if (m_get_trigger_info)
-  {
-    triggeranalyzer = new TriggerAnalyzer();
-  }
-
-  if (m_use_PID)
-  {
-    init_dEdx_fits();
-  }
-
-  if (m_force_mixed_event)
-  {
-    m_require_bunch_crossing_match = false;
-    m_require_track_and_vertex_match = false;
-
-    if (Verbosity() >= VERBOSITY_MORE)
+    const auto nIntermediates = static_cast<size_t>(m_config.numIntermediateStates);
+    auto padToIntermediates = [this, nIntermediates](auto &list, const auto &noCut, const std::string &name)
     {
-      std::cout << "KFParticle: You have forced to make a mixed-event sample. This overwrites any request to match bunch-crossings between tracks and primary vertices" << std::endl;
-    }
+      if (list.size() >= nIntermediates)
+      {
+        return;
+      }
+      if (Verbosity() > VERBOSITY_QUIET)
+      {
+        std::cout << __FILE__ << " [WARNING] - " << name << " has " << list.size() << " entries for " << nIntermediates
+                  << " intermediate states; the others are not cut on" << std::endl;
+      }
+      list.resize(nIntermediates, noCut);
+    };
+    constexpr float lowest = std::numeric_limits<float>::lowest();
+    constexpr float highest = std::numeric_limits<float>::max();
+    padToIntermediates(m_config.intermediateMassRange, std::make_pair(lowest, highest), "setIntermediateMassRange");
+    padToIntermediates(m_config.intermediateMinPt, lowest, "setIntermediateMinPT");
+    padToIntermediates(m_config.intermediateMinDIRA, lowest, "setIntermediateMinDIRA");
+    padToIntermediates(m_config.intermediateMinFDChi2, lowest, "setIntermediateMinFDchi2");
+    padToIntermediates(m_config.intermediateMaxVertexVolume, highest, "setIntermediateMaxVertexVolume");
+    padToIntermediates(m_config.intermediateMinPVDCA, lowest, "intermediate PV DCA minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCA, highest, "intermediate PV DCA maximum");
+    padToIntermediates(m_config.intermediateMinPVDCAStdDev, lowest, "intermediate PV DCA StdDev minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCAStdDev, highest, "intermediate PV DCA StdDev maximum");
+    padToIntermediates(m_config.intermediateMinPVDCAXY, lowest, "intermediate PV DCA XY minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCAXY, highest, "intermediate PV DCA XY maximum");
+    padToIntermediates(m_config.intermediateMinPVDCAStdDevXY, lowest, "intermediate PV DCA StdDev XY minimum");
+    padToIntermediates(m_config.intermediateMaxPVDCAStdDevXY, highest, "intermediate PV DCA StdDev XY maximum");
+  }
+
+  if (m_config.usePID && !init_dEdx_fits())
+  {
+    std::cout << __FILE__ << " [WARNING] - dE/dx fits could not be loaded, PID selection is OFF for this run" << std::endl;
+    m_config.usePID = false;
+  }
+
+  if (m_forceMixedEvent && m_bunchCrossingMatchRequested)
+  {
+    std::cout << __FILE__ << " [WARNING] - forceMixedEvent and requireBunchCrossingMatch are both set; making a mixed-event sample (bunch-crossing match ignored)" << std::endl;
+  }
+
+  if (m_config.bunchCrossingMode == KFParticle_Config::BunchCrossingMode::Mixed && Verbosity() >= VERBOSITY_MORE)
+  {
+    std::cout << __FILE__ << " [INFO] - making a mixed-event sample, no bunch-crossing matching" << std::endl;
+  }
+
+  // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
+  if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
+  {
+    return Fun4AllReturnCodes::EVENT_OK;
   }
 
   return returnCode;
@@ -136,32 +151,109 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 {
   assert(topNode);
 
-  getField();
-
-  if (m_use_centrality_nTuple && !findNode::getClass<CentralityInfo>(topNode, "CentralityInfo"))
+  // The nodes the reconstruction reads every event; checked once here (KFParticle runs after the modules that make them)
+  const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
+  for (const auto &node : nodes.missing)
   {
-    std::cout << "KFParticle - [WARNING] - can't find CentralityInfo node CentralityInfo" << std::endl;
+    std::cout << __FILE__ << " [ERROR] - can't find " << node << std::endl;
+  }
+  if (!nodes.missing.empty())
+  {
+    return Fun4AllReturnCodes::EVENT_OK;
   }
 
-  return 0;
+  getField();
+
+  // Nodes of the optional features: warned once here, the features fill defaults when they are missing
+  PHNodeIterator nodeIter(topNode);
+  auto warnIfMissing = [&nodeIter](const std::string &type, const KFParticle_Config::NodeName &node)
+  {
+    if (nodeIter.findFirst(node.name))
+    {
+      return;
+    }
+    std::string tried = node.name;
+    for (const std::string &fallback : node.fallbacks)
+    {
+      if (fallback == node.name)
+      {
+        continue;
+      }
+      if (nodeIter.findFirst(fallback))
+      {
+        if (node.name != node.fallbacks.front())  // a custom name: say which node is read instead
+        {
+          std::cout << __FILE__ << " [WARNING] - can't find " << type << " node " << node.name << ", using " << fallback << std::endl;
+        }
+        return;
+      }
+      tried += " or " + fallback;
+    }
+    std::cout << __FILE__ << " [WARNING] - can't find " << type << " node " << tried << std::endl;
+  };
+
+  const bool nTuple = m_config.saveOutput;
+  const bool dEdx = m_config.usePID || (nTuple && m_config.dEdxInfo);  // nodes read by KFParticle_util::get_dEdx; without them every track gets dE/dx -1
+  const bool notQuiet = Verbosity() > VERBOSITY_QUIET;                 // for nodes absent in every simulation job (GL1 etc.)
+
+  if (dEdx || (nTuple && m_config.detectorInfo))
+  {
+    warnIfMissing("TrkrClusterContainer", m_config.clusterMapNode);
+    warnIfMissing("ActsGeometry", m_config.actsGeometryNode);
+    warnIfMissing("TrackSeedContainer", m_config.tpcSeedNode);  // read for SvtxTrack_v5 tracks
+  }
+  if (dEdx)
+  {
+    warnIfMissing("PHG4TpcGeomContainer", m_config.tpcGeometryNode);
+  }
+  if (nTuple && m_config.truthMatching)
+  {
+    warnIfMissing("SvtxPHG4ParticleMap", m_config.truthParticleMapNode);
+    warnIfMissing("PHG4TruthInfoContainer", m_config.truthInfoNode);
+    warnIfMissing("PHHepMCGenEventMap", m_config.hepMCEventMapNode);
+    if (m_config.constrainToPrimaryVertex && m_config.dontUseGlobalVertex)  // otherwise required, checked above
+    {
+      warnIfMissing("GlobalVertexMap", m_config.globalVertexMapNode);
+    }
+  }
+  if (nTuple && m_config.caloInfo)  // EMCal only; the HCal reads are unused
+  {
+    warnIfMissing("RawClusterContainer", m_config.emcalClusterNode);
+    warnIfMissing("RawTowerGeomContainer", m_config.emcalGeometryNode);
+    warnIfMissing("TowerInfoContainer", m_config.emcalTowerNode);
+  }
+  if (nTuple && (m_config.triggerInfo || notQuiet))  // the trigger branches need it; otherwise only the BCO
+  {
+    warnIfMissing("Gl1Packet", m_config.gl1Node);
+  }
+  if (nTuple && m_config.triggerInfo)
+  {
+    warnIfMissing("TriggerRunInfo", m_config.triggerRunInfoNode);
+  }
+  if (nTuple && notQuiet)  // run/event number and silicon-seed multiplicity; defaults if missing
+  {
+    warnIfMissing("EventHeader", m_config.eventHeaderNode);
+    warnIfMissing("TrackSeedContainer", m_config.siliconSeedNode);
+  }
+  if (m_config.useCentrality)
+  {
+    warnIfMissing("CentralityInfo", m_config.centralityNode);
+  }
+
+  return Fun4AllReturnCodes::EVENT_OK;
 }
 
 int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
-{ 
+{
   std::vector<KFParticle> mother;
   std::vector<KFParticle> vertex_kfparticle;
   std::vector<std::vector<KFParticle>> daughters;
   std::vector<std::vector<KFParticle>> intermediates;
   int nPVs;
 
-  // Adding BCO Matching  
-  auto* evtHeader = findNode::getClass<EventHeader>(topNode, "EventHeader"); // event header node
-  auto* gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1RAWHIT");     // gl1 packet node
-
-  if (!gl1packet)
-  {
-    gl1packet = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
-  }
+  // Adding BCO Matching
+  auto *evtHeader = KFParticle_util::getNode<EventHeader>(topNode, m_config.eventHeaderNode);
+  auto *gl1packet = KFParticle_util::getNode<Gl1Packet>(topNode, m_config.gl1Node);
 
   if (evtHeader && gl1packet)
   {
@@ -176,13 +268,12 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
 
     if (run != m_prev_runNumber || evn != m_prev_eventNumber)
     {
-
       if (Verbosity() >= VERBOSITY_A_LOT)
       {
         std::cout << "New event detected" << std::endl;
-      	std::cout << "Previous event BCO: " << m_prev_event_bco << std::endl;
+        std::cout << "Previous event BCO: " << m_prev_event_bco << std::endl;
       }
- 
+
       m_last_event_bco = (run == m_prev_runNumber) ? m_prev_event_bco : -1;
       m_prev_event_bco = m_this_event_bco;
 
@@ -199,10 +290,9 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   }
   else
   {
-	
     if (Verbosity() >= VERBOSITY_MORE)
     {
-      std::cout << "KFParticle: EventHeader or GL1 packet not found" << std::endl;
+      std::cout << PHWHERE << "[WARNING] - no EventHeader or GL1 packet, BCOs set to 0" << std::endl;
     }
     m_this_event_bco = 0;
     m_last_event_bco = 0;
@@ -212,64 +302,62 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
   }
   // End BCO matching here
 
-  SvtxTrackMap *check_trackmap = findNode::getClass<SvtxTrackMap>(topNode, m_trk_map_node_name);
+  SvtxTrackMap *check_trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
 
   if (!check_trackmap || check_trackmap->empty())
   {
     if (Verbosity() >= VERBOSITY_SOME)
     {
-      std::cout << "KFParticle: Event skipped as there are no tracks" << std::endl;
+      std::cout << PHWHERE << "[INFO] - event skipped: no tracks" << std::endl;
     }
     return Fun4AllReturnCodes::EVENT_OK;
   }
   const int multiplicity = check_trackmap->size();
 
-  if (!m_use_fake_pv)
+  if (!m_config.useFakePrimaryVertex)
   {
-    const bool noVertices = m_use_mbd_vertex
-                                ? findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap")->empty()
-                                : findNode::getClass<SvtxVertexMap>(topNode, m_vtx_map_node_name)->empty();
+    const bool noVertices = m_config.useMbdVertex
+                                ? KFParticle_util::getNode<MbdVertexMap>(topNode, m_config.mbdVertexMapNode)->empty()
+                                : KFParticle_util::getNode<SvtxVertexMap>(topNode, m_config.vertexMapNode)->empty();
     if (noVertices)
     {
       if (Verbosity() >= VERBOSITY_SOME)
       {
-        std::cout << "KFParticle: Event skipped as there are no vertices" << std::endl;
+        std::cout << PHWHERE << "[INFO] - event skipped: no vertices" << std::endl;
       }
       return Fun4AllReturnCodes::EVENT_OK;
     }
   }
-  
 
   createDecay(topNode, mother, vertex_kfparticle, daughters, intermediates, nPVs);
-  if (!m_has_intermediates_sPHENIX)
+  if (!m_config.hasIntermediates)
   {
     intermediates = daughters;
   }
-  if (!m_constrain_to_vertex_sPHENIX)
+  if (!m_config.constrainToPrimaryVertex)
   {
     vertex_kfparticle = mother;
   }
 
   for (unsigned int i = 0; i < mother.size(); ++i)
   {
-    
-    if (m_save_output && getCandidateCounter() == 0)
+    if (m_config.saveOutput && getCandidateCounter() == 0)
     {
-      if (!m_minimal_output_to_qa)
+      if (!m_config.lightweightNTupleToQA)
       {
-        m_outfile = new TFile(m_outfile_name.c_str(), "RECREATE");
+        m_outfile = new TFile(m_config.outputName.c_str(), "RECREATE");
       }
       initializeBranches(topNode);
     }
 
     incrementCandidateCounter();
 
-    if (m_save_output)
+    if (m_config.saveOutput)
     {
-      set_event_bcos(m_this_event_bco, m_last_event_bco); //filling nTuple for BCO Matching
+      set_event_bcos(m_this_event_bco, m_last_event_bco);  // filling nTuple for BCO Matching
       fillBranch(topNode, mother[i], vertex_kfparticle[i], daughters[i], intermediates[i]);
     }
-    if (m_save_dst)
+    if (m_config.saveDST)
     {
       fillParticleNode(topNode, mother[i], vertex_kfparticle[i], daughters[i], intermediates[i]);
     }
@@ -278,7 +366,7 @@ int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
     {
       printParticles(mother[i], vertex_kfparticle[i], daughters[i], intermediates[i], nPVs, multiplicity);
     }
-    if (Verbosity() >= VERBOSITY_MORE && m_save_dst)
+    if (Verbosity() >= VERBOSITY_MORE && m_config.saveDST)
     {
       printNode(topNode);
     }
@@ -291,7 +379,7 @@ int KFParticle_sPHENIX::End(PHCompositeNode * /*topNode*/)
 {
   std::cout << "KFParticle_sPHENIX object " << Name() << " finished. Number of candidates: " << getCandidateCounter() << std::endl;
 
-  if (m_save_output && !m_minimal_output_to_qa && getCandidateCounter() != 0)
+  if (m_config.saveOutput && !m_config.lightweightNTupleToQA && getCandidateCounter() != 0)
   {
     m_outfile->Write();
     m_outfile->Close();
@@ -305,29 +393,29 @@ void KFParticle_sPHENIX::printParticles(const KFParticle &motherParticle,
                                         const KFParticle &chosenVertex,
                                         const std::vector<KFParticle> &daughterParticles,
                                         const std::vector<KFParticle> &intermediateParticles,
-                                        const int numPVs, const int numTracks)
+                                        const int numPVs, const int numTracks) const
 {
   std::cout << "\n---------------KFParticle candidate information---------------" << std::endl;
 
   std::cout << "Mother information:" << std::endl;
-  identify(motherParticle);
+  KFParticle_util::identify(motherParticle);
 
-  if (m_has_intermediates_sPHENIX)
+  if (m_config.hasIntermediates)
   {
     std::cout << "Intermediate state information:" << std::endl;
     for (const auto &intermediateParticle : intermediateParticles)
     {
-      identify(intermediateParticle);
+      KFParticle_util::identify(intermediateParticle);
     }
   }
 
   std::cout << "Final track information:" << std::endl;
   for (const auto &daughterParticle : daughterParticles)
   {
-    identify(daughterParticle);
+    KFParticle_util::identify(daughterParticle);
   }
 
-  if (m_constrain_to_vertex_sPHENIX)
+  if (m_config.constrainToPrimaryVertex)
   {
     std::cout << "Primary vertex information:" << std::endl;
     std::cout << "(x,y,z) = (" << chosenVertex.GetX() << " +/- " << std::sqrt(chosenVertex.GetCovariance(0, 0)) << ", ";
@@ -348,11 +436,9 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   std::string mother;
   std::string intermediate;
 
-  std::vector<std::pair<std::string, int>> intermediate_list;
   std::vector<std::string> intermediates_name;
   std::vector<int> intermediates_charge;
 
-  std::vector<std::pair<std::string, int>> daughter_list;
   std::vector<std::string> daughters_name;
   std::vector<int> daughters_charge;
 
@@ -368,7 +454,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   // These tracks require a + or - after their name for TDatabasePDG
   std::string specialTracks[] = {"e", "mu", "pi", "K"};
 
-  std::string manipulateDecayDescriptor = m_decayDescriptor;
+  std::string manipulateDecayDescriptor = m_config.decayDescriptor;
 
   // Remove all white space before we begin
   size_t pos;
@@ -377,22 +463,29 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
     manipulateDecayDescriptor.replace(pos, 1, "");
   }
 
+  // Too short to be a decay (the charge conjugate check below reads the last 3 characters)
+  if (manipulateDecayDescriptor.size() < 3)
+  {
+    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
   // Check for charge conjugate requirement
   std::string checkForCC = manipulateDecayDescriptor.substr(0, 1) + manipulateDecayDescriptor.substr(manipulateDecayDescriptor.size() - 3, 3);
   std::for_each(checkForCC.begin(), checkForCC.end(), [](char &c)
                 { c = ::toupper(c); });
 
   // Remove the CC check if needed
-  if (checkForCC == "[]CC")
+  const bool chargeConjugate = checkForCC == "[]CC";
+  if (chargeConjugate)
   {
     manipulateDecayDescriptor = manipulateDecayDescriptor.substr(1, manipulateDecayDescriptor.size() - 4);
-    getChargeConjugate();
   }
 
   // Find the initial particle
   size_t findMotherEndPoint = manipulateDecayDescriptor.find(decayArrow);
   mother = manipulateDecayDescriptor.substr(0, findMotherEndPoint);
-  bool ddCanBeParsed = findParticle(mother);
+  bool ddCanBeParsed = KFParticle_util::findParticle(mother);
   manipulateDecayDescriptor.erase(0, findMotherEndPoint + decayArrow.length());
 
   // Consume every "name^charge" daughter in decay, filling daughters_name/daughters_charge; returns how many were read
@@ -408,7 +501,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
       {
         daughter += daughterChargeString;
       }
-      if (findParticle(daughter))
+      if (KFParticle_util::findParticle(daughter))
       {
         daughters_name.emplace_back(daughter.c_str());
         auto charge = chargeLookup.find(daughterChargeString);
@@ -420,7 +513,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
         {
           if (Verbosity() >= VERBOSITY_MORE)
           {
-            std::cout << "The charge of " << daughterChargeString << " was not known" << std::endl;
+            std::cout << __FILE__ << " [WARNING] - unknown charge \"" << daughterChargeString << "\" in the decay descriptor" << std::endl;
           }
           ddCanBeParsed = false;
         }
@@ -440,10 +533,15 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   {
     size_t findIntermediateStartPoint = manipulateDecayDescriptor.find(startIntermediate, pos);
     size_t findIntermediateEndPoint = manipulateDecayDescriptor.find(endIntermediate, pos);
+    if (findIntermediateEndPoint == std::string::npos)  // "{" with no closing "}": the rest would be read as this intermediate's daughters
+    {
+      ddCanBeParsed = false;
+      break;
+    }
     std::string intermediateDecay = manipulateDecayDescriptor.substr(pos + 1, findIntermediateEndPoint - (pos + 1));
 
     intermediate = intermediateDecay.substr(0, intermediateDecay.find(decayArrow));
-    if (findParticle(intermediate))
+    if (KFParticle_util::findParticle(intermediate))
     {
       intermediates_name.emplace_back(intermediate.c_str());
     }
@@ -461,7 +559,15 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   }
 
   // Now find any remaining reconstructable tracks from the mother
-  nTracks += parseDaughters(manipulateDecayDescriptor);
+  const int nTracksFromMother = parseDaughters(manipulateDecayDescriptor);
+  nTracks += nTracksFromMother;
+
+  // Stop here if anything could not be parsed: the name and charge lists may then be out of step with the track counts
+  if (!ddCanBeParsed)
+  {
+    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
 
   int trackEnd = 0;
   for (unsigned int i = 0; i < intermediates_name.size(); ++i)
@@ -477,64 +583,45 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
     }
 
     intermediates_charge.push_back(vtxCharge);
-
-    intermediate_list.emplace_back(intermediates_name[i], intermediates_charge[i]);
   }
 
-  daughter_list.reserve(nTracks);
-  for (int i = 0; i < nTracks; ++i)
+  m_config.motherName = mother;
+  m_config.chargeConjugate = chargeConjugate;
+  m_config.numTracks = nTracks;
+  m_config.daughterNames = daughters_name;
+  m_config.daughterCharges = daughters_charge;
+  m_config.hasIntermediates = !intermediates_name.empty();
+  m_config.numIntermediateStates = static_cast<int>(intermediates_name.size());
+  m_config.intermediateNames = intermediates_name;
+  m_config.intermediateCharges = intermediates_charge;
+  m_config.numTracksFromIntermediate = m_nTracksFromIntermediates;
+  m_config.numTracksFromMother = nTracksFromMother;
+
+  if (Verbosity() >= VERBOSITY_MORE)
   {
-    daughter_list.emplace_back(daughters_name[i], daughters_charge[i]);
+    std::cout << __FILE__ << " [INFO] - decay descriptor parsed" << std::endl;
   }
-
-  setMotherName(mother);
-  setNumberOfTracks(nTracks);
-  setDaughters(daughter_list);
-
-  if (!intermediates_name.empty())
-  {
-    hasIntermediateStates();
-    setIntermediateStates(intermediate_list);
-    setNumberOfIntermediateStates(intermediates_name.size());
-    setNumberTracksFromIntermeditateState(m_nTracksFromIntermediates);
-  }
-
-  if (ddCanBeParsed)
-  {
-    if (Verbosity() >= VERBOSITY_MORE)
-    {
-      std::cout << "Your decay descriptor can be parsed" << std::endl;
-    }
-    return 0;
-  }
-  
-  if (Verbosity() >= VERBOSITY_SOME)
-  {
-    std::cout << "KFParticle: Your decay descriptor, " << Name() << " cannot be parsed"
-	      << "\nExiting!" << std::endl;
-  }
-  return Fun4AllReturnCodes::ABORTRUN;
- 
+  return 0;
 }
 
 void KFParticle_sPHENIX::getField()
 {
-  //This sweeps the sPHENIX magnetic field map from some point radially then grabs the first event that passes the selection
-  m_magField = std::filesystem::exists(m_magField) ? m_magField : CDBInterface::instance()->getUrl(m_magField);
+  // This sweeps the sPHENIX magnetic field map from some point radially then grabs the first event that passes the selection
+  m_config.magFieldFile = std::filesystem::exists(m_config.magFieldFile) ? m_config.magFieldFile : CDBInterface::instance()->getUrl(m_config.magFieldFile);
 
   if (Verbosity() > 0)
   {
-    std::cout << PHWHERE << ": using fieldmap : " << m_magField << std::endl;
+    std::cout << __FILE__ << " [INFO] - using field map " << m_config.magFieldFile << std::endl;
   }
 
-  TFile *fin = new TFile(m_magField.c_str());
+  TFile *fin = new TFile(m_config.magFieldFile.c_str());
   TTree *fieldmap = (TTree *) fin->Get("fieldmap");
 
   float Bz = 0.;
   unsigned int r = 0.;
   float z = 0.;
 
-  double arc = M_PI/2;
+  double arc = M_PI / 2;
   unsigned int n = 0;
 
   while (Bz == 0)
@@ -544,21 +631,21 @@ void KFParticle_sPHENIX::getField()
       ++r;
     }
 
-    if (r == 3) //Dont go too far out radially
+    if (r == 3)  // Dont go too far out radially
     {
       ++z;
     }
 
-    n = n & 0x3U; //Constrains n from 0 to 3
+    n = n & 0x3U;  // Constrains n from 0 to 3
     r = r & 0x2U;
 
-    double x = r*std::cos(n*arc);
-    double y = r*std::sin(n*arc);
+    double x = r * std::cos(n * arc);
+    double y = r * std::sin(n * arc);
 
     std::string sweep = "x == " + std::to_string(x) + " && y == " + std::to_string(y) + " && z == " + std::to_string(z);
 
     fieldmap->Draw(">>elist", sweep.c_str(), "entrylist");
-    TEntryList *elist = (TEntryList*)gDirectory->Get("elist");
+    TEntryList *elist = (TEntryList *) gDirectory->Get("elist");
     if (elist->GetEntry(0))
     {
       TLeaf *fieldValue = fieldmap->GetLeaf("bz");
@@ -568,7 +655,7 @@ void KFParticle_sPHENIX::getField()
 
     ++n;
 
-    if (r == 0) // No point in rescanning (0,0)
+    if (r == 0)  // No point in rescanning (0,0)
     {
       ++r;
       n = 0;
