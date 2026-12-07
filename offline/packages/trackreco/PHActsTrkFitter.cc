@@ -1656,11 +1656,11 @@ Acts::BoundSquareMatrix PHActsTrkFitter::setDefaultCovariance() const
   else
   {
     // cppcheck-suppress duplicateAssignExpression
-    double sigmaD0 = 50 * Acts::UnitConstants::um;
-    double sigmaZ0 = 50 * Acts::UnitConstants::um;
+    double sigmaD0 = 300 * Acts::UnitConstants::um;
+    double sigmaZ0 = 300 * Acts::UnitConstants::um;
     // cppcheck-suppress duplicateAssignExpression
-    double sigmaPhi = 1. * Acts::UnitConstants::degree;
-    double sigmaTheta = 1. * Acts::UnitConstants::degree;
+    double sigmaPhi = 2. * Acts::UnitConstants::degree;
+    double sigmaTheta = 2. * Acts::UnitConstants::degree;
     double sigmaT = 1. * Acts::UnitConstants::ns;
 
     cov(Acts::eBoundLoc0, Acts::eBoundLoc0) = sigmaD0 * sigmaD0;
