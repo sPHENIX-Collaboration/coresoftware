@@ -83,10 +83,15 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 
   if (m_config.decayDescriptor.empty())
   {
-    std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
+    std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor), KFParticle is OFF" << std::endl;
+    m_enabled = false;
     return Fun4AllReturnCodes::EVENT_OK;
   }
   int returnCode = parseDecayDescriptor();
+  if (!m_enabled)
+  {
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
 
   // Per-intermediate cuts: a list shorter than the number of intermediates is padded with values that don't cut
   if (m_config.hasIntermediates)
@@ -138,7 +143,7 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
     std::cout << __FILE__ << " [INFO] - making a mixed-event sample, no bunch-crossing matching" << std::endl;
   }
 
-  // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
+  // Output nodes only for a valid configuration
   if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
   {
     return Fun4AllReturnCodes::EVENT_OK;
@@ -151,14 +156,20 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 {
   assert(topNode);
 
-  // The nodes the reconstruction reads every event; checked once here (KFParticle runs after the modules that make them)
+  if (!m_enabled)  // already reported
+  {
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
+  // The nodes the reconstruction reads every event; checked once per run here (KFParticle runs after the modules that make them)
   const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
   for (const auto &node : nodes.missing)
   {
-    std::cout << __FILE__ << " [ERROR] - can't find " << node << std::endl;
+    std::cout << __FILE__ << " [ERROR] - can't find " << node << ", KFParticle is OFF" << std::endl;
   }
   if (!nodes.missing.empty())
   {
+    m_enabled = false;
     return Fun4AllReturnCodes::EVENT_OK;
   }
 
@@ -245,6 +256,11 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
 int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
 {
+  if (!m_enabled)  // switched off in Init or InitRun
+  {
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
   std::vector<KFParticle> mother;
   std::vector<KFParticle> vertex_kfparticle;
   std::vector<std::vector<KFParticle>> daughters;
@@ -466,7 +482,8 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   // Too short to be a decay (the charge conjugate check below reads the last 3 characters)
   if (manipulateDecayDescriptor.size() < 3)
   {
-    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
+    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << ", KFParticle is OFF" << std::endl;
+    m_enabled = false;
     return Fun4AllReturnCodes::EVENT_OK;
   }
 
@@ -565,7 +582,8 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   // Stop here if anything could not be parsed: the name and charge lists may then be out of step with the track counts
   if (!ddCanBeParsed)
   {
-    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
+    std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << ", KFParticle is OFF" << std::endl;
+    m_enabled = false;
     return Fun4AllReturnCodes::EVENT_OK;
   }
 

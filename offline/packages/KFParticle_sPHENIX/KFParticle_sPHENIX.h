@@ -485,6 +485,10 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     }
   }
 
+  // Off for the rest of the job after a bad configuration (Init) or a missing required node (InitRun);
+  // KFParticle then skips every event instead of stopping the job
+  bool m_enabled{true};
+
   int candidateCounter = 0;
   // Adding member variables for BCO matching
   uint64_t m_this_event_bco{0};
