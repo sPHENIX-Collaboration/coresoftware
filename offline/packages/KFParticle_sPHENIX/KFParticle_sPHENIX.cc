@@ -83,8 +83,8 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
 
   if (m_config.decayDescriptor.empty())
   {
-    std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor)" << std::endl;
-    return Fun4AllReturnCodes::EVENT_OK;
+    std::cout << __FILE__ << " [ERROR] - no decay descriptor set (setDecayDescriptor), KFParticle is not registered" << std::endl;
+    return Fun4AllReturnCodes::DONOTREGISTERSUBSYSTEM;
   }
   int returnCode = parseDecayDescriptor();
 
@@ -139,9 +139,9 @@ int KFParticle_sPHENIX::Init(PHCompositeNode *topNode)
   }
 
   // Output nodes only for a valid configuration: Fun4All does not register a module whose Init fails
-  if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST && createParticleNode(topNode) == Fun4AllReturnCodes::ABORTRUN)
+  if (returnCode == Fun4AllReturnCodes::EVENT_OK && m_config.saveDST)
   {
-    return Fun4AllReturnCodes::EVENT_OK;
+    returnCode = createParticleNode(topNode);
   }
 
   return returnCode;
@@ -157,8 +157,10 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
   {
     std::cout << __FILE__ << " [ERROR] - can't find " << node << std::endl;
   }
-  if (!nodes.missing.empty())
+  m_disabled = !nodes.missing.empty();  // re-evaluated every run
+  if (m_disabled)
   {
+    std::cout << __FILE__ << " [ERROR] - KFParticle is off for this run" << std::endl;
     return Fun4AllReturnCodes::EVENT_OK;
   }
 
@@ -245,6 +247,11 @@ int KFParticle_sPHENIX::InitRun(PHCompositeNode *topNode)
 
 int KFParticle_sPHENIX::process_event(PHCompositeNode *topNode)
 {
+  if (m_disabled)
+  {
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
   std::vector<KFParticle> mother;
   std::vector<KFParticle> vertex_kfparticle;
   std::vector<std::vector<KFParticle>> daughters;
@@ -467,7 +474,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   if (manipulateDecayDescriptor.size() < 3)
   {
     std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
-    return Fun4AllReturnCodes::EVENT_OK;
+    return Fun4AllReturnCodes::DONOTREGISTERSUBSYSTEM;
   }
 
   // Check for charge conjugate requirement
@@ -566,7 +573,7 @@ int KFParticle_sPHENIX::parseDecayDescriptor()
   if (!ddCanBeParsed)
   {
     std::cout << __FILE__ << " [ERROR] - can't parse decay descriptor " << m_config.decayDescriptor << std::endl;
-    return Fun4AllReturnCodes::EVENT_OK;
+    return Fun4AllReturnCodes::DONOTREGISTERSUBSYSTEM;
   }
 
   int trackEnd = 0;
