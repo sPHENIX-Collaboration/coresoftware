@@ -1501,15 +1501,6 @@ void PHActsSiliconSeeding::configureSeeder()
   m_topDoubletFinder = Acts::DoubletSeedFinder::create(Acts::DoubletSeedFinder::DerivedConfig(m_topDoubletCfg, m_bField));
 
   Acts::TripletSeedFinder::DerivedConfig tripletDerivedCfg(m_tripletCfg, m_bField);
-  if (!m_applyTripletScatteringCuts)
-  {
-    /// The legacy seeder never computed these derived quantities, so they
-    /// were NaN and the min helix diameter and scattering compatibility cuts
-    /// always passed. Reproduce that behavior
-    tripletDerivedCfg.minHelixDiameter2 = std::numeric_limits<float>::quiet_NaN();
-    tripletDerivedCfg.sigmapT2perRadius = std::numeric_limits<float>::quiet_NaN();
-    tripletDerivedCfg.multipleScattering2 = std::numeric_limits<float>::quiet_NaN();
-  }
   m_tripletFinder = Acts::TripletSeedFinder::create(tripletDerivedCfg);
 
   m_seeder = std::make_unique<Acts::TripletSeeder>();
