@@ -112,6 +112,12 @@ class CaloTowerBuilder : public SubsysReco
     m_doubleexp_ratio = ratio;
   }
 
+  // FermiExp only: fixed decay time per channel (for the ZDC the tower index, e.g. the SMD strips), saturated pulses keep tau free
+  void set_fixed_tau(const std::map<int, double> &fixtau)
+  {
+    m_fixtau = fixtau;
+  }
+
   void set_tbt_softwarezerosuppression(const std::string &url)
   {
     m_zsURL = url;
@@ -191,6 +197,7 @@ class CaloTowerBuilder : public SubsysReco
   double m_doubleexp_peaktime1{5.0};
   double m_doubleexp_peaktime2{5.0};
   double m_doubleexp_ratio{0.3};
+  std::map<int, double> m_fixtau;
 };
 
 #endif  // CALORECO_CALOTOWERBUILDER_H

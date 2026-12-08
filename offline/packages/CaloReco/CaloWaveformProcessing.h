@@ -4,6 +4,7 @@
 #include <fun4all/SubsysReco.h>
 
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -96,6 +97,12 @@ class CaloWaveformProcessing : public SubsysReco
     _doubleexp_ratio = ratio;
   }
 
+  // FermiExp only: fixed decay time per channel, see CaloWaveformFitting::set_fixed_tau
+  void set_fixed_tau(const std::map<int, double> &fixtau)
+  {
+    _fixtau = fixtau;
+  }
+
   std::vector<std::vector<float>> process_waveform(std::vector<std::vector<float>> waveformvector);
   std::vector<std::vector<float>> calo_processing_ONNX(const std::vector<std::vector<float>> &chnlvector);
 
@@ -138,6 +145,7 @@ class CaloWaveformProcessing : public SubsysReco
   double _doubleexp_peaktime1{5.0};
   double _doubleexp_peaktime2{5.0};
   double _doubleexp_ratio{0.3};
+  std::map<int, double> _fixtau;
 };
 
 #endif

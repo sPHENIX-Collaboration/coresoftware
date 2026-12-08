@@ -1,6 +1,7 @@
 #ifndef CALORECO_CALOWAVEFORMFITTING_H
 #define CALORECO_CALOWAVEFORMFITTING_H
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,13 @@ class CaloWaveformFitting
     m_doubleexp_ratio = ratio;
   }
 
+  // FermiExp only: fix the decay time tau for the listed channels (key = index in the waveform vector, for the ZDC the tower index).
+  // Channels with a saturated sample keep tau free. Empty map (default) = tau free for all channels.
+  void set_fixed_tau(const std::map<int, double> &fixtau)
+  {
+    m_fixtau = fixtau;
+  }
+
  private:
   static void FastMax(float x0, float x1, float x2, float y0, float y1, float y2, float &xmax, float &ymax);
   std::vector<float> NyquistInterpolation(std::vector<float> &vec_signal_samples);
@@ -135,6 +143,9 @@ class CaloWaveformFitting
 
   // Functional fit type selector
   FuncFitType m_funcfit_type{POWERLAWDOUBLEEXP};
+
+  // FermiExp fixed decay time per channel
+  std::map<int, double> m_fixtau;
 
   // Power-law fit parameters
   double m_powerlaw_power{4.0};

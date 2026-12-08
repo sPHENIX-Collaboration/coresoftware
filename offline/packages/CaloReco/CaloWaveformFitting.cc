@@ -941,6 +941,25 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
 
       f.FixParameter(2, 0.1);  
 
+      // fixed decay time for the listed channels (e.g. ZDC SMD strips), not for saturated pulses
+      auto fixtau = m_fixtau.find(m);
+      if (fixtau != m_fixtau.end())
+      {
+        bool saturated = false;
+        for (int i = 0; i < nsamples; ++i)
+        {
+          if (v.at(i) >= 16383)
+          {
+            saturated = true;
+            break;
+          }
+        }
+        if (!saturated)
+        {
+          f.FixParameter(3, fixtau->second);
+        }
+      }
+
       TFitResultPtr fitres = h.Fit(&f, "SQRN0W", "", 0, nsamples);
 
       fit_time = f.GetParameter(1);

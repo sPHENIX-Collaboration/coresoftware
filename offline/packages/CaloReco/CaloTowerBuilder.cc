@@ -76,6 +76,7 @@ int CaloTowerBuilder::InitRun(PHCompositeNode *topNode)
     WaveformProcessing->set_funcfit_type(m_funcfit_type);
     WaveformProcessing->set_powerlaw_params(m_powerlaw_power, m_powerlaw_decay);
     WaveformProcessing->set_doubleexp_params(m_doubleexp_power, m_doubleexp_peaktime1, m_doubleexp_peaktime2, m_doubleexp_ratio);
+    WaveformProcessing->set_fixed_tau(m_fixtau);
   }
 
   if (m_dettype == CaloTowerDefs::CEMC)
