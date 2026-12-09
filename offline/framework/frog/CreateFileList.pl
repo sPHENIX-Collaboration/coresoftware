@@ -96,7 +96,9 @@ my %proddesc = (
     "53" => "JS pythia8 Photonjet ptmin = 3 GeV",
     "54" => "Herwig Photonjet ptmin = 5 GeV Fragmentation Filtered",
     "55" => "Herwig Photonjet ptmin = 10 GeV Fragmentation Filtered",
-    "56" => "Herwig Photonjet ptmin = 20 GeV Fragmentation Filtered"
+    "56" => "Herwig Photonjet ptmin = 20 GeV Fragmentation Filtered",
+    "57" => "AMPT OO",
+    "58" => "EPOS4 OO"
     );
 
 my %pileupdesc = (
@@ -189,8 +191,8 @@ if (!defined $embed && defined $nobkgpileup)
     print "--nobkgpileup flag only valid for embedding (use also --embed)\n";
     exit(1);
 }
-my $pAu_bkgpileup = sprintf("_bkg_0_20fm");
-my $AuAu_bkgpileup = sprintf("_bkg_0_10fm");
+my $pAu_bkgpileup = sprintf("_bkg_0_10fm");
+my $AuAu_bkgpileup = sprintf("_bkg_0_20fm");
 my $OO_bkgpileup = sprintf("_bkg_0_15fm");
 if ($pileup == 1)
 {
@@ -1700,6 +1702,38 @@ if (defined $prodtype)
         $pileupstring = $pp_pileupstring;
 	&commonfiletypes();
     }
+    elsif ($prodtype == 57)
+    {
+	$filenamestring = sprintf("AMPT_OO_200GeV");
+	if (defined $nopileup)
+	{
+	    $filenamestring = sprintf("AMPT_OO_200GeV");
+            $notlike{$filenamestring} = ["bkg","pythia8" ,"single", "special"];
+	}
+	else
+	{
+	    $filenamestring = sprintf("AMPT_OO_200GeV_%skHz_bkg_AMPT_OO_200GeV",$pileup);
+            $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
+	}
+        $pileupstring = sprintf("%dkHz",$pileup);
+	&commonfiletypes();
+    }
+    elsif ($prodtype == 58)
+    {
+	$filenamestring = sprintf("EPOS4_OO_200GeV");
+	if (defined $nopileup)
+	{
+	    $filenamestring = sprintf("EPOS4_OO_200GeV");
+            $notlike{$filenamestring} = ["bkg","pythia8" ,"single", "special"];
+	}
+	else
+	{
+	    $filenamestring = sprintf("EPOS4_OO_200GeV_%dkHz_bkg_EPOS4_OO_200GeV",$pileup);
+            $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
+	}
+        $pileupstring = sprintf("%dkHz",$pileup);
+	&commonfiletypes();
+    }
     else
     {
 	print "no production type $prodtype\n";
@@ -1720,6 +1754,7 @@ if (defined $double && ! $doubleok)
 }
 
 my $filenamestring_with_runnumber = sprintf("%s\-%010d-",$filenamestring,$runnumber);
+
 if ($#ARGV < 0)
 {
     if (! defined $prodtype)

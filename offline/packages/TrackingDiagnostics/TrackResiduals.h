@@ -197,6 +197,8 @@ class TrackResiduals : public SubsysReco
   float m_Y0 = std::numeric_limits<float>::quiet_NaN();
   float m_dcaxy = std::numeric_limits<float>::quiet_NaN();
   float m_dcaz = std::numeric_limits<float>::quiet_NaN();
+  float m_dcaxyerr = std::numeric_limits<float>::quiet_NaN();
+  float m_dcazerr = std::numeric_limits<float>::quiet_NaN();
   float m_tracklength = std::numeric_limits<float>::quiet_NaN();
   
   int m_silseedit = std::numeric_limits<int>::quiet_NaN();

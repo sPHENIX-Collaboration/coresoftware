@@ -13,7 +13,7 @@ class PHG4DisplayAction;
 class PHG4ChimneySubsystem : public PHG4DetectorSubsystem
 {
  public:
-  PHG4ChimneySubsystem(const std::string &name = "CHIMNEY", const int lyr = 0);
+  PHG4ChimneySubsystem(const std::string &name = "CHIMNEY", const int lyr = 1);  // lyr selects the part: 0 box 1 in the OHCal envelope, 1 world parts, 2 doors
   ~PHG4ChimneySubsystem() override;
 
   int InitRunSubsystem(PHCompositeNode *) override;
