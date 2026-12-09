@@ -130,31 +130,9 @@ int JetSmear::process_event(PHCompositeNode *topNode)
     gSystem->Exit(1);
   }
 
-  // The smeared pT is stored in the jets (pt_smear*) and starts from pt_calib: only Jetv3 jets hold these, and
-  // pt_calib is filled by JetCalib run in place on a JetContainerv3 (its separate output node has neither E nor pt_calib).
-  if (!m_checkedInput)
-  {
-    if (!dynamic_cast<JetContainerv3 *>(m_calib_jetcontainer))
-    {
-      std::cout << PHWHERE << " JetSmear : calib node " << m_inputCalibNode
-                << " is not a JetContainerv3; use the jet node that JetCalib calibrates in place. Exiting." << std::endl;
-      gSystem->Exit(1);
-    }
-    for (auto *jet : *m_calib_jetcontainer)
-    {
-      if (!std::isfinite(jet->get_pt_calib()))
-      {
-        std::cout << PHWHERE << " JetSmear : jets in " << m_inputCalibNode
-                  << " have no pt_calib (run JetCalib on this node before JetSmear). Exiting." << std::endl;
-        gSystem->Exit(1);
-      }
-      m_checkedInput = true;  // checked once a jet was seen
-      break;
-    }
-  }
-
   // Calib jets with E > 0 (as in ppg08) are matched and smeared; the others keep pt_smear* = pt_calib.
   m_calib_jets.reserve(m_calib_jetcontainer->size());
+
   for (auto *jet : *m_calib_jetcontainer)
   {
     if (!(jet->get_e() > 0))
