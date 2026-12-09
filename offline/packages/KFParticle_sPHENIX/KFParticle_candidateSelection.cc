@@ -30,6 +30,10 @@
 
 #include <globalvertex/GlobalVertex.h>
 #include <globalvertex/GlobalVertexMap.h>
+#include <globalvertex/MbdVertex.h>
+#include <globalvertex/MbdVertexMap.h>
+#include <globalvertex/SvtxVertex.h>
+#include <globalvertex/SvtxVertexMap.h>
 #include <globalvertex/Vertex.h>
 
 #include <trackbase_historic/SvtxTrack.h>
@@ -64,6 +68,18 @@ namespace
 {
   using BunchCrossingMode = KFParticle_Config::BunchCrossingMode;
 
+  // The node, or nullptr with "<type> node <name>" added to missing
+  template <class T>
+  T *fetchNode(PHCompositeNode *topNode, const std::string &type, const std::string &name, std::vector<std::string> &missing)
+  {
+    T *node = findNode::getClass<T>(topNode, name);
+    if (!node)
+    {
+      missing.push_back(type + " node " + name);
+    }
+    return node;
+  }
+
   // Same: the tracks must all come from one bunch crossing; Mixed: from more than one; Any: either
   bool crossingModeAccepts(BunchCrossingMode mode, bool sameCrossing)
   {
@@ -93,7 +109,35 @@ KFParticle_candidateSelection::KFParticle_candidateSelection(const KFParticle_Co
 {
 }
 
-void KFParticle_candidateSelection::startEvent(const KFParticle_util::EventNodes &nodes)
+KFParticle_candidateSelection::EventNodes KFParticle_candidateSelection::eventNodes(PHCompositeNode *topNode) const
+{
+  EventNodes nodes;
+
+  nodes.trackMap = fetchNode<SvtxTrackMap>(topNode, "SvtxTrackMap", m_config.trackMapNode.name, nodes.missing);
+
+  if (m_config.useFakePrimaryVertex)
+  {
+    return nodes;
+  }
+
+  if (m_config.useMbdVertex)
+  {
+    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", m_config.mbdVertexMapNode.name, nodes.missing));
+  }
+  else
+  {
+    nodes.dstVertices = KFParticle_util::dstVertices(fetchNode<SvtxVertexMap>(topNode, "SvtxVertexMap", m_config.vertexMapNode.name, nodes.missing));
+  }
+
+  if (!m_config.dontUseGlobalVertex)
+  {
+    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", m_config.globalVertexMapNode.name, nodes.missing);
+  }
+
+  return nodes;
+}
+
+void KFParticle_candidateSelection::startEvent(const EventNodes &nodes)
 {
   m_nodes = nodes;
   m_intermediate_crossings.clear();

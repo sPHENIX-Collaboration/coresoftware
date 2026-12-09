@@ -97,17 +97,6 @@ namespace KFParticle_util
   // The same, fetching the vertex maps the configuration names from the node tree first
   std::vector<KFParticle> makeAllPrimaryVertices(PHCompositeNode *topNode, const KFParticle_Config &config);
 
-  // The DST nodes the reconstruction reads, fetched by createDecay at the start of each event. InitRun also calls
-  // eventNodes once and aborts if a required node is missing, so the reconstruction does not check the pointers again.
-  struct EventNodes
-  {
-    const SvtxTrackMap *trackMap{nullptr};
-    DstVertices dstVertices;                          // MBD or SVTX vertices by id; empty with a fake PV
-    const GlobalVertexMap *globalVertexMap{nullptr};  // nullptr with dontUseGlobalVertex or a fake PV
-    std::vector<std::string> missing;                 // "<class> node <name>" for each required node not found
-  };
-  EventNodes eventNodes(PHCompositeNode *topNode, const KFParticle_Config &config);
-
   // Beam crossing of the vertex the candidate was built with; noPVCrossing if it can't be found
   inline constexpr int noPVCrossing = -100;
   int getPVCrossing(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config);

@@ -463,6 +463,7 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
  private:
   KFParticle_Config m_config;  // the only writable configuration; base classes hold a const reference to it
+  bool m_disabled{false};      // required node missing this run; InitRun can't return an error (Fun4All exits)
 
   // Last values given to the two shortcut setters, so that any call order gives the same mode
   bool m_forceMixedEvent{false};

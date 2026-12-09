@@ -102,7 +102,7 @@ void KFParticle_eventReconstruction::createDecay(PHCompositeNode *topNode, std::
                                                  std::vector<std::vector<KFParticle>> &selectedIntermediates,
                                                  int &nPVs)
 {
-  const KFParticle_util::EventNodes nodes = KFParticle_util::eventNodes(topNode, m_config);
+  const EventNodes nodes = eventNodes(topNode);
   startEvent(nodes);
 
   std::vector<KFParticle> primaryVertices;

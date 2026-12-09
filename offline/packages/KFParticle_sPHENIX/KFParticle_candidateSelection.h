@@ -36,6 +36,7 @@
 #include <tuple>  // for tuple
 #include <vector>
 
+class GlobalVertexMap;
 class KFVertex;
 class PHCompositeNode;
 class SvtxTrack;
@@ -59,8 +60,18 @@ class KFParticle_candidateSelection
   virtual ~KFParticle_candidateSelection() = default;
 
  protected:
+  /// The DST nodes the reconstruction reads, fetched each event by createDecay. InitRun checks them, so the pointers are not checked again.
+  struct EventNodes
+  {
+    const SvtxTrackMap *trackMap{nullptr};
+    KFParticle_util::DstVertices dstVertices;         // MBD or SVTX vertices by id; empty with a fake PV
+    const GlobalVertexMap *globalVertexMap{nullptr};  // nullptr with dontUseGlobalVertex or a fake PV
+    std::vector<std::string> missing;                 // "<class> node <name>" for each required node not found
+  };
+  EventNodes eventNodes(PHCompositeNode *topNode) const;
+
   /// Starts a new event: keeps its nodes and forgets the intermediates of the previous event
-  void startEvent(const KFParticle_util::EventNodes &nodes);
+  void startEvent(const EventNodes &nodes);
 
   std::vector<KFParticle> makeAllDaughterParticles(const SvtxTrackMap *trackMap) const;
 
@@ -107,7 +118,7 @@ class KFParticle_candidateSelection
   const KFParticle_Config &m_config;
 
   // The event being reconstructed, set by startEvent
-  KFParticle_util::EventNodes m_nodes;
+  EventNodes m_nodes;
   std::map<int, std::vector<int>> m_intermediate_crossings;  // each accepted intermediate (ids -2, -3, ...): its daughters' crossings
   int m_next_intermediate_id{-2};
 
