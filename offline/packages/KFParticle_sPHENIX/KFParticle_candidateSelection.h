@@ -57,7 +57,7 @@ class KFParticle_candidateSelection
   explicit KFParticle_candidateSelection(const KFParticle_Config &config);
   KFParticle_candidateSelection(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
-  virtual ~KFParticle_candidateSelection() = default;
+  virtual ~KFParticle_candidateSelection();
 
  protected:
   /// The DST nodes the reconstruction reads, fetched each event by createDecay. InitRun checks them, so the pointers are not checked again.

@@ -51,6 +51,7 @@
 #include <KFVertex.h>
 
 #include <Rtypes.h>
+#include <TDirectory.h>
 #include <TFile.h>
 
 #include <algorithm>  // for max, remove, minmax_el...
@@ -107,6 +108,17 @@ namespace
 KFParticle_candidateSelection::KFParticle_candidateSelection(const KFParticle_Config &config)
   : m_config(config)
 {
+}
+
+KFParticle_candidateSelection::~KFParticle_candidateSelection()
+{
+  // dE/dx bands from init_dEdx_fits; pidMap does not own them
+  delete f_pion_plus;
+  delete f_kaon_plus;
+  delete f_proton_plus;
+  delete f_pion_minus;
+  delete f_kaon_minus;
+  delete f_proton_minus;
 }
 
 KFParticle_candidateSelection::EventNodes KFParticle_candidateSelection::eventNodes(PHCompositeNode *topNode) const
@@ -973,7 +985,9 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
 
   std::cout << __FILE__ << " [INFO] - opening dE/dx fits " << dedx_fitparams << std::endl;
 
-  TFile *filefit = TFile::Open(dedx_fitparams.c_str());
+  // closes the file on return and restores gDirectory
+  TDirectory::TContext restoreDirectory;
+  std::unique_ptr<TFile> filefit(TFile::Open(dedx_fitparams.c_str()));
 
   if (!filefit || !filefit->IsOpen())
   {
