@@ -191,8 +191,8 @@ if (!defined $embed && defined $nobkgpileup)
     print "--nobkgpileup flag only valid for embedding (use also --embed)\n";
     exit(1);
 }
-my $pAu_bkgpileup = sprintf("_bkg_0_20fm");
-my $AuAu_bkgpileup = sprintf("_bkg_0_10fm");
+my $pAu_bkgpileup = sprintf("_bkg_0_10fm");
+my $AuAu_bkgpileup = sprintf("_bkg_0_20fm");
 my $OO_bkgpileup = sprintf("_bkg_0_15fm");
 if ($pileup == 1)
 {
