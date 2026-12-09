@@ -252,6 +252,11 @@ int CaloTowerBuilder::process_sim()
       towerinfo->set_isRecovered(true);
     }
     towerinfo->set_FitStatus(static_cast<bool>(processed_waveforms.at(i).at(5)));
+    // ZDC pile-up flag (set_pileup_check) in the isBadChi2 bit, as in process_event
+    if (m_dettype == CaloTowerDefs::ZDC && m_pileup_minheight > 0)
+    {
+      towerinfo->set_isBadChi2(processed_waveforms.at(i).size() > 6 && processed_waveforms.at(i).at(6) > 0);
+    }
     int n_samples = waveforms.at(i).size();
     if (n_samples == m_nzerosuppsamples || SZS)
     {
