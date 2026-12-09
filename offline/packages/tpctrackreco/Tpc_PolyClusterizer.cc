@@ -294,6 +294,14 @@ int Tpc_PolyClusterizer::InitRun(PHCompositeNode* topNode)
 
   Cluster_dx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
 
+  Cluster_dx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
+  if (!Cluster_dx)
+    {
+      std::cerr << Name() << "::InitRun - no " << m_ClusterdxMapName << " node" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+  std::cout << Name() << "::InitRun - Cluster_dx=" << static_cast<void*>(Cluster_dx) << std::endl;
+
   delete m_idealPadMap;
   m_idealPadMap = new IdealPadMap();
   if (m_idealPadMap->load_from_cdb(Verbosity()) != 0 || !m_idealPadMap->is_loaded())
