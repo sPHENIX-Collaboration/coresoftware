@@ -112,6 +112,22 @@ class CaloTowerBuilder : public SubsysReco
     m_doubleexp_ratio = ratio;
   }
 
+  // FermiExp only: fixed decay time per channel (for the ZDC the tower index, e.g. the SMD strips), saturated pulses keep tau free
+  void set_fixed_tau(const std::map<int, double> &fixtau)
+  {
+    m_fixtau = fixtau;
+  }
+
+  // ZDC, FUNCFIT: pile-up (early pulse) check, see CaloWaveformFitting::set_pileup_check. The flag is stored in the isBadChi2 status bit
+  // (CaloTowerStatus does not run on the ZDC, so that bit is otherwise unused there).
+  void set_pileup_check(float minheight, float frac = 0.05, float floor = 20, int mode = 0)
+  {
+    m_pileup_minheight = minheight;
+    m_pileup_frac = frac;
+    m_pileup_floor = floor;
+    m_pileup_mode = mode;
+  }
+
   void set_tbt_softwarezerosuppression(const std::string &url)
   {
     m_zsURL = url;
@@ -191,6 +207,11 @@ class CaloTowerBuilder : public SubsysReco
   double m_doubleexp_peaktime1{5.0};
   double m_doubleexp_peaktime2{5.0};
   double m_doubleexp_ratio{0.3};
+  std::map<int, double> m_fixtau;
+  float m_pileup_minheight{0};
+  float m_pileup_frac{0.05};
+  float m_pileup_floor{20};
+  int m_pileup_mode{0};
 };
 
 #endif  // CALORECO_CALOTOWERBUILDER_H
