@@ -4,6 +4,8 @@
 #include "JetContainer.h"
 #include "JetContainerv3.h"
 
+#include <cdbobjects/CDBHistos.h>
+
 #include <ffamodules/CDBInterface.h>
 
 #include <fun4all/Fun4AllReturnCodes.h>
@@ -13,7 +15,6 @@
 #include <phool/phool.h>
 
 #include <TAxis.h>
-#include <TFile.h>
 #include <TH1.h>
 #include <TSystem.h>
 
@@ -71,10 +72,11 @@ int JetSmear::initSmearing()
     gSystem->Exit(1);
   }
 
-  TFile *smearFile = TFile::Open(calibFile.c_str(), "READ");
-  if (!smearFile || smearFile->IsZombie())
+  CDBHistos smearHistos(calibFile);
+  smearHistos.LoadCalibrations();
+  if (smearHistos.GetHistoMap().empty())
   {
-    std::cout << PHWHERE << " JetSmear::initSmearing() : Could not open calibration file " << calibFile << "! Exiting." << std::endl;
+    std::cout << PHWHERE << " JetSmear::initSmearing() : No histograms loaded from calibration file " << calibFile << "! Exiting." << std::endl;
     gSystem->Exit(1);
   }
 
@@ -88,21 +90,17 @@ int JetSmear::initSmearing()
     delete m_JerSmearBand[isys];
     m_JerSmearBand[isys] = nullptr;
 
-    TH1 *jerSmearBand = dynamic_cast<TH1 *>(smearFile->Get(histo_name.c_str()));
+    TH1 *jerSmearBand = smearHistos.getHisto(histo_name, false);
     if (!jerSmearBand)
     {
       std::cout << PHWHERE << " JetSmear::initSmearing() : Histogram " << histo_name << " not found in " << calibFile << "! Exiting." << std::endl;
-      smearFile->Close();
-      delete smearFile;
       gSystem->Exit(1);
     }
 
-    // cloned and detached from the file so it can be closed below
+    // cloned, since CDBHistos deletes its histograms when it goes out of scope
     m_JerSmearBand[isys] = dynamic_cast<TH1 *>(jerSmearBand->Clone());
     m_JerSmearBand[isys]->SetDirectory(nullptr);
   }
-  smearFile->Close();
-  delete smearFile;
 
   return Fun4AllReturnCodes::EVENT_OK;
 }

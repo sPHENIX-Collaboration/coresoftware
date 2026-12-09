@@ -18,7 +18,7 @@ class TH1;
 // In-situ JER smearing of simulated jets. Reco jets with pt_calib > set_MinRecoPt are matched to truth jets
 // (greedy, smallest dR first, dR < set_dRCut) and each matched jet gets
 //   pt_smear = pt_calib + N(0,1) * smear(pT_truth) * pT_truth
-// with smear(pT) the fractional extra resolution from the CDB "JERSmear" payload
+// with smear(pT) the fractional extra resolution from the CDB "JERSmear" payload (a CDBHistos file)
 // (h_jer_smear_r0<R>_{EMfracJES,legacyJES}_{nominal,sysup,sysdown}). The nominal, sysup and sysdown
 // values are all filled (pt_smear, pt_smear_up, pt_smear_down). Jets that are not smeared (unmatched, or
 // E <= 0) get pt_smear = pt_smear_up = pt_smear_down = pt_calib.
@@ -55,7 +55,7 @@ class JetSmear : public SubsysReco
   // width changes. A non-zero seed offset gives a statistically independent replica of the smearing.
   void set_SeedOffset(int offset) { m_seedOffset = offset; }
 
-  void set_CalibFile(const std::string &path) { m_calibFileOverride = path; }  // local file override (default: CDB)
+  void set_CalibFile(const std::string &path) { m_calibFileOverride = path; }  // local CDBHistos file override (default: CDB)
 
  private:
   static std::string fetchCalibDir(const char *calibType);
