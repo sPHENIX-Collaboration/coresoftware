@@ -81,7 +81,7 @@ int TriggerRunInfoReco::InitRun(PHCompositeNode *topNode)
   }
 
   // Fetch gl1p_switchyard and fill the TriggerRunInfo object
-  if (fetchGl1pSwitchyard(runnumber, triggerRunInfo) != 0)
+  if (fetchGl1pSwitchyard(runnumber, triggerRunInfo) != 0 && m_abortNoGl1pSwitchyard)
   {
     std::cout << "Failed to fetch gl1p switchyard for run number " << runnumber << std::endl;
     return Fun4AllReturnCodes::ABORTEVENT;

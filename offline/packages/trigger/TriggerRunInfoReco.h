@@ -16,9 +16,15 @@ class TriggerRunInfoReco : public SubsysReco
   int InitRun(PHCompositeNode *topNode) override;
 
   void UseEmulator(bool use) { m_useEmulator = use; }
+  void SetAbortNoGl1pSwitchyard(bool status = true)
+  {
+    m_abortNoGl1pSwitchyard = status;
+    return;
+  }
 
  private:
   bool m_useEmulator{false};
+  bool m_abortNoGl1pSwitchyard{false};
 
   static void SetTriggerEmulator(TriggerRunInfo *triggerRunInfo);
 
