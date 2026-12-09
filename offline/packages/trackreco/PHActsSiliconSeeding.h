@@ -115,11 +115,19 @@ class PHActsSiliconSeeding : public SubsysReco
     m_mvtx_x0 = X;
     m_mvtx_y0 = Y;
   }
+  /// Fix the beam spot (cm) and switch the CDB lookup off, so an explicit
+  /// value (e.g. (0, 0) for simulation) is never overridden by a payload
   void set_beamSpotXY(const float X, const float Y)
   {
     m_beamSpotx = X;
     m_beamSpoty = Y;
+    m_beamSpotFromCDB = false;
   }
+  /// CDB domain of the beam-spot payload, or a local CDBTTree file (name
+  /// ending in .root), which is then used for every run
+  void set_beamSpotCDBName(const std::string &name) { m_beamSpotCDBName = name; }
+  float get_beamSpotX() const { return m_beamSpotx; }
+  float get_beamSpotY() const { return m_beamSpoty; }
 
   // interface for Intt cluster cuts (noise, pathological clusters with large phi-size)
   void setInttClusterAdcMin(int adc) { m_inttClusterAdcMin = adc; }
@@ -318,9 +326,14 @@ class PHActsSiliconSeeding : public SubsysReco
   double m_mvtxrPhiSearchWin = 0.2;
   float m_mvtxzSearchWin = 0.5;
 
-  // collision point in sPHENIX coordinates, from vertex finder (pp run 3)
-  float m_beamSpotx = -0.072;  // cm
-  float m_beamSpoty = 0.141;   // cm
+  /// collision point in sPHENIX coordinates (cm), read for each run from the CDB
+  /// (single floats "beamspot_x", "beamspot_y"); a run without its own payload gets
+  /// the <domain>_default payload through CDBInterface
+  float m_beamSpotx = 0;
+  float m_beamSpoty = 0;
+  bool m_beamSpotFromCDB = true;
+  std::string m_beamSpotCDBName = "SILICON_SEEDING_BEAMSPOT";
+  void loadBeamSpot(int runnumber);
 
   // center of MVTX barrel in sPHENIX coordinates - default is for Run 3 pp
   float m_mvtx_x0 = 0.6;  // cm
