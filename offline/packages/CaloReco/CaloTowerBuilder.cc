@@ -35,6 +35,7 @@
 #include <TSystem.h>
 
 #include <climits>
+#include <cmath>
 #include <iostream>  // for operator<<, endl, basic...
 #include <memory>    // for allocator_traits<>::val...
 #include <variant>
@@ -178,6 +179,30 @@ int CaloTowerBuilder::InitRun(PHCompositeNode *topNode)
     if (_processingtype == CaloWaveformProcessing::NONE)
     {
       WaveformProcessing->set_processing_type(CaloWaveformProcessing::FAST);  // default the ZDC to fast processing
+    }
+    // fixed FermiExp decay times (SMD strips) from the CDB, unless a map was given with set_fixed_tau
+    if (_processingtype == CaloWaveformProcessing::FUNCFIT && m_fixtau_cdb && m_fixtau.empty())
+    {
+      const std::string tauurl = m_fixtau_url.empty() ? CDBInterface::instance()->getUrl(m_fixtau_domain) : m_fixtau_url;
+      if (tauurl.empty())
+      {
+        std::cout << PHWHERE << " fixed decay times " << m_fixtau_domain << " not found in the CDB, tau stays free" << std::endl;
+      }
+      else
+      {
+        CDBTTree tautree(tauurl);
+        std::map<int, double> fixtau;
+        for (int ich = 0; ich < m_nchannels; ++ich)
+        {
+          const double tau = tautree.GetDoubleValue(ich, "tau");
+          if (std::isfinite(tau) && tau > 0)
+          {
+            fixtau[ich] = tau;
+          }
+        }
+        WaveformProcessing->set_fixed_tau(fixtau);
+        std::cout << PHWHERE << " fixed decay time for " << fixtau.size() << " channels from " << tauurl << std::endl;
+      }
     }
   }
   WaveformProcessing->initialize_processing();

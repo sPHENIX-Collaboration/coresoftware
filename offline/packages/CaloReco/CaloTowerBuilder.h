@@ -118,6 +118,21 @@ class CaloTowerBuilder : public SubsysReco
     m_fixtau = fixtau;
   }
 
+  // FermiExp only: read the fixed decay time per channel from the CDB in InitRun (double field "tau" per tower index,
+  // channels not in the payload keep tau free). For the ZDC (SMD strips). A map given with set_fixed_tau takes precedence.
+  void set_fixed_tau_from_cdb(bool use, const std::string &domain = "ZDC_SMD_TAU")
+  {
+    m_fixtau_cdb = use;
+    m_fixtau_domain = domain;
+  }
+
+  // same, from a local payload file instead of the CDB (for tests)
+  void set_fixed_tau_url(const std::string &url)
+  {
+    m_fixtau_url = url;
+    m_fixtau_cdb = true;
+  }
+
   // ZDC, FUNCFIT: pile-up (early pulse) check, see CaloWaveformFitting::set_pileup_check. The flag is stored in the isBadChi2 status bit
   // (CaloTowerStatus does not run on the ZDC, so that bit is otherwise unused there).
   void set_pileup_check(float minheight, float frac = 0.05, float floor = 20, int mode = 0)
@@ -208,6 +223,9 @@ class CaloTowerBuilder : public SubsysReco
   double m_doubleexp_peaktime2{5.0};
   double m_doubleexp_ratio{0.3};
   std::map<int, double> m_fixtau;
+  bool m_fixtau_cdb{false};
+  std::string m_fixtau_domain{"ZDC_SMD_TAU"};
+  std::string m_fixtau_url;
   float m_pileup_minheight{0};
   float m_pileup_frac{0.05};
   float m_pileup_floor{20};
