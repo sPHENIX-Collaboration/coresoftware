@@ -48,6 +48,7 @@
 #include <memory>
 #include <set>
 #include <vector>
+#include <format>
 
 namespace
 {
@@ -932,12 +933,6 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
             return false;
           }
 
-	  const double zMin = 0.0;
-	  const double zMax = 102.5;
-	  std::vector<double> absZ(nZBins);
-	  const double dz = (zMax - zMin) / nZBins;
-	  for (int k = 0; k < static_cast<int>(nZBins); ++k) absZ[k] = zMin + (k + 0.5) * dz;
-
 	  const int N_in = drift_in->GetN();
 	  const float* p_in = drift_in->GetP();
 	  std::vector<double> zs_in(N_in), rs_in(N_in);
@@ -960,9 +955,9 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
 	  std::reverse(zs_out.begin(), zs_out.end());
 	  std::reverse(rs_out.begin(), rs_out.end());
 	  
-	  for (size_t k = 0; k < absZ.size(); ++k)
+	  for (unsigned int zbin = 0; zbin < TpcClusterdxMap::NZBins; ++zbin)
 	    {
-	      const double zq = absZ[k];
+	      const double zq = TpcClusterdxMap::z_for_bin(zbin);
 	      const auto it_in = std::upper_bound(zs_in.begin(), zs_in.end(), zq);
 	      const auto it_out = std::upper_bound(zs_out.begin(), zs_out.end(), zq);
 	      size_t j_in = static_cast<size_t>(std::distance(zs_in.begin(), it_in));
@@ -975,8 +970,10 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
 	      const double t_out = (zq - zs_out[j_out - 1]) / (zs_out[j_out] - zs_out[j_out - 1]);
 	      double rIn = rs_in[j_in - 1] + t_in * (rs_in[j_in] - rs_in[j_in - 1]);
 	      double rOut = rs_out[j_out - 1] + t_out * (rs_out[j_out] - rs_out[j_out - 1]);
-	      Cluster_dx->Add_Cluster_dx(dx_index(layer_index, side, sector, k),rOut-rIn);
-	    }	
+	      Cluster_dx->set_dx(layer, side, sector, zbin, rOut - rIn);
+	    }
+	  delete drift_in;
+	  delete drift_out;
       }
     }
   }
@@ -1584,14 +1581,11 @@ int Tpc_PolyClusterizer::process_event(PHCompositeNode* topNode)
 	  int zpoints = 40;
 	  int zbin = (zpoints*centroid.z)/200+zpoints/2;
 	  
-	  char varname[200];
-	  
-	  sprintf(varname,"sec%dlayer%dzbin%d",sector,centroid.layer-7,zbin);
+	  std::string varname = std::format("sec{}layer{}zbin{}",sector,centroid.layer-7,zbin);
 	  
 	  double adc_corr = params.adc*gain_cdbttree->GetDoubleValue(side,varname);
 	  
           out->set_adc(adc_corr);
-          // out->set_adc(params.adc);
           out->set_phi_width(params.phi_width);
           out->set_time_width(params.time_width);
           out->set_phase(params.phase);
