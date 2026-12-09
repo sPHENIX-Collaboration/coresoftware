@@ -79,6 +79,7 @@ class PHActsIterativeVertexFinder : public SubsysReco
   void setBeamSpot(double x, double y, double z = 0.)
   {
     m_beamSpot = Acts::Vector3(x, y, z);
+    m_useCDB = false;
   }
   void setBeamSpotWidth(double sx, double sy, double sz)
   {
@@ -163,6 +164,7 @@ class PHActsIterativeVertexFinder : public SubsysReco
   TrackSeedContainer *m_siliconSeedMap = nullptr;
   ActsGeometry *m_tGeometry = nullptr;
 
+  bool m_useCDB = true;
   std::string m_beamSpotCDBName = "SILICON_SEEDING_BEAMSPOT";
   std::string m_trackMapName = "SvtxTrackMap";
   std::string m_vertexMapName = "SvtxVertexMap";

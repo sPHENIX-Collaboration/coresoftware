@@ -105,7 +105,10 @@ PHActsIterativeVertexFinder::~PHActsIterativeVertexFinder() = default;
 //____________________________________________________________________________
 int PHActsIterativeVertexFinder::InitRun(PHCompositeNode* topNode)
 {
+  if(m_useCDB)
+  {
   loadBeamSpot();
+  }
   int ret = getNodes(topNode);
   if (ret != Fun4AllReturnCodes::EVENT_OK)
   {
