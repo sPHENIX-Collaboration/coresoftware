@@ -288,9 +288,12 @@ int Tpc_PolyClusterizer::InitRun(PHCompositeNode* topNode)
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
-  std::cout << "InitRun:: Using gain correction file: " << gaincorrFile << std::endl;
-  gain_cdbttree = new CDBTTree(gaincorrFile);
-  gain_cdbttree->LoadCalibrations();
+  if(m_useGainCorrectionMap)
+    {
+      std::cout << "::InitRun Using gain calibration factors from CDB" << std::endl;
+      std::string gaincalib = CDBInterface::instance()->getUrl(gaincalibname);
+      gain_cdbttree = new CDBTTree(gaincalib);
+    }
 
   Cluster_dx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
 

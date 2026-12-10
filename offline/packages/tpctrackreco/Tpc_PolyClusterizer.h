@@ -331,7 +331,7 @@ class Tpc_PolyClusterizer : public SubsysReco
   bool m_useGainCorrectionMap{true};
   
   CDBTTree *gain_cdbttree = nullptr;
-  std::string gaincorrFile = "/sphenix/user/llegnosky/GainMap_ana581.root";
+  std::string gaincalibname = "TPC_GainCorrectionMap";
   
   bool m_pedestalOverride{false};
 
