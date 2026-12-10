@@ -56,8 +56,15 @@ class KFParticle_candidateSelection
   /// store the reference only, never read through it here.
   explicit KFParticle_candidateSelection(const KFParticle_Config &config);
   KFParticle_candidateSelection(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
+  // No copy or move constructors: the destructor deletes the dE/dx TF1s, and a copy would delete them again.
+  KFParticle_candidateSelection(const KFParticle_candidateSelection &) = delete;
+  KFParticle_candidateSelection(KFParticle_candidateSelection &&) = delete;
 
   virtual ~KFParticle_candidateSelection();
+
+  // No assignment operators: the destructor deletes the dE/dx TF1s, and a copy would delete them again.
+  KFParticle_candidateSelection &operator=(const KFParticle_candidateSelection &) = delete;
+  KFParticle_candidateSelection &operator=(KFParticle_candidateSelection &&) = delete;
 
  protected:
   /// The DST nodes the reconstruction reads, fetched each event by createDecay. InitRun checks them, so the pointers are not checked again.
