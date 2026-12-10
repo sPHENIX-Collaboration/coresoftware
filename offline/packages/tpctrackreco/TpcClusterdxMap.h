@@ -19,7 +19,7 @@ class TpcClusterdxMap : public PHObject
   static constexpr unsigned int NZBins           = 205;
   static constexpr double ZMin      = 0.25;
   static constexpr double ZBinWidth = 0.5;
-  static constexpr double ZMax      = ZMin + NZBins * ZBinWidth;   // 103.0
+  static constexpr double ZMax      = ZMin + NZBins * ZBinWidth;   // 102.75
 
   static constexpr unsigned int InvalidBin = std::numeric_limits<unsigned int>::max();
 

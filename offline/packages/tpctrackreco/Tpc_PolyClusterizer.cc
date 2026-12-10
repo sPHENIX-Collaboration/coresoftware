@@ -340,12 +340,12 @@ int Tpc_PolyClusterizer::InitRun(PHCompositeNode* topNode)
     {
       std::cout << "::InitRun Using gain calibration factors from CDB" << std::endl;
       std::string gaincalib = CDBInterface::instance()->getUrl(gaincalibname);
-      gain_cdbttree = new CDBTTree(gaincalib);
-      if(!gain_cdbttree)
+      if (gaincalib.empty())
 	{
-	  std::cerr << Name() << "::InitRun - failed to load gain calibration map from CDB" << std::endl;
+	  std::cerr << Name() << "::InitRun - CDB payload not found: " << gaincalibname << std::endl;
 	  return Fun4AllReturnCodes::ABORTRUN;
 	}
+      gain_cdbttree = new CDBTTree(gaincalib);
     }
 
   m_clusterdx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
@@ -966,10 +966,8 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
 	      const double rIn  = interpolate_radius(zs_in,  rs_in,  zq);
 	      const double rOut = interpolate_radius(zs_out, rs_out, zq);
 	      if (!std::isfinite(rIn) || !std::isfinite(rOut)) { continue; }
-	      Cluster_dx->set_dx(layer, side, sector, zbin, rOut - rIn);
+	      m_clusterdx->set_dx(layer, side, sector, zbin, rOut - rIn);
 	    }
-	  delete drift_in;
-	  delete drift_out;
       }
     }
   }
