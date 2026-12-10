@@ -70,6 +70,8 @@ namespace
   constexpr const char* CdbEField3DSide1 = "Tpc_PolySeeding_EField3D_Side1";
   constexpr const char* CdbModuleFrames3DSide0 = "Tpc_PolySeeding_ModuleFrames3D_Side0";
   constexpr const char* CdbModuleFrames3DSide1 = "Tpc_PolySeeding_ModuleFrames3D_Side1";
+  constexpr const char* CdbStaticEField3DSide0 = "Tpc_PolySeeding_StaticEField3D_Side0";
+  constexpr const char* CdbStaticEField3DSide1 = "Tpc_PolySeeding_StaticEField3D_Side1";
   constexpr const char* CdbKEff = "Tpc_PolyClusterizer_kEff";
   constexpr const char* CdbCMFieldFactor = "Tpc_PolyClusterizer_CMFieldVcm_keff";
   constexpr const char* CdbDeltaT0 = "Tpc_PolyClusterizer_CMFieldVcm_dt0";
@@ -115,6 +117,8 @@ PHGarfield::~PHGarfield()
   delete m_frameEzCorrection;
   ClearFrameElectricFieldCorrections3D(0);
   ClearFrameElectricFieldCorrections3D(1);
+  ClearStaticElectricFieldCorrections3D(0);
+  ClearStaticElectricFieldCorrections3D(1);
 }
 
 bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
@@ -236,6 +240,12 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
     }
   }
 
+  // Optional static E-field maps: a missing CDB payload leaves the static field off.
+  if (!m_staticElectricFieldMap3DOverride)
+  {
+    m_staticElectricFieldMap3D = {{cdb->getUrl(CdbStaticEField3DSide0), cdb->getUrl(CdbStaticEField3DSide1)}};
+  }
+
   // kEff from CDB for any side that was not explicitly set.
   bool keffFallback = false;
   if (!m_spaceChargeScaleOverride[0] || !m_spaceChargeScaleOverride[1])
@@ -315,6 +325,12 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
             << ", side1=" << m_spaceChargeScale_side1
             << (m_spaceChargeScaleOverride[1] ? " [manual override]" : automaticKeffSource)
             << std::endl;
+
+  // The kEff-proportional static part uses the base side-0 kEff (before the current correction).
+  if (!m_staticKeffReferenceOverride)
+  {
+    m_staticKeffReference = m_spaceChargeScale_side0;
+  }
 
   // Apply the same bunch-crossing/current correction used by Tpc_PolyClusterizer,
   // but only if TpcConditions exists.
@@ -655,6 +671,14 @@ int PHGarfield::InitRun(PHCompositeNode* topNode)
     }
   }
 
+  for (std::size_t side = 0; side < 2; ++side)
+  {
+    if (!m_staticElectricFieldMap3D[side].empty())
+    {
+      LoadStaticElectricFieldCorrections3D(m_staticElectricFieldMap3D[side], side);
+    }
+  }
+
   // Precompute the two axisymmetric unit boundary fields once. The IFC grid is
   // +1 V on the inner cage endpoint with the OFC held at nominal; the OFC grid
   // is +1 V on the outer cage endpoint with the IFC held at nominal. Because
@@ -987,6 +1011,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
   if (spaceChargeScale == 0.0)
   {
     AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+    AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
     AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
     return;
   }
@@ -1005,6 +1030,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
                                       InterpolateCorrectionVcm(m_field3DCorrection[side][2], r_cm, phi_rad, abs_z_cm);
     ez_vcm += z_cm >= 0.0 ? delta_ez_local_vcm : -delta_ez_local_vcm;
     AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+    AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
     AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
     return;
   }
@@ -1014,6 +1040,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
   if (!m_erCorrection || !m_ezCorrection)
   {
     AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+    AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
     AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
     return;
   }
@@ -1035,6 +1062,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
   ez_vcm += z_cm >= 0.0 ? delta_ez_local_vcm : -delta_ez_local_vcm;
 
   AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+  AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
   AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
 }
 
@@ -1692,6 +1720,107 @@ void PHGarfield::ClearFrameElectricFieldCorrections3D(const std::size_t side)
     histogram = nullptr;
   }
   m_frameField3DIsCylindrical[side] = false;
+}
+
+bool PHGarfield::LoadStaticElectricFieldCorrections3D(const std::string& filename, const std::size_t side)
+{
+  std::unique_ptr<TFile> input(TFile::Open(filename.c_str(), "READ"));
+  if (!input || input->IsZombie())
+  {
+    std::cout << PHWHERE << " Could not open static E-field map " << filename << std::endl;
+    return false;
+  }
+
+  const bool cylindrical = input->Get("hEr") != nullptr;
+  const std::array<std::string, 3> names = cylindrical
+                                               ? std::array<std::string, 3>{{"hEr", "hEphi", "hEz"}}
+                                               : std::array<std::string, 3>{{"Field3D/hEx", "Field3D/hEy", "Field3D/hEz"}};
+  // Reads one set of three components; returns false if the set is incomplete.
+  const auto read = [&](const std::string& suffix, std::array<TH3*, 3>& to)
+  {
+    for (std::size_t i = 0; i < to.size(); ++i)
+    {
+      auto* h = dynamic_cast<TH3*>(input->Get((names[i] + suffix).c_str()));
+      if (!h)
+      {
+        return false;
+      }
+      to[i] = dynamic_cast<TH3*>(h->Clone(("PHGarfield_static" + suffix + "_" + std::to_string(i) + "_side" + std::to_string(side)).c_str()));
+      to[i]->SetDirectory(nullptr);
+    }
+    return true;
+  };
+
+  ClearStaticElectricFieldCorrections3D(side);
+  if (!read("", m_staticField3DCorrection[side]))
+  {
+    std::cout << PHWHERE << " Missing hEr,hEphi,hEz or Field3D/hEx,hEy,hEz in " << filename << std::endl;
+    ClearStaticElectricFieldCorrections3D(side);
+    return false;
+  }
+  const bool hasKeff = read("_keff", m_staticKeffField3DCorrection[side]);
+  if (!hasKeff)
+  {
+    for (TH3*& h : m_staticKeffField3DCorrection[side])
+    {
+      delete h;
+      h = nullptr;
+    }
+  }
+  m_staticField3DIsCylindrical[side] = cylindrical;
+
+  std::cout << Name() << " - static E-field map side " << side << " from " << filename
+            << (hasKeff ? ", kEff-proportional part with kEff " + std::to_string(m_staticKeffReference) : std::string())
+            << std::endl;
+  return true;
+}
+
+void PHGarfield::ClearStaticElectricFieldCorrections3D(const std::size_t side)
+{
+  for (auto* set : {&m_staticField3DCorrection[side], &m_staticKeffField3DCorrection[side]})
+  {
+    for (TH3*& h : *set)
+    {
+      delete h;
+      h = nullptr;
+    }
+  }
+  m_staticField3DIsCylindrical[side] = false;
+}
+
+void PHGarfield::AddStaticElectricFieldCorrections(const double r_cm,
+                                                   const double phi_rad,
+                                                   const double z_cm,
+                                                   double& ex_vcm,
+                                                   double& ey_vcm,
+                                                   double& ez_vcm) const
+{
+  const std::size_t side = z_cm < 0.0 ? 0 : 1;
+  const double abs_z_cm = std::abs(z_cm);
+  const auto add = [&](const std::array<TH3*, 3>& set, const double scale)
+  {
+    if (scale == 0.0 || !set[0])
+    {
+      return;
+    }
+    const double e0 = scale * InterpolateCorrectionVcm(set[0], r_cm, phi_rad, abs_z_cm);
+    const double e1 = scale * InterpolateCorrectionVcm(set[1], r_cm, phi_rad, abs_z_cm);
+    if (m_staticField3DIsCylindrical[side])
+    {
+      ex_vcm += e0 * std::cos(phi_rad) - e1 * std::sin(phi_rad);
+      ey_vcm += e0 * std::sin(phi_rad) + e1 * std::cos(phi_rad);
+    }
+    else
+    {
+      ex_vcm += e0;
+      ey_vcm += e1;
+    }
+    // Ez is stored along +|z|, as for the other maps.
+    const double ez = scale * InterpolateCorrectionVcm(set[2], r_cm, phi_rad, abs_z_cm);
+    ez_vcm += z_cm >= 0.0 ? ez : -ez;
+  };
+  add(m_staticField3DCorrection[side], m_staticFieldScale);
+  add(m_staticKeffField3DCorrection[side], m_staticFieldScale * m_staticKeffReference);
 }
 
 void PHGarfield::AddFrameElectricFieldCorrections(const double r_cm,

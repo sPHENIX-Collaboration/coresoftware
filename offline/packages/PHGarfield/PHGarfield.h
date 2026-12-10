@@ -211,6 +211,24 @@ class PHGarfield : public SubsysReco
     m_frameChargeScaleOverride[1] = true;
   }
 
+  // Optional static E-field map per side, added to the total field (V/m, same
+  // layouts as the 3D frame maps: hEr/hEphi/hEz or Field3D/hEx,hEy,hEz). An
+  // optional kEff-proportional part (the same histograms with suffix "_keff")
+  // is added times the run's base side-0 kEff. Without a manual file the CDB
+  // payloads Tpc_PolySeeding_StaticEField3D_Side0/1 are used; if there is no
+  // map the static field is off.
+  void SetStaticElectricFieldMap3D(const std::string &side0_filename, const std::string &side1_filename)
+  {
+    m_staticElectricFieldMap3D = {{side0_filename, side1_filename}};
+    m_staticElectricFieldMap3DOverride = true;
+  }
+  void SetStaticFieldScale(double value) { m_staticFieldScale = value; }
+  void SetStaticKeffReference(double value)
+  {
+    m_staticKeffReference = value;
+    m_staticKeffReferenceOverride = true;
+  }
+
   double GetSpaceChargeScaleSide0() const { return m_spaceChargeScale_side0; }
   double GetSpaceChargeScaleSide1() const { return m_spaceChargeScale_side1; }
 
@@ -226,6 +244,7 @@ class PHGarfield : public SubsysReco
     SetZeroField(true);
     SetSpaceChargeScale(0.0);
     SetFrameChargeScale(0.0);
+    SetStaticFieldScale(0.0);
     SetUseIFCVoltageDistortion(false);
     SetUseOFCVoltageDistortion(false);
     SetUsePTCorrection(false);
@@ -376,6 +395,10 @@ class PHGarfield : public SubsysReco
   bool LoadFrameElectricFieldCorrections3D(const std::string &filename, std::size_t side);
   bool HasFrameElectricFieldCorrections3D(std::size_t side) const;
   void ClearFrameElectricFieldCorrections3D(std::size_t side);
+  bool LoadStaticElectricFieldCorrections3D(const std::string &filename, std::size_t side);
+  void ClearStaticElectricFieldCorrections3D(std::size_t side);
+  void AddStaticElectricFieldCorrections(double r_cm, double phi_rad, double z_cm,
+                                         double &ex_vcm, double &ey_vcm, double &ez_vcm) const;
   void AddFrameElectricFieldCorrections(double r_cm, double phi_rad, double z_cm,
                                         double &ex_vcm, double &ey_vcm, double &ez_vcm) const;
   void AddFieldCageVoltageDistortion(double x_cm, double y_cm, double z_cm,
@@ -504,6 +527,15 @@ class PHGarfield : public SubsysReco
   // std::string m_DiodeContainerName;
   double PHI_MIN{-std::numbers::pi};
   std::array<double, 48> radii{};  // Radius on each layer just for test purposes...need to be cm!
+
+  std::array<std::string, 2> m_staticElectricFieldMap3D{};
+  bool m_staticElectricFieldMap3DOverride{false};
+  double m_staticFieldScale{1.0};
+  std::array<std::array<TH3 *, 3>, 2> m_staticField3DCorrection{};
+  std::array<std::array<TH3 *, 3>, 2> m_staticKeffField3DCorrection{};
+  std::array<bool, 2> m_staticField3DIsCylindrical{{false, false}};
+  double m_staticKeffReference{0.0};
+  bool m_staticKeffReferenceOverride{false};
 };
 
 #endif
