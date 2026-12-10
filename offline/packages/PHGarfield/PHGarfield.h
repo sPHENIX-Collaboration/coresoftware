@@ -96,7 +96,11 @@ class PHGarfield : public SubsysReco
     m_deltaT0Tbins = {{side0, side1}};
     m_deltaT0Override = true;
   }
-  void SetUseCDBDriftCorrections(bool value) { m_useCDBDriftCorrections = value; }
+  void SetUseCDBDriftCorrections(bool value)
+  {
+    m_useCDBDriftCorrections = value;
+    m_useCDBDriftCorrectionsOverride = true;
+  }
   double GetCMFieldRunFactor(std::size_t side) const { return m_cmFieldFactor.at(side); }
   double GetCMVoltage(std::size_t side) const { return m_CMVoltageDefault * m_cmFieldFactor.at(side); }
   double GetDeltaT0Tbins(std::size_t side) const { return m_deltaT0Tbins.at(side); }
@@ -211,12 +215,19 @@ class PHGarfield : public SubsysReco
     m_frameChargeScaleOverride[1] = true;
   }
 
-  // Optional static E-field map per side, added to the total field (V/m, same
-  // layouts as the 3D frame maps: hEr/hEphi/hEz or Field3D/hEx,hEy,hEz). An
-  // optional kEff-proportional part (the same histograms with suffix "_keff")
-  // is added times the run's base side-0 kEff. Without a manual file the CDB
-  // payloads Tpc_PolySeeding_StaticEField3D_Side0/1 are used; if there is no
-  // map the static field is off.
+  // Second-order corrections (default on): the CDB space-charge maps
+  // Tpc_PolySeeding_EField3D_v2_Side0/1, the static maps
+  // Tpc_PolySeeding_StaticEField3D_Side0/1 and the CDB t0 / drift-velocity
+  // corrections, used as one set only when the four map payloads exist (a run
+  // without t0 / drift-velocity payloads keeps the defaults). Otherwise the
+  // Tpc_PolySeeding_EField3D maps are used and the static field is off.
+  // SetUseCDBDriftCorrections(true/false) still decides t0 / drift velocity.
+  void SetUseSecondOrderCorrections(bool value) { m_useSecondOrderCorrections = value; }
+
+  // Static E-field map per side, added to the total field (V/m, same layouts as
+  // the 3D frame maps: hEr/hEphi/hEz or Field3D/hEx,hEy,hEz). An optional
+  // kEff-proportional part (the same histograms with suffix "_keff") is added
+  // times the run's base side-0 kEff. A manual file overrides the CDB.
   void SetStaticElectricFieldMap3D(const std::string &side0_filename, const std::string &side1_filename)
   {
     m_staticElectricFieldMap3D = {{side0_filename, side1_filename}};
@@ -456,6 +467,7 @@ class PHGarfield : public SubsysReco
   bool m_cmFieldFactorOverride{false};
   bool m_deltaT0Override{false};
   bool m_useCDBDriftCorrections{false};
+  bool m_useCDBDriftCorrectionsOverride{false};
   bool m_isNonDistortedMC{false};
   bool m_publishToNodeTree{true};
   double m_nonDistortedMCFieldVcm{387.5};
@@ -528,6 +540,7 @@ class PHGarfield : public SubsysReco
   double PHI_MIN{-std::numbers::pi};
   std::array<double, 48> radii{};  // Radius on each layer just for test purposes...need to be cm!
 
+  bool m_useSecondOrderCorrections{true};
   std::array<std::string, 2> m_staticElectricFieldMap3D{};
   bool m_staticElectricFieldMap3DOverride{false};
   double m_staticFieldScale{1.0};

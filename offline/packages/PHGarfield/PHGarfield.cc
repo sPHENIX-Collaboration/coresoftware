@@ -70,6 +70,8 @@ namespace
   constexpr const char* CdbEField3DSide1 = "Tpc_PolySeeding_EField3D_Side1";
   constexpr const char* CdbModuleFrames3DSide0 = "Tpc_PolySeeding_ModuleFrames3D_Side0";
   constexpr const char* CdbModuleFrames3DSide1 = "Tpc_PolySeeding_ModuleFrames3D_Side1";
+  constexpr const char* CdbEField3DV2Side0 = "Tpc_PolySeeding_EField3D_v2_Side0";
+  constexpr const char* CdbEField3DV2Side1 = "Tpc_PolySeeding_EField3D_v2_Side1";
   constexpr const char* CdbStaticEField3DSide0 = "Tpc_PolySeeding_StaticEField3D_Side0";
   constexpr const char* CdbStaticEField3DSide1 = "Tpc_PolySeeding_StaticEField3D_Side1";
   constexpr const char* CdbKEff = "Tpc_PolyClusterizer_kEff";
@@ -194,6 +196,30 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
                               m_spaceChargeScale_side0 == 0.0 && m_spaceChargeScale_side1 == 0.0;
   const bool frameChargeOff = m_frameChargeScaleOverride[0] && m_frameChargeScaleOverride[1] &&
                               m_frameChargeScale_side0 == 0.0 && m_frameChargeScale_side1 == 0.0;
+  // Second-order corrections: the new space-charge map (EField3D_v2), the static map and the
+  // run-by-run t0 / drift-velocity corrections were derived together, so they are used only
+  // as a set, when the four map payloads exist. Otherwise the EField3D maps are used, the
+  // static field is off and the t0 / drift-velocity corrections follow SetUseCDBDriftCorrections.
+  bool secondOrder = false;
+  if (m_useSecondOrderCorrections && !spaceChargeOff && !m_electricFieldMapOverride && !m_use2DElectricFieldMap &&
+      !m_electricFieldMap3DOverride[0] && !m_electricFieldMap3DOverride[1] && !m_staticElectricFieldMap3DOverride)
+  {
+    const std::array<std::string, 4> urls{{cdb->getUrl(CdbEField3DV2Side0), cdb->getUrl(CdbEField3DV2Side1),
+                                           cdb->getUrl(CdbStaticEField3DSide0), cdb->getUrl(CdbStaticEField3DSide1)}};
+    secondOrder = !urls[0].empty() && !urls[1].empty() && !urls[2].empty() && !urls[3].empty();
+    if (secondOrder)
+    {
+      m_electricFieldMap3D = {{urls[0], urls[1]}};
+      m_staticElectricFieldMap3D = {{urls[2], urls[3]}};
+      if (!m_useCDBDriftCorrectionsOverride)
+      {
+        m_useCDBDriftCorrections = true;
+      }
+    }
+    std::cout << Name() << "::LoadCDBInputs - second-order corrections (EField3D_v2 + StaticEField3D + CDB t0/drift velocity): "
+              << (secondOrder ? "on" : "payloads not found, using EField3D") << std::endl;
+  }
+
   // Space-charge field maps.
   // A manually selected 2D map takes precedence over automatic 3D CDB maps.
   if (m_electricFieldMapOverride)
@@ -207,7 +233,7 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
       ok = false;
     }
   }
-  else
+  else if (!secondOrder)
   {
     if (!resolve_file(CdbEField3DSide0, m_electricFieldMap3D[0], m_electricFieldMap3DOverride[0]) && !spaceChargeOff)
     {
@@ -238,12 +264,6 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
     {
       ok = false;
     }
-  }
-
-  // Optional static E-field maps: a missing CDB payload leaves the static field off.
-  if (!m_staticElectricFieldMap3DOverride)
-  {
-    m_staticElectricFieldMap3D = {{cdb->getUrl(CdbStaticEField3DSide0), cdb->getUrl(CdbStaticEField3DSide1)}};
   }
 
   // kEff from CDB for any side that was not explicitly set.
