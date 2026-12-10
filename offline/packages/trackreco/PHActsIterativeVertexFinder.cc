@@ -340,7 +340,7 @@ unsigned int PHActsIterativeVertexFinder::processCrossing(short int crossing,
 
     /// round trip of PHActsTrkFitter's rotateActsCovToSvtxTrack, i.e. this
     /// recovers the fitted perigee covariance
-    Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state);
+    Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state, track->get_charge());
 
     /// optional diagnostic inflation of the track errors
     cov *= m_trackCovScale * m_trackCovScale;
