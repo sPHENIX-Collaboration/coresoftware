@@ -35,6 +35,7 @@
 #include <TSystem.h>
 
 #include <climits>
+#include <cmath>
 #include <iostream>  // for operator<<, endl, basic...
 #include <memory>    // for allocator_traits<>::val...
 #include <variant>
@@ -76,6 +77,8 @@ int CaloTowerBuilder::InitRun(PHCompositeNode *topNode)
     WaveformProcessing->set_funcfit_type(m_funcfit_type);
     WaveformProcessing->set_powerlaw_params(m_powerlaw_power, m_powerlaw_decay);
     WaveformProcessing->set_doubleexp_params(m_doubleexp_power, m_doubleexp_peaktime1, m_doubleexp_peaktime2, m_doubleexp_ratio);
+    WaveformProcessing->set_fixed_tau(m_fixtau);
+    WaveformProcessing->set_pileup_check(m_pileup_minheight, m_pileup_frac, m_pileup_floor, m_pileup_mode);
   }
 
   if (m_dettype == CaloTowerDefs::CEMC)
@@ -177,6 +180,30 @@ int CaloTowerBuilder::InitRun(PHCompositeNode *topNode)
     {
       WaveformProcessing->set_processing_type(CaloWaveformProcessing::FAST);  // default the ZDC to fast processing
     }
+    // fixed FermiExp decay times (SMD strips) from the CDB, unless a map was given with set_fixed_tau
+    if (_processingtype == CaloWaveformProcessing::FUNCFIT && m_fixtau_cdb && m_fixtau.empty())
+    {
+      const std::string tauurl = m_fixtau_url.empty() ? CDBInterface::instance()->getUrl(m_fixtau_domain) : m_fixtau_url;
+      if (tauurl.empty())
+      {
+        std::cout << PHWHERE << " fixed decay times " << m_fixtau_domain << " not found in the CDB, tau stays free" << std::endl;
+      }
+      else
+      {
+        CDBTTree tautree(tauurl);
+        std::map<int, double> fixtau;
+        for (int ich = 0; ich < m_nchannels; ++ich)
+        {
+          const double tau = tautree.GetDoubleValue(ich, "tau");
+          if (std::isfinite(tau) && tau > 0)
+          {
+            fixtau[ich] = tau;
+          }
+        }
+        WaveformProcessing->set_fixed_tau(fixtau);
+        std::cout << PHWHERE << " fixed decay time for " << fixtau.size() << " channels from " << tauurl << std::endl;
+      }
+    }
   }
   WaveformProcessing->initialize_processing();
   if (m_dotbtszs)
@@ -250,6 +277,11 @@ int CaloTowerBuilder::process_sim()
       towerinfo->set_isRecovered(true);
     }
     towerinfo->set_FitStatus(static_cast<bool>(processed_waveforms.at(i).at(5)));
+    // ZDC pile-up flag (set_pileup_check) in the isBadChi2 bit, as in process_event
+    if (m_dettype == CaloTowerDefs::ZDC && m_pileup_minheight > 0)
+    {
+      towerinfo->set_isBadChi2(processed_waveforms.at(i).size() > 6 && processed_waveforms.at(i).at(6) > 0);
+    }
     int n_samples = waveforms.at(i).size();
     if (n_samples == m_nzerosuppsamples || SZS)
     {
@@ -493,6 +525,11 @@ int CaloTowerBuilder::process_event(PHCompositeNode *topNode)
       towerinfo->set_isRecovered(true);
     }
     towerinfo->set_FitStatus(static_cast<bool>(processed_waveforms.at(idx).at(5)));
+    // ZDC pile-up flag (set_pileup_check) in the isBadChi2 bit
+    if (m_dettype == CaloTowerDefs::ZDC && m_pileup_minheight > 0)
+    {
+      towerinfo->set_isBadChi2(processed_waveforms.at(idx).size() > 6 && processed_waveforms.at(idx).at(6) > 0);
+    }
     int n_samples = waveforms.at(idx).size();
     towerinfo->set_nsample(n_samples);
     if (n_samples == m_nzerosuppsamples || SZS)
