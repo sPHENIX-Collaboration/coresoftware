@@ -817,6 +817,20 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
       }
     }
 
+    // pile-up check (fit-free): an earlier pulse, or its tail, before the rise of this one
+    bool pileup = false;
+    if (m_pileup_minheight > 0 && maxbin >= 5)
+    {
+      float local = 0.5 * (v.at(maxbin - 3) + v.at(maxbin - 2));
+      float pre = v.at(0);
+      for (int i = 1; i <= maxbin - 4; ++i)
+      {
+        pre = std::max(pre, v.at(i));
+      }
+      float height = maxheight - local;
+      pileup = (height > m_pileup_minheight) && (pre - local > std::max(m_pileup_frac * height, m_pileup_floor));
+    }
+
     double fit_amp = 0;
     double fit_time = 0;
     double fit_ped = 0;
@@ -941,7 +955,40 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
 
       f.FixParameter(2, 0.1);  
 
-      TFitResultPtr fitres = h.Fit(&f, "SQRN0W", "", 0, nsamples);
+      // fixed decay time for the listed channels (e.g. ZDC SMD strips), not for saturated pulses
+      bool fixedtau = false;
+      auto fixtau = m_fixtau.find(m);
+      if (fixtau != m_fixtau.end())
+      {
+        bool saturated = false;
+        for (int i = 0; i < nsamples; ++i)
+        {
+          if (v.at(i) >= 16383)
+          {
+            saturated = true;
+            break;
+          }
+        }
+        if (!saturated)
+        {
+          f.FixParameter(3, fixtau->second);
+          fixedtau = true;
+        }
+      }
+
+      // fixed-tau pulse (not saturated): fit from sample maxbin-3 on, pedestal from the samples just before the rise (mode 1 pile-up pulses, mode 2 all pulses)
+      double fitlo = 0;
+      if (fixedtau && maxbin >= 3 && ((m_pileup_mode == 1 && pileup) || m_pileup_mode == 2))
+      {
+        double local = 0.5 * (v.at(maxbin - 3) + v.at(maxbin - 2));
+        fitlo = maxbin - 3 - 0.5;
+        f.SetParameter(0, maxheight - local);
+        f.SetParLimits(0, maxheight - local, 3 * (maxheight - local));
+        f.SetParameter(4, local);
+        f.SetParLimits(4, local - 500, local + 500);
+      }
+
+      TFitResultPtr fitres = h.Fit(&f, "SQRN0W", "", fitlo, nsamples);
 
       fit_time = f.GetParameter(1);
       fit_amp = f.GetParameter(0);
@@ -971,6 +1018,10 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
 
     fit_values.push_back({static_cast<float>(fit_amp), static_cast<float>(fit_time),
                           static_cast<float>(fit_ped), static_cast<float>(chi2val), 0, static_cast<float>(validfit)});
+    if (m_pileup_minheight > 0)
+    {
+      fit_values.back().push_back(pileup ? 1 : 0);
+    }
   }
 
   return fit_values;
