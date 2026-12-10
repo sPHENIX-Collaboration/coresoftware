@@ -1590,8 +1590,10 @@ int Tpc_PolyClusterizer::process_event(PHCompositeNode* topNode)
 	  int zbin = (zpoints*centroid.z)/200+zpoints/2;
 	  
 	  std::string varname = std::format("sec{}layer{}zbin{}",sector,centroid.layer-7,zbin);
+
+	  double adc_corr = params.adc;
 	  
-	  double adc_corr = params.adc*gain_cdbttree->GetDoubleValue(side,varname);
+	  if(m_useGainCorrectionMap) adc_corr = params.adc*gain_cdbttree->GetDoubleValue(side,varname);
 	  
           out->set_adc(adc_corr);
           out->set_phi_width(params.phi_width);

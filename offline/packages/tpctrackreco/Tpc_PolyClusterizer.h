@@ -188,6 +188,8 @@ class Tpc_PolyClusterizer : public SubsysReco
     m_isNonDistortedMC = v;
   }
 
+  void setUseGainCorrectionMap(bool v) { m_useGainCorrectionMap = v; }
+
  private:
   struct Point
   {
@@ -326,6 +328,7 @@ class Tpc_PolyClusterizer : public SubsysReco
   bool m_isNonDistortedMC{false};
   bool m_t0Override{false};
   bool m_tpcAdcClockOverride{false};
+  bool m_useGainCorrectionMap{true};
   
   CDBTTree *gain_cdbttree = nullptr;
   std::string gaincorrFile = "/sphenix/user/llegnosky/GainMap_ana581.root";
