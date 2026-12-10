@@ -158,13 +158,13 @@ void PHActsIterativeVertexFinder::loadBeamSpot()
   cdbtree.LoadCalibrations();
   m_beamSpot.x() = cdbtree.GetSingleFloatValue("beamspot_x");
   m_beamSpot.y() = cdbtree.GetSingleFloatValue("beamspot_y");
-  if (!std::isfinite(m_beamspot.x()) || !std::isfinite(m_beamspot.y()))
+  if (!std::isfinite(m_beamSpot.x()) || !std::isfinite(m_beamSpot.y()))
   {
     std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url << std::endl;
     gSystem->Exit(1);
   }
   std::cout << Name() << " beam spot (x, y) = ("
-            << bspx << ", " << bspy << ") cm from " << url << std::endl;
+            << m_beamSpot.x() << ", " << m_beamSpot.y() << ") cm from " << url << std::endl;
 }
 //____________________________________________________________________________
 void PHActsIterativeVertexFinder::setupFinder()
