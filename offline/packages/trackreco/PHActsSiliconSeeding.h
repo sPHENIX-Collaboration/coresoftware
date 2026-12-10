@@ -106,10 +106,6 @@ class PHActsSiliconSeeding : public SubsysReco
   void bfield(const float field) { m_bField = field; }
   void zeroField(const bool flag = true) { m_zeroField = flag; }
   void minpt(const float pt) { m_minSeedPt = pt; }
-  /// Apply the Acts triplet min helix radius and scattering compatibility
-  /// cuts. Off by default to reproduce the legacy seeder behavior, where
-  /// these cuts were disabled (derived quantities were never computed)
-  void applyTripletScatteringCuts(const bool flag = true) { m_applyTripletScatteringCuts = flag; }
   void set_mvtxCenterXY(const float X, const float Y)
   {
     m_mvtx_x0 = X;
@@ -247,8 +243,6 @@ class PHActsSiliconSeeding : public SubsysReco
   /// Radial range for the middle space point of the triplet
   float m_rMinMiddle = 2.5 * Acts::UnitConstants::cm;
   float m_rMaxMiddle = 4.3 * Acts::UnitConstants::cm;
-
-  bool m_applyTripletScatteringCuts = false;
 
   /// boolean whether or not we are going to match the intt clusters
   /// per strobe with crossing information and take all possible matches
