@@ -6,9 +6,12 @@
 #include <TF1.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -18,6 +21,175 @@ namespace
   constexpr T square(const T& x)
   {
     return x * x;
+  }
+
+  //! Evaluates p0 + p1*x + p2*x^2
+  constexpr double pol2(double x, double p0, double p1, double p2)
+  {
+    return p0 + p1 * x + p2 * x * x;
+  }
+
+  //! TPC layers, inclusive. The range splits into three radial bands of 16 layers.
+  constexpr int kFirstTpcLayer = 7;
+  constexpr int kLastTpcLayer = 54;
+
+  //! Per-layer calibration factors, indexed by (layer - kFirstTpcLayer)
+  constexpr std::array<double, 48> kTpcPhiLayerScale = {{
+      0.216815, 0.856641, 0.904689, 0.903983, 0.944999, 0.964675, 0.985881, 1.047925,
+      1.063755, 1.088907, 1.075482, 1.042179, 1.039201, 0.984449, 0.950868, 0.259183,
+      0.291847, 1.120952, 1.084606, 1.118670, 1.064405, 1.023568, 1.031714, 1.010303,
+      1.004647, 0.991499, 0.961813, 0.983992, 0.943250, 0.909771, 0.920866, 0.240170,
+      0.213011, 0.824634, 0.869298, 0.918627, 0.942500, 0.971503, 0.999987, 1.008013,
+      1.037856, 1.039949, 1.079521, 1.059471, 1.076267, 1.092201, 1.092969, 0.306646}};
+
+  constexpr std::array<double, 48> kTpcZLayerScale = {{
+      0.154993, 0.557673, 0.542178, 0.529748, 0.528837, 0.545238, 0.509016, 0.515826,
+      0.496953, 0.513652, 0.497383, 0.499981, 0.496977, 0.493441, 0.501170, 0.172078,
+      0.146698, 0.524664, 0.573907, 0.581503, 0.580501, 0.596456, 0.612949, 0.623051,
+      0.647440, 0.658075, 0.683721, 0.693235, 0.692213, 0.696672, 0.711931, 0.185370,
+      0.169080, 0.684268, 0.740820, 0.740996, 0.716940, 0.669553, 0.682542, 0.703964,
+      0.674134, 0.646663, 0.652039, 0.660655, 0.656177, 0.646375, 0.615219, 0.184811}};
+
+  //! Returns the per-layer factor, or 1 outside the TPC layer range
+  double layerScale(const std::array<double, 48>& table, int layer)
+  {
+    if (layer < kFirstTpcLayer || layer > kLastTpcLayer)
+    {
+      return 1.0;
+    }
+    return table[layer - kFirstTpcLayer];
+  }
+
+  bool inList(int layer, std::initializer_list<int> layers)
+  {
+    return std::find(layers.begin(), layers.end(), layer) != layers.end();
+  }
+
+  //! Radial band of a TPC layer: 0 = layers 7-22, 1 = 23-38, 2 = 39-54
+  int tpcBand(int layer)
+  {
+    return (layer - kFirstTpcLayer) / 16;
+  }
+
+  //! Phi correction by phi cluster size, data reco
+  double phiSizeScaleData(int phiSize)
+  {
+    if (phiSize == 1) return 0.6;
+    if (phiSize == 2) return 3.15;
+    if (phiSize == 3) return 3.5;
+    if (phiSize > 3) return 4.0;
+    return 1.0;
+  }
+
+  //! Z correction by z cluster size and radial band, data reco
+  double zSizeScaleData(int band, int zSize)
+  {
+    if (zSize == 2)
+    {
+      return (band == 0) ? 7.0 : 4.5;
+    }
+    if (zSize == 3 || zSize == 4)
+    {
+      return (band == 0) ? 7.0 : 5.0;
+    }
+    if (zSize >= 5)
+    {
+      constexpr std::array<double, 3> kLargeZ = {{20.0, 6.0, 7.0}};
+      return kLargeZ[band];
+    }
+    return 1.0;  // zSize == 1 and zSize == 0 need no correction
+  }
+
+  //! Phi pol2 correction by radial band, data reco
+  double tpcPhiPol2(int band, int layer)
+  {
+    switch (band)
+    {
+    case 0:
+      return pol2(layer, 3.206, -0.252, 0.007);
+    case 1:
+      return pol2(layer, 4.48, -0.226, 0.00362);
+    default:
+      return pol2(layer, 14.8112, -0.577, 0.00605);
+    }
+  }
+
+  //! Z pol2 correction by radial band, data reco. Band 0 has none.
+  double tpcZPol2(int band, int layer)
+  {
+    switch (band)
+    {
+    case 1:
+      return pol2(layer, 5.593, -0.2458, 0.00333455);
+    case 2:
+      return pol2(layer, 5.6964, -0.21338, 0.002502);
+    default:
+      return 1.0;
+    }
+  }
+
+  //! TPC corrections for MDC tags
+  void applyTpcMdcCorrections(TrkrCluster* cluster, int layer, double& phierror, double& zerror)
+  {
+    if (inList(layer, {7, 22, 23, 38, 39}))
+    {
+      phierror *= 4;
+      zerror *= 4;
+    }
+    if (cluster->getEdge() >= 3)
+    {
+      phierror *= 4;
+    }
+    if (cluster->getOverlap() >= 2)
+    {
+      phierror *= 2;
+    }
+    if (cluster->getPhiSize() == 1)
+    {
+      phierror *= 10;
+    }
+    if (cluster->getPhiSize() >= 5)
+    {
+      phierror *= 10;
+    }
+
+    phierror = std::min(phierror, 0.1);
+    if (phierror < 0.0005)
+    {
+      phierror = 0.1;
+    }
+  }
+
+  //! TPC corrections for data reco
+  void applyTpcDataCorrections(TrkrCluster* cluster, int layer, double& phierror, double& zerror)
+  {
+    if (inList(layer, {7, 22, 23, 38, 39, 54}))
+    {
+      phierror *= 4;
+      zerror *= 4;
+    }
+    if (cluster->getEdge() >= 3)
+    {
+      phierror *= 4;
+    }
+    if (cluster->getOverlap() >= 2)
+    {
+      phierror *= 2;
+    }
+
+    if (layer >= kFirstTpcLayer && layer <= kLastTpcLayer)
+    {
+      const int band = tpcBand(layer);
+      phierror *= phiSizeScaleData(cluster->getPhiSize());
+      zerror *= zSizeScaleData(band, cluster->getZSize());
+      phierror *= tpcPhiPol2(band, layer);
+      zerror *= tpcZPol2(band, layer);
+    }
+
+    if (cluster->getPhiSize() >= 5)
+    {
+      phierror *= 10;
+    }
   }
 
 }  // namespace
@@ -515,257 +687,57 @@ ClusterErrorPara::ClusterErrorPara():
 //_________________________________________________________________________________
 ClusterErrorPara::error_t ClusterErrorPara::get_clusterv5_modified_error(TrkrCluster* cluster, double /*unused*/, TrkrDefs::cluskey key)
 {
-
   static const bool is_data_reco = []() {
     recoConsts* rc = recoConsts::instance();
-    if (rc->FlagExist("CDB_GLOBALTAG"))
+    if (rc->FlagExist("CDB_GLOBALTAG") &&
+        rc->get_StringFlag("CDB_GLOBALTAG").find("MDC") != std::string::npos)
     {
-      if (rc->get_StringFlag("CDB_GLOBALTAG").find("MDC") != std::string::npos)
-      {
-        return false;
-      }
+      return false;
     }
     return true;  // default to data
   }();
-  /*
-  static bool is_data_reco{true};  // default to data
-  static bool is_data_reco_set{false};  // default to data
-  if(!is_data_reco_set){
-    recoConsts* rc = recoConsts::instance(); 
-    if(rc->FlagExist("CDB_GLOBALTAG"))
-      {
-	if(rc->get_StringFlag("CDB_GLOBALTAG").find("MDC") != std::string::npos)
-	  {
-	    is_data_reco = false;
-	  }
-      }
-    is_data_reco_set = true;
-  }
-  */
-  int layer = TrkrDefs::getLayer(key);
+
+  const int layer = TrkrDefs::getLayer(key);
+  const auto trkrId = TrkrDefs::getTrkrId(key);
 
   double phierror = cluster->getRPhiError();
   double zerror = cluster->getZError();
 
-  if(is_data_reco==false){
-    if (TrkrDefs::getTrkrId(key) == TrkrDefs::tpcId)
-      {
-	if (layer == 7 || layer == 22 || layer == 23 || layer == 38 || layer == 39)
-	  {
-	    phierror *= 4;
-	    zerror *= 4;
-	  }
-	if (cluster->getEdge() >= 3)
-	  {
-	    phierror *= 4;
-	  }
-	if (cluster->getOverlap() >= 2)
-	  {
-	    phierror *= 2;
-	  }
-	if (cluster->getPhiSize() == 1)
-	  {
-	    phierror *= 10;
-	  }
-	if (cluster->getPhiSize() >= 5)
-	  {
-	    phierror *= 10;
-	  }
-	
-	phierror = std::min(phierror, 0.1);
-	if (phierror < 0.0005)
-	  {
-	    phierror = 0.1;
-	  }
-      }
-  }else{
-    
-    if (TrkrDefs::getTrkrId(key) == TrkrDefs::tpcId)
-      {
-	if (layer == 7 || layer == 22 || layer == 23 || layer == 38 || layer == 39 || layer == 54)
-	  {
-	    phierror *= 4;
-	    zerror *= 4;
-	  }
-	if (cluster->getEdge() >= 3)
-	  {
-	    phierror *= 4;
-	  }
-	if (cluster->getOverlap() >= 2)
-	  {
-	    phierror *= 2;
-	  }
-	if(layer>=7&&layer<(7+48)){
-	  //Set phi error
-	  if (cluster->getPhiSize() == 1)
-	    {
-	      phierror *= 1.0;
-	    }
-	  if (cluster->getPhiSize() == 2)
-	    {
-	      phierror*=3.15;
-	    }
-	  if (cluster->getPhiSize() == 3)
-	    {
-	  phierror *=3.5;
-	    }
-	  if (cluster->getPhiSize() >3)
-	    {
-	      phierror *= 4;
-	    }
-	  //Set Z Error
-	  if (cluster->getZSize() == 1){
-	    zerror*=1.0;
-	  }
-	  if (cluster->getZSize() == 2){
-	    if(layer>=7&&layer<(7+16)){
-	      zerror*=7;
-	    }
-	    if(layer>=(7+16)&&layer<(7+32)){
-	      zerror*=4.5;
-	    }
-	    if(layer>=(7+32)&&layer<(7+48)){
-	      zerror*=4.5;
-	    }
-	    
-	  }
-	  if ((cluster->getZSize() == 3) || (cluster->getZSize() == 4)){
-	    if(layer>=7&&layer<(7+16)){
-	      zerror*=7;
-	    }
-	    if(layer>=(7+16)&&layer<(7+32)){
-	      zerror*=5;
-	    }
-	    if(layer>=(7+32)&&layer<(7+48)){
-	      zerror*=5;
-	    }
-	    //	zerror*=6;
-	  }
-	  if (cluster->getZSize() >=5){
-	    if(layer>=7&&layer<(7+16)){
-	      zerror*=20;
-	    }
-	    if(layer>=(7+16)&&layer<(7+32)){
-	      zerror*=6;
-	    }
-	    if(layer>=(7+32)&&layer<(7+48)){
-	      zerror*=7;
-	    }
-	  }
-	  /*
-	  static TF1 ftpcR1("ftpcR1", "pol2", 0, 60);
-	  ftpcR1.SetParameter(0, 3.206);
-	  ftpcR1.SetParameter(1, -0.252);
-	  ftpcR1.SetParameter(2, 0.007);
-	  
-	  static TF1 ftpcR2("ftpcR2", "pol2", 0, 60);
-	  ftpcR2.SetParameter(0, 4.48);
-	  ftpcR2.SetParameter(1, -0.226);
-	  ftpcR2.SetParameter(2, 0.00362);
-	  
-	  static TF1 ftpcR3("ftpcR3", "pol2", 0, 60);
-	  ftpcR3.SetParameter(0, 14.8112);
-	  ftpcR3.SetParameter(1, -0.577);
-	  ftpcR3.SetParameter(2, 0.00605);
-	  
-	  if(layer>=7&&layer<(7+16)){
-	    phierror*= ftpcR1.Eval(layer);
-	  }
-	  if(layer>=(7+16)&&layer<(7+32)){
-	    phierror*= ftpcR2.Eval(layer);
-	  }
-	  if(layer>=(7+32)&&layer<(7+48)){
-	    phierror*= ftpcR3.Eval(layer);
-	  }
-	  ftpcR2.SetParameter(0, 5.593);
-	  ftpcR2.SetParameter(1, -0.2458);
-	  ftpcR2.SetParameter(2, 0.00333455);
-	  
-	  ftpcR3.SetParameter(0, 5.6964);
-	  ftpcR3.SetParameter(1, -0.21338);
-	  ftpcR3.SetParameter(2, 0.002502);
-	  
-	  if(layer>=(7+16)&&layer<(7+32)){
-	    zerror*= ftpcR2.Eval(layer);
-	  }
-	  if(layer>=(7+32)&&layer<(7+48)){
-	    zerror*= ftpcR3.Eval(layer);
-	    }
-	  */
-	  
-	  // Inline pol2 evaluation: p0 + p1*x + p2*x^2
-	  auto pol2 = [](double x, double p0, double p1, double p2) {
-	    return p0 + p1 * x + p2 * x * x;
-	  };
-	  
-	  if(layer>=7&&layer<(7+16)){
-	    phierror *= pol2(layer, 3.206, -0.252, 0.007);
-	  }
-	  if(layer>=(7+16)&&layer<(7+32)){
-	    phierror *= pol2(layer, 4.48, -0.226, 0.00362);
-	  }
-	  if(layer>=(7+32)&&layer<(7+48)){
-	    phierror *= pol2(layer, 14.8112, -0.577, 0.00605);
-	  }
-	  
-	  if(layer>=(7+16)&&layer<(7+32)){
-	    zerror *= pol2(layer, 5.593, -0.2458, 0.00333455);
-	  }
-	  if(layer>=(7+32)&&layer<(7+48)){
-	    zerror *= pol2(layer, 5.6964, -0.21338, 0.002502);
-	  }
-	}
-	if (cluster->getPhiSize() >= 5)
-	  {
-	    phierror *= 10;
-	  }
-      }
-    
-    if (TrkrDefs::getTrkrId(key) == TrkrDefs::mvtxId){
-      phierror*=2;
-      zerror*=2;
-
-    }
-    
-    if (TrkrDefs::getTrkrId(key) == TrkrDefs::inttId){
-      phierror*=9;
-      if (cluster->getPhiSize() == 1){
-	phierror *= 1.25;
-      }
-      if (cluster->getPhiSize() == 2){
-	phierror *= 2.25;
-      }
-      if((layer==3)||(layer==4)){
-	phierror*=0.8;
-      }
-      if((layer==5)||(layer==6)){
-	phierror*=1.2;
-      }
-    }
-    
-    if (TrkrDefs::getTrkrId(key) == TrkrDefs::micromegasId){
-      if(layer==55){
-	/*
-	phierror*=5.4;
-	phierror*=4.6;
-	phierror*=3.0;
-	zerror*=0.82;
-	*/
-	phierror = 0.0289;
-      }
-      
-      if(layer==56){
-	/*
-	phierror*=0.9;
-	phierror*=0.95;
-	zerror*=4.5;
-	zerror*=3.4;
-	*/
-	zerror = 0.577;
-      }
-
+  if (!is_data_reco)
+  {
+    if (trkrId == TrkrDefs::tpcId)
+    {
+      applyTpcMdcCorrections(cluster, layer, phierror, zerror);
     }
   }
+  else
+  {
+    switch (trkrId)
+    {
+    case TrkrDefs::tpcId:
+      applyTpcDataCorrections(cluster, layer, phierror, zerror);
+      break;
+
+    case TrkrDefs::micromegasId:
+      if (layer == 55)
+      {
+        phierror = 0.0289;
+      }
+      if (layer == 56)
+      {
+        zerror = 0.577;
+      }
+      break;
+
+    default:
+      // MVTX and INTT have no data-reco modifications
+      break;
+    }
+  }
+
+  // Per-layer calibration applies to both modes
+  phierror *= layerScale(kTpcPhiLayerScale, layer);
+  zerror *= layerScale(kTpcZLayerScale, layer);
 
   return std::make_pair(square(phierror), square(zerror));
 }
