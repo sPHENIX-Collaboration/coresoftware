@@ -177,6 +177,8 @@ int PHGarfieldForwardTransport::InitializeForwardTransport(PHCompositeNode* topN
   // The standalone forward-map generator pins its field model and geometry
   // without an event node tree. Gas is resolved independently below; avoid
   // adding unrelated reconstruction CDB inputs to this configuration.
+  // The forward field has no static map yet: keep it on the EField3D maps.
+  m_useSecondOrderCorrections = false;
   if (inputs.use_run_dependent_inputs && !LoadCDBInputs(topNode))
   {
     std::cout << PHWHERE << " Failed to load PHGarfield CDB inputs"

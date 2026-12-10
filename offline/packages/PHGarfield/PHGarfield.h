@@ -541,6 +541,7 @@ class PHGarfield : public SubsysReco
   std::array<double, 48> radii{};  // Radius on each layer just for test purposes...need to be cm!
 
   bool m_useSecondOrderCorrections{true};
+  bool m_secondOrderActive{false};
   std::array<std::string, 2> m_staticElectricFieldMap3D{};
   bool m_staticElectricFieldMap3DOverride{false};
   double m_staticFieldScale{1.0};

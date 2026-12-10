@@ -70,10 +70,10 @@ namespace
   constexpr const char* CdbEField3DSide1 = "Tpc_PolySeeding_EField3D_Side1";
   constexpr const char* CdbModuleFrames3DSide0 = "Tpc_PolySeeding_ModuleFrames3D_Side0";
   constexpr const char* CdbModuleFrames3DSide1 = "Tpc_PolySeeding_ModuleFrames3D_Side1";
-  constexpr const char* CdbEField3DV2Side0 = "Tpc_PolySeeding_EField3D_v2_Side0";
-  constexpr const char* CdbEField3DV2Side1 = "Tpc_PolySeeding_EField3D_v2_Side1";
-  constexpr const char* CdbStaticEField3DSide0 = "Tpc_PolySeeding_StaticEField3D_Side0";
-  constexpr const char* CdbStaticEField3DSide1 = "Tpc_PolySeeding_StaticEField3D_Side1";
+  constexpr const char *CdbEField3DV2Side0 = "Tpc_PolySeeding_EField3D_v2_Side0";
+  constexpr const char *CdbEField3DV2Side1 = "Tpc_PolySeeding_EField3D_v2_Side1";
+  constexpr const char *CdbStaticEField3DSide0 = "Tpc_PolySeeding_StaticEField3D_Side0";
+  constexpr const char *CdbStaticEField3DSide1 = "Tpc_PolySeeding_StaticEField3D_Side1";
   constexpr const char* CdbKEff = "Tpc_PolyClusterizer_kEff";
   constexpr const char* CdbCMFieldFactor = "Tpc_PolyClusterizer_CMFieldVcm_keff";
   constexpr const char* CdbDeltaT0 = "Tpc_PolyClusterizer_CMFieldVcm_dt0";
@@ -200,6 +200,16 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
   // run-by-run t0 / drift-velocity corrections were derived together, so they are used only
   // as a set, when the four map payloads exist. Otherwise the EField3D maps are used, the
   // static field is off and the t0 / drift-velocity corrections follow SetUseCDBDriftCorrections.
+  // Reset what a previous run selected automatically; manual settings are kept.
+  m_secondOrderActive = false;
+  if (!m_staticElectricFieldMap3DOverride)
+  {
+    m_staticElectricFieldMap3D = {};
+  }
+  if (!m_useCDBDriftCorrectionsOverride)
+  {
+    m_useCDBDriftCorrections = false;
+  }
   bool secondOrder = false;
   if (m_useSecondOrderCorrections && !spaceChargeOff && !m_electricFieldMapOverride && !m_use2DElectricFieldMap &&
       !m_electricFieldMap3DOverride[0] && !m_electricFieldMap3DOverride[1] && !m_staticElectricFieldMap3DOverride)
@@ -211,6 +221,7 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
     {
       m_electricFieldMap3D = {{urls[0], urls[1]}};
       m_staticElectricFieldMap3D = {{urls[2], urls[3]}};
+      m_secondOrderActive = true;
       if (!m_useCDBDriftCorrectionsOverride)
       {
         m_useCDBDriftCorrections = true;
@@ -555,6 +566,15 @@ void PHGarfield::ConfigurePTCorrectedField(PHCompositeNode* topNode)
 
 void PHGarfield::ConfigureRunDriftCorrections()
 {
+  // Start each run from the defaults, so a missing payload never keeps the previous run's values.
+  if (!m_cmFieldFactorOverride)
+  {
+    m_cmFieldFactor = {{1.0, 1.0}};
+  }
+  if (!m_deltaT0Override)
+  {
+    m_deltaT0Tbins = {{0.0, 0.0}};
+  }
   if (m_useCDBDriftCorrections)
   {
     auto read_pair = [this](const char* payload, const char* key0, const char* key1,
@@ -668,6 +688,10 @@ int PHGarfield::InitRun(PHCompositeNode* topNode)
       std::cout << PHWHERE << " Failed to load side " << side
                 << " 3D electric-field correction map: "
                 << m_electricFieldMap3D[side] << std::endl;
+      if (m_secondOrderActive)
+      {
+        return Fun4AllReturnCodes::ABORTRUN;  // never run with a partial second-order set
+      }
     }
   }
 
@@ -693,9 +717,11 @@ int PHGarfield::InitRun(PHCompositeNode* topNode)
 
   for (std::size_t side = 0; side < 2; ++side)
   {
-    if (!m_staticElectricFieldMap3D[side].empty())
+    ClearStaticElectricFieldCorrections3D(side);
+    if (!m_staticElectricFieldMap3D[side].empty() &&
+        !LoadStaticElectricFieldCorrections3D(m_staticElectricFieldMap3D[side], side) && m_secondOrderActive)
     {
-      LoadStaticElectricFieldCorrections3D(m_staticElectricFieldMap3D[side], side);
+      return Fun4AllReturnCodes::ABORTRUN;  // never run with a partial second-order set
     }
   }
 
@@ -1742,8 +1768,9 @@ void PHGarfield::ClearFrameElectricFieldCorrections3D(const std::size_t side)
   m_frameField3DIsCylindrical[side] = false;
 }
 
-bool PHGarfield::LoadStaticElectricFieldCorrections3D(const std::string& filename, const std::size_t side)
+bool PHGarfield::LoadStaticElectricFieldCorrections3D(const std::string &filename, const std::size_t side)
 {
+  ClearStaticElectricFieldCorrections3D(side);
   std::unique_ptr<TFile> input(TFile::Open(filename.c_str(), "READ"));
   if (!input || input->IsZombie())
   {
@@ -1756,32 +1783,37 @@ bool PHGarfield::LoadStaticElectricFieldCorrections3D(const std::string& filenam
                                                ? std::array<std::string, 3>{{"hEr", "hEphi", "hEz"}}
                                                : std::array<std::string, 3>{{"Field3D/hEx", "Field3D/hEy", "Field3D/hEz"}};
   // Reads one set of three components; returns false if the set is incomplete.
-  const auto read = [&](const std::string& suffix, std::array<TH3*, 3>& to)
+  const auto read = [&](const std::string &suffix, std::array<TH3 *, 3> &to)
   {
     for (std::size_t i = 0; i < to.size(); ++i)
     {
-      auto* h = dynamic_cast<TH3*>(input->Get((names[i] + suffix).c_str()));
-      if (!h)
+      auto *h = dynamic_cast<TH3 *>(input->Get((names[i] + suffix).c_str()));
+      // phi must be in radians over 2*pi, as for the other 3D maps
+      if (!h || std::abs(h->GetYaxis()->GetXmax() - h->GetYaxis()->GetXmin() - 2.0 * std::numbers::pi) > 1.0e-3)
       {
         return false;
       }
-      to[i] = dynamic_cast<TH3*>(h->Clone(("PHGarfield_static" + suffix + "_" + std::to_string(i) + "_side" + std::to_string(side)).c_str()));
+      to[i] = dynamic_cast<TH3 *>(h->Clone(("PHGarfield_static" + suffix + "_" + std::to_string(i) + "_side" + std::to_string(side)).c_str()));
+      if (!to[i])
+      {
+        return false;
+      }
       to[i]->SetDirectory(nullptr);
     }
     return true;
   };
 
-  ClearStaticElectricFieldCorrections3D(side);
   if (!read("", m_staticField3DCorrection[side]))
   {
-    std::cout << PHWHERE << " Missing hEr,hEphi,hEz or Field3D/hEx,hEy,hEz in " << filename << std::endl;
+    std::cout << PHWHERE << " Missing or invalid (phi must span 2*pi rad) hEr,hEphi,hEz or Field3D/hEx,hEy,hEz in "
+              << filename << std::endl;
     ClearStaticElectricFieldCorrections3D(side);
     return false;
   }
   const bool hasKeff = read("_keff", m_staticKeffField3DCorrection[side]);
   if (!hasKeff)
   {
-    for (TH3*& h : m_staticKeffField3DCorrection[side])
+    for (TH3 *&h : m_staticKeffField3DCorrection[side])
     {
       delete h;
       h = nullptr;
@@ -1797,9 +1829,9 @@ bool PHGarfield::LoadStaticElectricFieldCorrections3D(const std::string& filenam
 
 void PHGarfield::ClearStaticElectricFieldCorrections3D(const std::size_t side)
 {
-  for (auto* set : {&m_staticField3DCorrection[side], &m_staticKeffField3DCorrection[side]})
+  for (auto *set : {&m_staticField3DCorrection[side], &m_staticKeffField3DCorrection[side]})
   {
-    for (TH3*& h : *set)
+    for (TH3 *&h : *set)
     {
       delete h;
       h = nullptr;
@@ -1811,13 +1843,13 @@ void PHGarfield::ClearStaticElectricFieldCorrections3D(const std::size_t side)
 void PHGarfield::AddStaticElectricFieldCorrections(const double r_cm,
                                                    const double phi_rad,
                                                    const double z_cm,
-                                                   double& ex_vcm,
-                                                   double& ey_vcm,
-                                                   double& ez_vcm) const
+                                                   double &ex_vcm,
+                                                   double &ey_vcm,
+                                                   double &ez_vcm) const
 {
   const std::size_t side = z_cm < 0.0 ? 0 : 1;
   const double abs_z_cm = std::abs(z_cm);
-  const auto add = [&](const std::array<TH3*, 3>& set, const double scale)
+  const auto add = [&](const std::array<TH3 *, 3> &set, const double scale)
   {
     if (scale == 0.0 || !set[0])
     {
