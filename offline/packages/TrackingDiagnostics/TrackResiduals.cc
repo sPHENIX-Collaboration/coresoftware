@@ -1343,7 +1343,7 @@ void TrackResiduals::fillClusterBranchesKF(TrkrDefs::cluskey ckey, SvtxTrack* tr
     }
 
     const auto actscov =
-        transformer.rotateSvtxTrackCovToActs(state);
+        transformer.rotateSvtxTrackCovToActs(state, track->get_charge());
 
     m_statelx.push_back(stateloc(0));
     m_statelz.push_back(stateloc(1));
