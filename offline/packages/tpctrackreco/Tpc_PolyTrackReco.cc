@@ -59,8 +59,6 @@ int Tpc_PolyTrackReco::InitRun(PHCompositeNode* topNode)
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
-  std::cout << "I'm running with the phi_size cut!" << std::endl;
-
   m_event = 0;
   return Fun4AllReturnCodes::EVENT_OK;
 }

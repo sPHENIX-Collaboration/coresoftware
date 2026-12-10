@@ -110,6 +110,54 @@ namespace
     }
     return static_cast<double>(sample) / static_cast<double>(Tpc_PolyClusterizer::NPhiSamples - 1U);
   }
+
+  /// Convert a reverse-drift polyline into r(|z|), ascending in |z|.
+  /// Returns false if the polyline is too short or not strictly monotonic.
+  bool resample_drift(const TPolyLine3D* poly,
+                      std::vector<double>& zs,
+                      std::vector<double>& rs)
+  {
+    if (!poly) { return false; }
+    const int N = poly->GetN();
+    if (N < 2) { return false; } // the start point is always kept, so N==1 is possible
+    const float* p = poly->GetP();
+    if (!p) { return false; }
+
+    zs.resize(static_cast<std::size_t>(N));
+    rs.resize(static_cast<std::size_t>(N));
+    for (int i = 0; i < N; ++i)
+    {
+      zs[i] = std::abs(static_cast<double>(p[3 * i + 2]));
+      rs[i] = std::hypot(static_cast<double>(p[3 * i]),
+                         static_cast<double>(p[3 * i + 1]));
+    }
+    std::reverse(zs.begin(), zs.end());
+    std::reverse(rs.begin(), rs.end());
+
+    // strictly increasing: required by upper_bound, and guarantees a non-zero denominator
+    for (std::size_t i = 1; i < zs.size(); ++i)
+    {
+      if (zs[i] <= zs[i - 1]) { return false; }
+    }
+    return true;
+  }
+
+  /// Linear interpolation of r at |z| = zq; NaN if zq lies outside the sampled range.
+  double interpolate_radius(const std::vector<double>& zs,
+                            const std::vector<double>& rs,
+                            const double zq)
+  {
+    if (zq < zs.front() || zq > zs.back())
+    {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    const auto it = std::upper_bound(zs.begin(), zs.end(), zq);
+    std::size_t j = static_cast<std::size_t>(std::distance(zs.begin(), it));
+    if (j == 0) { j = 1; }
+    if (j >= zs.size()) { j = zs.size() - 1; }
+    const double t = (zq - zs[j - 1]) / (zs[j] - zs[j - 1]);
+    return rs[j - 1] + t * (rs[j] - rs[j - 1]);
+  }
 }  // namespace
 
 Tpc_PolyClusterizer::Tpc_PolyClusterizer(const std::string& name)
@@ -293,17 +341,20 @@ int Tpc_PolyClusterizer::InitRun(PHCompositeNode* topNode)
       std::cout << "::InitRun Using gain calibration factors from CDB" << std::endl;
       std::string gaincalib = CDBInterface::instance()->getUrl(gaincalibname);
       gain_cdbttree = new CDBTTree(gaincalib);
+      if(!gain_cdbttree)
+	{
+	  std::cerr << Name() << "::InitRun - failed to load gain calibration map from CDB" << std::endl;
+	  return Fun4AllReturnCodes::ABORTRUN;
+	}
     }
 
-  Cluster_dx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
-
-  Cluster_dx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
-  if (!Cluster_dx)
+  m_clusterdx = findNode::getClass<TpcClusterdxMap>(topNode, m_ClusterdxMapName);
+  if (!m_clusterdx)
     {
       std::cerr << Name() << "::InitRun - no " << m_ClusterdxMapName << " node" << std::endl;
       return Fun4AllReturnCodes::ABORTRUN;
     }
-  std::cout << Name() << "::InitRun - Cluster_dx=" << static_cast<void*>(Cluster_dx) << std::endl;
+  std::cout << Name() << "::InitRun - m_clusterdx=" << static_cast<void*>(m_clusterdx) << std::endl;
 
   delete m_idealPadMap;
   m_idealPadMap = new IdealPadMap();
@@ -743,14 +794,6 @@ unsigned int Tpc_PolyClusterizer::drift_lookup_index(const unsigned int layer_in
   return (((layer_index * NSides + side) * NSectors + sector) * NPhiSamples + sample);
 }
 
-unsigned int Tpc_PolyClusterizer::dx_index(const unsigned int layer_index,
-                                                     const unsigned int side,
-                                                     const unsigned int sector,
-						     const unsigned int z)
-{
-  return ((layer_index * NSides + side) * NSectors + sector) * nZBins + z;
-}
-
 bool Tpc_PolyClusterizer::build_drift_lookup()
 {
   if (!m_idealPadMap || !m_garfield)
@@ -898,89 +941,31 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
 
           const double phi = phi_local_dx;
 
-	  const double x0_in = r_in * std::cos(phi);
-          const double y0_in = r_in * std::sin(phi);
-	  TPolyLine3D* drift_in = m_garfield->ReverseDrift(x0_in, y0_in, z0, m_reverseDriftStepNs);
-
-	  const double x0_out = r_out * std::cos(phi);
-          const double y0_out = r_out * std::sin(phi);
-	  TPolyLine3D* drift_out = m_garfield->ReverseDrift(x0_out, y0_out, z0, m_reverseDriftStepNs);
-
-	  if (!drift_in || drift_in->GetN() <= 0)
-          {
-            delete drift_in;
-            std::cerr << Name() << "::build_drift_lookup - ReverseDrift of inner layer radius failed for layer " << layer
-                      << " side " << side << " sector " << sector << std::endl;
-            return false;
-          }
-
-	  if (!drift_out || drift_out->GetN() <= 0)
-          {
-            delete drift_out;
-            std::cerr << Name() << "::build_drift_lookup - ReverseDrift of outer layer radius failed for layer " << layer
-                      << " side " << side << " sector " << sector << std::endl;
-            return false;
-          }
-
-	  const int npoints_in = drift_in->GetN();
-          const Float_t* xyz_in = drift_in->GetP();
-
-	  const int npoints_out = drift_out->GetN();
-          const Float_t* xyz_out = drift_out->GetP();
-
-	  if (!xyz_in || npoints_in <= 0)
-          {
-            delete drift_in;
-            std::cerr << Name() << "::build_drift_lookup - empty drift points of inner layer for layer " << layer
-                      << " side " << side << " sector " << sector << std::endl;
-            return false;
-          }
-
-	  if (!xyz_out || npoints_out <= 0)
-          {
-            delete drift_out;
-            std::cerr << Name() << "::build_drift_lookup - empty drift points of outer layer for layer " << layer
-                      << " side " << side << " sector " << sector << std::endl;
-            return false;
-          }
-
-	  const int N_in = drift_in->GetN();
-	  const float* p_in = drift_in->GetP();
-	  std::vector<double> zs_in(N_in), rs_in(N_in);
-	  for (int i = 0; i < N_in; ++i)
-	    {
-	      zs_in[i] = std::abs(static_cast<double>(p_in[3 * i + 2]));
-	      rs_in[i] = std::hypot(static_cast<double>(p_in[3 * i + 0]),static_cast<double>(p_in[3 * i + 1]));
-	    }
-	  std::reverse(zs_in.begin(), zs_in.end());
-	  std::reverse(rs_in.begin(), rs_in.end());
-
-	  const int N_out = drift_out->GetN();
-	  const float* p_out = drift_out->GetP();
-	  std::vector<double> zs_out(N_out), rs_out(N_out);
-	  for (int i = 0; i < N_out; ++i)
-	    {
-	      zs_out[i] = std::abs(static_cast<double>(p_out[3 * i + 2]));
-	      rs_out[i] = std::hypot(static_cast<double>(p_out[3 * i + 0]),static_cast<double>(p_out[3 * i + 1]));
-	    }
-	  std::reverse(zs_out.begin(), zs_out.end());
-	  std::reverse(rs_out.begin(), rs_out.end());
+          PHGarfield::ReverseDriftStatus st_in  = PHGarfield::ReverseDriftStatus::Running;
+          PHGarfield::ReverseDriftStatus st_out = PHGarfield::ReverseDriftStatus::Running;
 	  
-	  for (unsigned int zbin = 0; zbin < TpcClusterdxMap::NZBins; ++zbin)
+          std::unique_ptr<TPolyLine3D> drift_in(m_garfield->ReverseDrift(r_in * std::cos(phi), r_in * std::sin(phi), z0,m_reverseDriftStepNs, &st_in, m_reverseDriftSubsteps));
+          std::unique_ptr<TPolyLine3D> drift_out(m_garfield->ReverseDrift(r_out * std::cos(phi), r_out * std::sin(phi), z0,m_reverseDriftStepNs, &st_out, m_reverseDriftSubsteps));
+
+          std::vector<double> zs_in, rs_in, zs_out, rs_out;
+          if (st_in  != PHGarfield::ReverseDriftStatus::CentralMembrane ||
+              st_out != PHGarfield::ReverseDriftStatus::CentralMembrane ||
+              !resample_drift(drift_in.get(),  zs_in,  rs_in) ||
+              !resample_drift(drift_out.get(), zs_out, rs_out))
 	    {
-	      const double zq = TpcClusterdxMap::z_for_bin(zbin);
-	      const auto it_in = std::upper_bound(zs_in.begin(), zs_in.end(), zq);
-	      const auto it_out = std::upper_bound(zs_out.begin(), zs_out.end(), zq);
-	      size_t j_in = static_cast<size_t>(std::distance(zs_in.begin(), it_in));
-	      size_t j_out = static_cast<size_t>(std::distance(zs_out.begin(), it_out));
-	      if (j_in == 0) j_in = 1;
-	      if (j_in >= zs_in.size()) j_in = zs_in.size() - 1;
-	      if (j_out == 0) j_out = 1;
-	      if (j_out >= zs_out.size()) j_out = zs_out.size() - 1;
-	      const double t_in = (zq - zs_in[j_in - 1]) / (zs_in[j_in] - zs_in[j_in - 1]);
-	      const double t_out = (zq - zs_out[j_out - 1]) / (zs_out[j_out] - zs_out[j_out - 1]);
-	      double rIn = rs_in[j_in - 1] + t_in * (rs_in[j_in] - rs_in[j_in - 1]);
-	      double rOut = rs_out[j_out - 1] + t_out * (rs_out[j_out] - rs_out[j_out - 1]);
+	      std::cerr << Name() << "::build_drift_lookup - dx drift failed, layer " << layer
+			<< " side " << side << " sector " << sector
+			<< " status " << static_cast<int>(st_in)
+			<< "/" << static_cast<int>(st_out) << std::endl;
+	      continue;   // leave these cells empty; get_dx returns NaN and calc_dedx skips them
+          }
+
+          for (unsigned int zbin = 0; zbin < TpcClusterdxMap::NZBins; ++zbin)
+	    {
+	      const double zq   = TpcClusterdxMap::z_for_bin(zbin);
+	      const double rIn  = interpolate_radius(zs_in,  rs_in,  zq);
+	      const double rOut = interpolate_radius(zs_out, rs_out, zq);
+	      if (!std::isfinite(rIn) || !std::isfinite(rOut)) { continue; }
 	      Cluster_dx->set_dx(layer, side, sector, zbin, rOut - rIn);
 	    }
 	  delete drift_in;
@@ -1589,8 +1574,9 @@ int Tpc_PolyClusterizer::process_event(PHCompositeNode* topNode)
 
           const ClusterParameters params = make_cluster_parameters(points, centroid, static_cast<int>(points.front().side));
 
-	  int zpoints = 40;
-	  int zbin = (zpoints*centroid.z)/200+zpoints/2;
+	  constexpr int zpoints = 40;
+	  constexpr double zrange = 100.0; // gain map covers [-100, +100] cm
+	  const int zbin = std::clamp(static_cast<int>(std::floor((centroid.z + zrange) * zpoints / (2.0 * zrange))),0, zpoints - 1);
 	  
 	  std::string varname = std::format("sec{}layer{}zbin{}",sector,centroid.layer-7,zbin);
 

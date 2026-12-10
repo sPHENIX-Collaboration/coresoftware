@@ -16,7 +16,7 @@ class TpcClusterdxMap : public PHObject
   static constexpr unsigned int NLayersPerRegion = 16;
   static constexpr unsigned int NSides           = 2;
   static constexpr unsigned int NSectors         = 12;
-  static constexpr unsigned int NZBins           = 206;
+  static constexpr unsigned int NZBins           = 205;
   static constexpr double ZMin      = 0.25;
   static constexpr double ZBinWidth = 0.5;
   static constexpr double ZMax      = ZMin + NZBins * ZBinWidth;   // 103.0
