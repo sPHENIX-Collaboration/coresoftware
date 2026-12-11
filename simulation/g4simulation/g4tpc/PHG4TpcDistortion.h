@@ -11,6 +11,10 @@
 #ifndef G4TPC_PHG4TPCDISTORTION_H
 #define G4TPC_PHG4TPCDISTORTION_H
 
+#include "PHG4TpcGarfieldTransport.h"
+
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -22,8 +26,25 @@ class TTree;
 class PHG4TpcDistortion
 {
  public:
+  enum class ApplicationMode
+  {
+    LegacyDisplacement,
+    GarfieldFullTransport
+  };
+
+  using ReachCellClass = PHG4TpcGarfieldTransport::ReachCellClass;
+  using GarfieldTransportQueryStatus = PHG4TpcGarfieldTransport::GarfieldTransportQueryStatus;
+  using NonCertifiedCellPolicy = PHG4TpcGarfieldTransport::NonCertifiedCellPolicy;
+  using GarfieldTransportSample = PHG4TpcGarfieldTransport::GarfieldTransportSample;
+  using GarfieldCompactReadLimits = PHG4TpcGarfieldTransport::GarfieldCompactReadLimits;
+  using GarfieldLutMetadata = PHG4TpcGarfieldTransport::GarfieldLutMetadata;
   //! constructor
-  explicit PHG4TpcDistortion() = default;
+  PHG4TpcDistortion();
+  ~PHG4TpcDistortion();
+  PHG4TpcDistortion(const PHG4TpcDistortion &) = delete;
+  PHG4TpcDistortion &operator=(const PHG4TpcDistortion &) = delete;
+  PHG4TpcDistortion(PHG4TpcDistortion &&) noexcept;
+  PHG4TpcDistortion &operator=(PHG4TpcDistortion &&) noexcept;
 
   //!@name accessors
   //@{
@@ -48,6 +69,38 @@ class PHG4TpcDistortion
 
   // The ReachesReadout serves as a fourth axis in the distortion histogram
   double get_reaches_readout(double r, double phi, double z) const;
+
+  //! Atomically sample a full deterministic Garfield transport LUT while
+  //! distinguishing physical source coordinates outside the drift volume from
+  //! invalid configuration or LUT contents.
+  GarfieldTransportQueryStatus query_garfield_transport(
+      double r,
+      double phi,
+      double z,
+      GarfieldTransportSample &sample) const;
+
+  //! Convenience boolean query. False combines an outside-volume
+  //! source with an invalid query; callers that need to distinguish them must
+  //! use query_garfield_transport.
+  bool get_garfield_transport(double r,
+                              double phi,
+                              double z,
+                              GarfieldTransportSample &sample) const;
+
+  ApplicationMode application_mode() const
+  {
+    return m_application_mode;
+  }
+
+  const GarfieldLutMetadata &garfield_lut_metadata() const
+  {
+    return m_garfieldTransport.garfield_lut_metadata();
+  }
+
+  bool is_initialized() const
+  {
+    return m_initialized;
+  }
 
   //! Gets the verbosity of this module.
   int Verbosity() const
@@ -95,6 +148,30 @@ class PHG4TpcDistortion
     m_phi_hist_in_radians = flag;
   }
 
+  void set_application_mode(ApplicationMode mode)
+  {
+    m_application_mode = mode;
+  }
+
+  using BoundaryFallbackStats = PHG4TpcGarfieldTransport::BoundaryFallbackStats;
+  //! Opt in before Init: under Reject, noncertified adaptive/compact leaves
+  //! use the pinned direct model. FastApproximate keeps its physical-discard
+  //! policy and uses this model only when relaxed numeric support is unavailable.
+  void set_garfield_boundary_fallback(bool value) { m_garfieldTransport.set_garfield_boundary_fallback(value); }
+  bool garfield_boundary_fallback_enabled() const { return m_garfieldTransport.garfield_boundary_fallback_enabled(); }
+  void set_garfield_noncertified_cell_policy(NonCertifiedCellPolicy value) { m_garfieldTransport.set_garfield_noncertified_cell_policy(value); }
+  NonCertifiedCellPolicy garfield_noncertified_cell_policy() const { return m_garfieldTransport.garfield_noncertified_cell_policy(); }
+  const BoundaryFallbackStats &boundary_fallback_stats() const { return m_garfieldTransport.boundary_fallback_stats(); }
+  void print_garfield_transport_summary(std::ostream &output) const { m_garfieldTransport.PrintSummary(output); }
+
+  //! Optional, explicit admission limits before Init. These bound allocations;
+  //! they neither preallocate storage nor change the transport/lookup policy.
+  //! Omitting this setter retains PHGarfieldCompactMap's default limits.
+  void set_garfield_compact_read_limits(std::uint64_t max_nodes, std::uint64_t max_corners,
+                                        std::uint64_t max_values, std::uint64_t max_bytes);
+  const GarfieldCompactReadLimits &garfield_compact_read_limits() const { return m_garfieldTransport.garfield_compact_read_limits(); }
+  bool garfield_compact_read_limits_explicit() const { return m_garfieldTransport.garfield_compact_read_limits_explicit(); }
+
   //! initialize
   void Init();
 
@@ -112,9 +189,10 @@ class PHG4TpcDistortion
  private:
   //! get distortion for a set of histogram and an input momentum distribution
   double get_distortion(char axis, double r, double phi, double z) const;
-
   //! The verbosity level. 0 means not verbose at all.
   int verbosity = 0;
+  bool m_initialized = false;
+  ApplicationMode m_application_mode{ApplicationMode::LegacyDisplacement};
 
   //! Flag controls whether to assume the phi hist units are radians or cm.
   bool m_phi_hist_in_radians = true;
@@ -130,6 +208,11 @@ class PHG4TpcDistortion
   TH3 *hDPint[2] = {nullptr, nullptr};
   TH3 *hDZint[2] = {nullptr, nullptr};
   TH3 *hReach[2] = {nullptr, nullptr};
+  //@}
+
+  //!@name full deterministic Garfield transport
+  //@{
+  PHG4TpcGarfieldTransport m_garfieldTransport;
   //@}
 
   //!@name time ordered histograms

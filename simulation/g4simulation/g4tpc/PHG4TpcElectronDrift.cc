@@ -7,6 +7,8 @@
 #include "TpcClusterBuilder.h"
 #include "TpcPrimaryIonizationModel.h"
 
+#include <tpcforwardtransport/PHGarfieldForwardMap.h>
+
 #include <trackbase/ClusHitsVerbosev1.h>
 #include <trackbase/TpcDefs.h>
 #include <trackbase/TrkrCluster.h>
@@ -37,6 +39,9 @@
 
 #include <pdbcalbase/PdbParameterMapContainer.h>
 
+#include <phfield/PHFieldConfig.h>
+#include <phfield/PHFieldUtility.h>
+
 #include <fun4all/Fun4AllReturnCodes.h>
 #include <fun4all/Fun4AllServer.h>
 #include <fun4all/SubsysReco.h>  // for SubsysReco
@@ -60,6 +65,7 @@
 #include <gsl/gsl_randist.h>
 #include <gsl/gsl_rng.h>  // for gsl_rng_alloc
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>    // for sqrt, abs, NAN
@@ -97,6 +103,8 @@ int PHG4TpcElectronDrift::Init(PHCompositeNode *topNode)
 {
   padplane->Init(topNode);
   event_num = 0;
+  m_garfield_policy_discarded_queries = 0;
+  m_garfield_policy_discarded_electrons = 0;
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
@@ -252,6 +260,13 @@ int PHG4TpcElectronDrift::InitRun(PHCompositeNode *topNode)
   const PHParameters *tpcparam = tpcparams->GetParameters(0);
   assert(tpcparam);
 
+  if (m_distortionMap &&
+      m_distortionMap->application_mode() == PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport &&
+      !check_garfield_configuration(runNode, *layergeom, *tpcparam))
+  {
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
   diffusion_long = get_double_param("diffusion_long");
   added_smear_sigma_long = get_double_param("added_smear_long");
   diffusion_trans = get_double_param("diffusion_trans");
@@ -364,6 +379,10 @@ int PHG4TpcElectronDrift::InitRun(PHCompositeNode *topNode)
   // min_time to max_time is the time window for accepting drifted electrons after the trigger
   min_time = 0.0;
   max_time = layergeom->get_max_driftlength() / layergeom->get_drift_velocity_sim() + layergeom->get_extended_readout_time();
+  if (m_distortionMap && m_distortionMap->application_mode() == PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport)
+  {
+    max_time = std::max(max_time, m_distortionMap->garfield_lut_metadata().maximum_drift_time_ns + layergeom->get_extended_readout_time());
+  }
   min_active_radius = get_double_param("min_active_radius");
   max_active_radius = get_double_param("max_active_radius");
 
@@ -383,19 +402,19 @@ int PHG4TpcElectronDrift::InitRun(PHCompositeNode *topNode)
   {
     hitmapstart = new TH2F("hitmapstart", "g4hit starting X-Y locations", 1560, -78, 78, 1560, -78, 78);
     hitmapend = new TH2F("hitmapend", "g4hit final X-Y locations", 1560, -78, 78, 1560, -78, 78);
-    hitmapstart_z = new TH2F("hitmapstart_z", "g4hit starting Z-R locations", 2000, -100, 100, 780, 0, 78);
-    hitmapend_z = new TH2F("hitmapend_z", "g4hit final Z-R locations", 2000, -100, 100, 780, 0, 78);
-    z_startmap = new TH2F("z_startmap", "g4hit starting Z vs. R locations", 2000, -100, 100, 780, 0, 78);
+    hitmapstart_z = new TH2F("hitmapstart_z", "g4hit starting Z-R locations", 2000, -tpc_length / 2.0, tpc_length / 2.0, 780, 0, 78);
+    hitmapend_z = new TH2F("hitmapend_z", "g4hit final Z-R locations", 2000, -tpc_length / 2.0, tpc_length / 2.0, 780, 0, 78);
+    z_startmap = new TH2F("z_startmap", "g4hit starting Z vs. R locations", 2000, -tpc_length / 2.0, tpc_length / 2.0, 780, 0, 78);
     deltaphi = new TH2F("deltaphi", "Total delta phi; phi (rad);#Delta phi (rad)", 600, -M_PI, M_PI, 1000, -.2, .2);
-    deltaRphinodiff = new TH2F("deltaRphinodiff", "Total delta R*phi, no diffusion; r (cm);#Delta R*phi (cm)", 600, 20, 80, 1000, -3, 5);
+    deltaRphinodiff = new TH2F("deltaRphinodiff", "Tangential displacement, no diffusion; r (cm);r_{start}#Delta phi (cm)", 600, 20, 80, 1000, -3, 5);
     deltaphivsRnodiff = new TH2F("deltaphivsRnodiff", "Total delta phi vs. R; phi (rad);#Delta phi (rad)", 600, 20, 80, 1000, -.2, .2);
-    deltaz = new TH2F("deltaz", "Total delta z; z (cm);#Delta z (cm)", 1000, 0, 100, 1000, -.5, 5);
+    deltaz = new TH2F("deltaz", "Mean time-derived delta z; z (cm);#Delta z (cm)", 1000, -tpc_length / 2.0, tpc_length / 2.0, 1000, -5, 5);
     deltaphinodiff = new TH2F("deltaphinodiff", "Total delta phi (no diffusion, only SC distortion); phi (rad);#Delta phi (rad)", 600, -M_PI, M_PI, 1000, -.2, .2);
     deltaphinodist = new TH2F("deltaphinodist", "Total delta phi (no SC distortion, only diffusion); phi (rad);#Delta phi (rad)", 600, -M_PI, M_PI, 1000, -.2, .2);
     deltar = new TH2F("deltar", "Total Delta r; r (cm);#Delta r (cm)", 580, 20, 78, 1000, -3, 5);
     deltarnodiff = new TH2F("deltarnodiff", "Delta r (no diffusion, only SC distortion); r (cm);#Delta r (cm)", 580, 20, 78, 1000, -2, 5);
     deltarnodist = new TH2F("deltarnodist", "Delta r (no SC distortion, only diffusion); r (cm);#Delta r (cm)", 580, 20, 78, 1000, -2, 5);
-    ratioElectronsRR = new TH1F("ratioElectronsRR", "Ratio of electrons reach readout vs all in acceptance", 1561, -0.0325, 1.0465);
+    ratioElectronsRR = new TH1F("ratioElectronsRR", "Fraction of generated electrons surviving transport, before timing and pad cuts", 1561, -0.0325, 1.0465);
   }
 
   if (Verbosity())
@@ -462,6 +481,98 @@ int PHG4TpcElectronDrift::InitRun(PHCompositeNode *topNode)
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
+bool PHG4TpcElectronDrift::check_garfield_configuration(
+    PHCompositeNode *runNode, const PHG4TpcGeom &geometry, const PHParameters &parameters) const
+{
+  const double reference_velocity = geometry.get_drift_velocity_sim();
+  if (!m_distortionMap->is_initialized() ||
+      !std::isfinite(m_garfield_max_nominal_time_mismatch) || m_garfield_max_nominal_time_mismatch < 0.0 ||
+      !std::isfinite(reference_velocity) || reference_velocity <= 0.0)
+  {
+    std::cerr << Name() << ": invalid forward-LUT initialization or timing configuration" << std::endl;
+    return false;
+  }
+
+  const auto &metadata = m_distortionMap->garfield_lut_metadata();
+  const double inner_radius = parameters.get_double_param("gas_inner_radius");
+  const double outer_radius = parameters.get_double_param("gas_outer_radius");
+  if (!(inner_radius > 0.0 && outer_radius > inner_radius) || metadata.zero_magnetic_field != zero_bfield)
+  {
+    std::cerr << Name() << ": invalid gas radii or mismatched zero-field setting" << std::endl;
+    return false;
+  }
+
+  struct GeometryCheck
+  {
+    const char *name;
+    double expected;
+    double actual;
+  };
+  const GeometryCheck checks[] = {
+      {"gas inner radius", metadata.gas_inner_radius_cm, inner_radius},
+      {"gas outer radius", metadata.gas_outer_radius_cm, outer_radius},
+      {"CM half-width", metadata.central_membrane_half_width_cm, geometry.get_CM_halfwidth()},
+      {"readout |z|", metadata.readout_abs_z_cm, tpc_length / 2.0},
+      {"TPC placement x", metadata.tpc_place_x_cm, geometry.get_place_x()},
+      {"TPC placement y", metadata.tpc_place_y_cm, geometry.get_place_y()},
+      {"TPC placement z", metadata.tpc_place_z_cm, geometry.get_place_z()},
+      {"TPC rotation x", metadata.tpc_rotation_x_rad, geometry.get_rot_x()},
+      {"TPC rotation y", metadata.tpc_rotation_y_rad, geometry.get_rot_y()},
+      {"TPC rotation z", metadata.tpc_rotation_z_rad, geometry.get_rot_z()},
+      {"TPC length (parameter/geometry)", parameters.get_double_param("tpc_length"), tpc_length},
+      {"CM half-width (parameter/geometry)", 0.5 * parameters.get_double_param("window_thickness"), geometry.get_CM_halfwidth()}};
+  for (const auto &check : checks)
+  {
+    if (!std::isfinite(check.expected) || !std::isfinite(check.actual) ||
+        std::abs(check.expected - check.actual) > 1.0e-6)
+    {
+      std::cerr << Name() << ": Garfield LUT geometry mismatch: " << check.name
+                << " (expected " << check.expected << ", runtime " << check.actual << ")" << std::endl;
+      return false;
+    }
+  }
+
+  const double velocity_mismatch =
+      std::abs(metadata.nominal_phg4_drift_velocity_cm_per_ns - reference_velocity) / reference_velocity;
+  if (velocity_mismatch > m_garfield_max_nominal_time_mismatch)
+  {
+    std::cerr << Name() << ": WARNING: LUT reference drift velocity "
+              << metadata.nominal_phg4_drift_velocity_cm_per_ns
+              << " cm/ns differs from simulation reference velocity " << reference_velocity
+              << " cm/ns (fractional mismatch " << velocity_mismatch
+              << ", warning threshold " << m_garfield_max_nominal_time_mismatch << ")" << std::endl;
+  }
+
+  if (metadata.zero_magnetic_field)
+  {
+    return true;
+  }
+  const auto *field = runNode ? findNode::getClass<PHFieldConfig>(runNode, PHFieldUtility::GetDSTConfigNodeName()) : nullptr;
+  if (!field || (field->get_field_config() != PHFieldConfig::Field3DCartesian && field->get_field_config() != PHFieldConfig::FieldInterpolated) ||
+      !std::isfinite(field->get_magfield_rescale()))
+  {
+    std::cerr << Name() << ": a nonzero-B Garfield LUT requires an active Cartesian or interpolated Cartesian PHField map" << std::endl;
+    return false;
+  }
+  const double scale = field->get_magfield_rescale();
+  if (std::abs(scale - metadata.magnetic_field_scale) >
+      1.0e-6 * std::max({1.0, std::abs(scale), std::abs(metadata.magnetic_field_scale)}))
+  {
+    std::cerr << Name() << ": Garfield LUT magnetic-field scale " << metadata.magnetic_field_scale
+              << " does not match the active simulation scale " << scale << std::endl;
+    return false;
+  }
+
+  const std::string digest = PHGarfieldForwardMap::PayloadMd5(field->get_filename());
+  if (digest.empty() || digest != metadata.magnetic_field_map_md5)
+  {
+    std::cerr << Name() << ": WARNING: magnetic-field payload identity could not be confirmed"
+              << " (LUT: " << metadata.magnetic_field_map << "; simulation: " << field->get_filename()
+              << "). Different files may describe equivalent fields; verify that they agree in the TPC gas volume." << std::endl;
+  }
+  return true;
+}
+
 int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
 {
   truth_track = nullptr;  // track to which truth clusters are built
@@ -474,7 +585,9 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
   }
 
   PHG4TpcGeom *layergeom = seggeo->GetLayerCellGeom(20);
-    
+  const bool use_forward_transport = m_distortionMap &&
+                                     m_distortionMap->application_mode() == PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport;
+
   if (truth_clusterer.needs_input_nodes())
   {
     truth_clusterer.set_input_nodes(truthclustercontainer, m_tGeometry,
@@ -737,6 +850,9 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
     unsigned int ionization_source = 0;
     unsigned int cluster_electrons_remaining = 0;
     double f = 0.0;
+    PHG4TpcDistortion::GarfieldTransportSample transport;
+    auto transport_status = PHG4TpcDistortion::GarfieldTransportQueryStatus::Invalid;
+    bool transport_cached = false;
     for (unsigned int i = 0;
          ionization_source < n_ionization_sources ||
          cluster_electrons_remaining > 0;
@@ -744,6 +860,7 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
     {
       if (cluster_electrons_remaining == 0)
       {
+        transport_cached = false;
         unsigned int cluster_size = 1;
         if (use_primary_clusters_for_hit)
         {
@@ -784,6 +901,47 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
         side = 1;
       }
 
+      const double radstart = std::sqrt(square(x_start) + square(y_start));
+      const double phistart = std::atan2(y_start, x_start);
+      if (use_forward_transport)
+      {
+        // Electrons in one primary cluster share the undiffused source point.
+        if (!transport_cached)
+        {
+          transport_status = m_distortionMap->query_garfield_transport(radstart, phistart, z_start, transport);
+          transport_cached = true;
+          if (transport_status == PHG4TpcDistortion::GarfieldTransportQueryStatus::DiscardedByLutPolicy)
+          {
+            ++m_garfield_policy_discarded_queries;
+          }
+        }
+        if (transport_status == PHG4TpcDistortion::GarfieldTransportQueryStatus::OutsideDriftVolume)
+        {
+          ++notReachingReadout;
+          continue;
+        }
+        if (transport_status == PHG4TpcDistortion::GarfieldTransportQueryStatus::DiscardedByLutPolicy)
+        {
+          // Every electron sharing this source is skipped, while its cached
+          // transport decision is counted only once.
+          ++m_garfield_policy_discarded_electrons;
+          ++notReachingReadout;
+          continue;
+        }
+        if (transport_status != PHG4TpcDistortion::GarfieldTransportQueryStatus::Success)
+        {
+          std::cerr << Name() << ": invalid Garfield forward-LUT query at "
+                    << radstart << ", " << phistart << ", " << z_start << std::endl;
+          return Fun4AllReturnCodes::ABORTRUN;
+        }
+        if (transport.reach != PHG4TpcDistortion::ReachCellClass::AllReach)
+        {
+          // Physical losses and unresolved mixed cells do not interpolate.
+          ++notReachingReadout;
+          continue;
+        }
+      }
+
       // The diffusion coefficient specifies the Gaussian width in each
       // transverse axis. A Gaussian radius at a random angle would give
       // x and y widths smaller by sqrt(2), with non-Gaussian distributions.
@@ -793,7 +951,9 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
       const double added_smear_x = gsl_ran_gaussian(RandomGenerator.get(), added_smear_sigma_trans);
       const double added_smear_y = gsl_ran_gaussian(RandomGenerator.get(), added_smear_sigma_trans);
 
-      const double t_path = (tpc_length / 2. - std::abs(z_start)) / layergeom->get_drift_velocity_sim();
+      const double t_path = use_forward_transport
+                                ? transport.drift_time_ns
+                                : (tpc_length / 2. - std::abs(z_start)) / layergeom->get_drift_velocity_sim();
       const double t_sigma = diffusion_long * sqrt(tpc_length / 2. - std::abs(z_start)) / layergeom->get_drift_velocity_sim();
       const double rantime =
           gsl_ran_gaussian(RandomGenerator.get(), t_sigma) +
@@ -815,23 +975,44 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
         z_final = tpc_length / 2. - t_final * layergeom->get_drift_velocity_sim();
       }
 
-      const double radstart = std::sqrt(square(x_start) + square(y_start));
-      const double phistart = std::atan2(y_start, x_start);
-      double x_final = x_start + diffusion_x + added_smear_x;  // Before space-charge distortion
-      double y_final = y_start + diffusion_y + added_smear_y;
+      double mean_x = x_start;
+      double mean_y = y_start;
+      double r_distortion = 0.0;
+      double phi_distortion = 0.0;
+      double z_distortion = 0.0;
+      if (use_forward_transport)
+      {
+        r_distortion = transport.delta_r_cm;
+        phi_distortion = transport.delta_rphi_cm / radstart;
+        const double endpoint_radius = radstart + r_distortion;
+        const double endpoint_phi = phistart + phi_distortion;
+        mean_x = endpoint_radius * std::cos(endpoint_phi);
+        mean_y = endpoint_radius * std::sin(endpoint_phi);
+        if (do_ElectronDriftQAHistos)
+        {
+          // Mean time-derived z shift, excluding creation time and diffusion.
+          const double nominal_time = (tpc_length / 2.0 - std::abs(z_start)) / layergeom->get_drift_velocity_sim();
+          z_distortion = (z_start < 0.0 ? 1.0 : -1.0) * (t_path - nominal_time) * layergeom->get_drift_velocity_sim();
+        }
+      }
 
-      double rad_final = sqrt(square(x_final) + square(y_final));
-      double phi_final = atan2(y_final, x_final);
+      // Apply the same per-electron diffusion and smearing to either mean endpoint.
+      double x_final = mean_x + diffusion_x + added_smear_x;
+      double y_final = mean_y + diffusion_y + added_smear_y;
+      double rad_final = std::sqrt(square(x_final) + square(y_final));
+      double phi_final = std::atan2(y_final, x_final);
 
       if (do_ElectronDriftQAHistos)
       {
-        z_startmap->Fill(z_start, radstart);  // map of starting location in Z vs. R
-        // Actual displacements before space-charge distortion.
-        deltaphinodist->Fill(phistart, std::remainder(phi_final - phistart, 2. * M_PI));
-        deltarnodist->Fill(radstart, rad_final - radstart);
+        z_startmap->Fill(z_start, radstart);
+        // Isolate diffusion and smearing from either distortion model.
+        const double x_diffused = x_start + diffusion_x + added_smear_x;
+        const double y_diffused = y_start + diffusion_y + added_smear_y;
+        deltaphinodist->Fill(phistart, std::remainder(std::atan2(y_diffused, x_diffused) - phistart, 2. * M_PI));
+        deltarnodist->Fill(radstart, std::sqrt(square(x_diffused) + square(y_diffused)) - radstart);
       }
 
-      if (m_distortionMap)
+      if (m_distortionMap && !use_forward_transport)
       {
         // zhangcanyu
         const double reaches = m_distortionMap->get_reaches_readout(radstart, phistart, z_start);
@@ -841,9 +1022,9 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
           continue;
         }
 
-        const double r_distortion = m_distortionMap->get_r_distortion(radstart, phistart, z_start);
-        const double phi_distortion = m_distortionMap->get_rphi_distortion(radstart, phistart, z_start) / radstart;
-        const double z_distortion = m_distortionMap->get_z_distortion(radstart, phistart, z_start);
+        r_distortion = m_distortionMap->get_r_distortion(radstart, phistart, z_start);
+        phi_distortion = m_distortionMap->get_rphi_distortion(radstart, phistart, z_start) / radstart;
+        z_distortion = m_distortionMap->get_z_distortion(radstart, phistart, z_start);
 
         rad_final += r_distortion;
         phi_final += phi_distortion;
@@ -862,25 +1043,21 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
 
         //	if(i < 1)
         //{std::cout << " electron " << i << " r_distortion " << r_distortion << " phi_distortion " << phi_distortion << " rad_final " << rad_final << " phi_final " << phi_final << " r*dphi distortion " << rad_final * phi_distortion << " z_distortion " << z_distortion << std::endl;}
+      }
 
-        if (do_ElectronDriftQAHistos)
-        {
-          const double phi_final_nodiff = phistart + phi_distortion;
-          const double rad_final_nodiff = radstart + r_distortion;
-          deltarnodiff->Fill(radstart, rad_final_nodiff - radstart);    // delta r no diffusion, just distortion
-          deltaphinodiff->Fill(phistart, phi_final_nodiff - phistart);  // delta phi no diffusion, just distortion
-          deltaphivsRnodiff->Fill(radstart, phi_final_nodiff - phistart);
-          deltaRphinodiff->Fill(radstart, rad_final_nodiff * phi_final_nodiff - radstart * phistart);
-
-          // Fill Diagnostic plots, written into ElectronDriftQA.root
-          hitmapstart->Fill(x_start, y_start);  // G4Hit starting positions
-          hitmapend->Fill(x_final, y_final);    // INcludes diffusion and distortion
-          hitmapstart_z->Fill(z_start, radstart);
-          hitmapend_z->Fill(z_final, rad_final);
-          deltar->Fill(radstart, rad_final - radstart);    // total delta r
-          deltaphi->Fill(phistart, phi_final - phistart);  // total delta phi
-          deltaz->Fill(z_start, z_distortion);             // map of distortion in Z (time)
-        }
+      if (do_ElectronDriftQAHistos && m_distortionMap)
+      {
+        deltarnodiff->Fill(radstart, r_distortion);
+        deltaphinodiff->Fill(phistart, phi_distortion);
+        deltaphivsRnodiff->Fill(radstart, phi_distortion);
+        deltaRphinodiff->Fill(radstart, radstart * phi_distortion);
+        hitmapstart->Fill(x_start, y_start);
+        hitmapend->Fill(x_final, y_final);
+        hitmapstart_z->Fill(z_start, radstart);
+        hitmapend_z->Fill(z_final, rad_final);
+        deltar->Fill(radstart, rad_final - radstart);
+        deltaphi->Fill(phistart, std::remainder(phi_final - phistart, 2.0 * M_PI));
+        deltaz->Fill(z_start, z_distortion);
       }
 
       // remove electrons outside of our acceptance. Careful though, electrons from just inside 30 cm can contribute in the 1st active layer readout, so leave a little margin
@@ -1043,6 +1220,12 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
 
 int PHG4TpcElectronDrift::End(PHCompositeNode * /*topNode*/)
 {
+  if (m_distortionMap && m_distortionMap->application_mode() == PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport)
+  {
+    m_distortionMap->print_garfield_transport_summary(std::cout);
+    std::cout << Name() << ": Garfield policy-discarded queries=" << m_garfield_policy_discarded_queries
+              << " electrons=" << m_garfield_policy_discarded_electrons << std::endl;
+  }
   if (Verbosity() > 0)
   {
     assert(m_outf);
