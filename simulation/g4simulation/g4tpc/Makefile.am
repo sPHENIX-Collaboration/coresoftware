@@ -1,7 +1,9 @@
 ##############################################
 # please add new classes/includes/everything else in alphabetical order
 
-AUTOMAKE_OPTIONS = foreign
+AUTOMAKE_OPTIONS = foreign subdir-objects
+
+EXTRA_DIST = README_GARFIELD_TRANSPORT.md
 
 AM_CXXFLAGS = `geant4-config --cflags`
 
@@ -18,6 +20,9 @@ AM_LDFLAGS = \
   -L$(OFFLINE_MAIN)/lib
 
 libg4tpc_la_LIBADD = \
+  -lPHGarfield \
+  -lTpcForwardTransport \
+  -lphfield \
   -lphool \
   -lcdbobjects \
   -lg4detectors \
@@ -35,6 +40,7 @@ pkginclude_HEADERS = \
   PHG4TpcDirectLaser.h \
   PHG4TpcDistortion.h \
   PHG4TpcElectronDrift.h \
+  PHG4TpcGarfieldTransport.h \
   PHG4TpcEndCapSubsystem.h \
   PHG4TpcPadBaselineShift.h \
   PHG4TpcPadPlane.h \
@@ -53,6 +59,7 @@ libg4tpc_la_SOURCES = \
   PHG4TpcDisplayAction.cc \
   PHG4TpcDistortion.cc \
   PHG4TpcElectronDrift.cc \
+  PHG4TpcGarfieldTransport.cc \
   PHG4TpcEndCapDetector.cc \
   PHG4TpcEndCapDisplayAction.cc \
   PHG4TpcEndCapSteppingAction.cc \
@@ -63,6 +70,13 @@ libg4tpc_la_SOURCES = \
   PHG4TpcSteppingAction.cc \
   PHG4TpcSubsystem.cc \
   TpcPrimaryIonizationModel.cc
+
+check_PROGRAMS = test_PHG4TpcGarfieldLut
+TESTS = $(check_PROGRAMS)
+
+test_PHG4TpcGarfieldLut_SOURCES = tests/test_PHG4TpcGarfieldLut.cc
+test_PHG4TpcGarfieldLut_LDADD = libg4tpc.la -lTpcForwardTransportTools -lTpcForwardTransport -lPHGarfield
+test_PHG4TpcGarfieldLut_LDFLAGS = $(AM_LDFLAGS) `root-config --libs`
 
 ################################################
 # linking tests
