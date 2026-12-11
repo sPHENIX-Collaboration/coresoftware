@@ -74,10 +74,10 @@ namespace
   //! Phi correction by phi cluster size, data reco
   double phiSizeScaleData(int phiSize)
   {
-    if (phiSize == 1) return 0.6;
-    if (phiSize == 2) return 3.15;
-    if (phiSize == 3) return 3.5;
-    if (phiSize > 3) return 4.0;
+    if (phiSize == 1){ return 0.6;}
+    if (phiSize == 2){ return 3.15;}
+    if (phiSize == 3) {return 3.5;}
+    if (phiSize > 3) {return 4.0;}
     return 1.0;
   }
 
