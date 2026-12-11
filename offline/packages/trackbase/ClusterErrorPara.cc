@@ -72,7 +72,7 @@ namespace
   }
 
   //! Phi correction by phi cluster size, data reco
-  double phiSizeScaleData(int phiSize)
+  double phiSizeScaleData(float phiSize)
   {
     if (phiSize == 1){ return 0.6;}
     if (phiSize == 2){ return 3.15;}
@@ -82,7 +82,7 @@ namespace
   }
 
   //! Z correction by z cluster size and radial band, data reco
-  double zSizeScaleData(int band, int zSize)
+  double zSizeScaleData(int band, float zSize)
   {
     if (zSize == 2)
     {
