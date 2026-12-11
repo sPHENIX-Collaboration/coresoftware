@@ -166,9 +166,13 @@ void PHG4TpcDistortion::Init()
 //__________________________________________________________________________________________________________
 void PHG4TpcDistortion::load_event(int event_num)
 {
-  if (TimeTree)
+  if (m_application_mode == ApplicationMode::LegacyDisplacement && m_do_time_ordered_distortions && TimeTree)
   {
-    int nentries = TimeTree->GetEntries();
+    const auto nentries = TimeTree->GetEntries();
+    if (nentries <= 0)
+    {
+      return;
+    }
     if (event_num > nentries)
     {
       event_num = event_num % nentries;

@@ -382,6 +382,18 @@ int PHG4TpcElectronDrift::InitRun(PHCompositeNode *topNode)
   if (m_distortionMap && m_distortionMap->application_mode() == PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport)
   {
     max_time = std::max(max_time, m_distortionMap->garfield_lut_metadata().maximum_drift_time_ns + layergeom->get_extended_readout_time());
+    // The drift cutoff is inclusive, while the pad-plane upper edge is exclusive.
+    const double first = layergeom->get_zmin();
+    const double step = layergeom->get_zstep();
+    const int bins = layergeom->get_zbins();
+    const double end = first + bins * step;
+    if (!std::isfinite(max_time) || max_time < min_time || !std::isfinite(first) || first > min_time ||
+        !std::isfinite(end) || step <= 0. || bins <= 0 || max_time >= end)
+    {
+      std::cerr << Name() << ": Garfield arrival window [" << min_time << ", " << max_time
+                << "] ns exceeds or is incompatible with pad-plane coverage [" << first << ", " << end << ") ns" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
   }
   min_active_radius = get_double_param("min_active_radius");
   max_active_radius = get_double_param("max_active_radius");
@@ -543,11 +555,23 @@ bool PHG4TpcElectronDrift::check_garfield_configuration(
               << ", warning threshold " << m_garfield_max_nominal_time_mismatch << ")" << std::endl;
   }
 
+  const auto *field = runNode ? findNode::getClass<PHFieldConfig>(runNode, PHFieldUtility::GetDSTConfigNodeName()) : nullptr;
   if (metadata.zero_magnetic_field)
   {
+    // The drift flag controls diffusion independently of the Geant field.
+    const auto type = field ? field->get_field_config() : PHFieldConfig::kFieldInvalid;
+    const bool uniform_zero = type == PHFieldConfig::kFieldUniform &&
+                              field->get_field_mag_x() == 0. && field->get_field_mag_y() == 0. && field->get_field_mag_z() == 0.;
+    const bool scaled_zero = (type == PHFieldConfig::Field3DCartesian || type == PHFieldConfig::FieldInterpolated ||
+                              type == PHFieldConfig::kField2D || type == PHFieldConfig::kField3DCylindrical) &&
+                             field->isValid() && field->get_magfield_rescale() == 0.;
+    if (!uniform_zero && !scaled_zero)
+    {
+      std::cerr << Name() << ": zero-field Garfield LUT requires an explicitly zero simulation field" << std::endl;
+      return false;
+    }
     return true;
   }
-  const auto *field = runNode ? findNode::getClass<PHFieldConfig>(runNode, PHFieldUtility::GetDSTConfigNodeName()) : nullptr;
   if (!field || (field->get_field_config() != PHFieldConfig::Field3DCartesian && field->get_field_config() != PHFieldConfig::FieldInterpolated) ||
       !std::isfinite(field->get_magfield_rescale()))
   {
@@ -932,6 +956,8 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
         {
           std::cerr << Name() << ": invalid Garfield forward-LUT query at "
                     << radstart << ", " << phistart << ", " << z_start << std::endl;
+          temp_hitsetcontainer->Reset();
+          single_hitsetcontainer->Reset();
           return Fun4AllReturnCodes::ABORTRUN;
         }
         if (transport.reach != PHG4TpcDistortion::ReachCellClass::AllReach)
@@ -960,7 +986,7 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
 	gsl_ran_gaussian(RandomGenerator.get(), added_smear_sigma_long) / layergeom->get_drift_velocity_sim();
       double t_final = t_start + t_path + rantime;
 
-      if (t_final < min_time || t_final > max_time)
+      if (t_final < min_time || t_final > max_time || (use_forward_transport && !std::isfinite(t_final)))
       {
         continue;
       }

@@ -6,12 +6,18 @@ links the forward runtime library; LUT generation tools and unit-test
 executables are not part of `libg4tpc`. Only `make check` links the tools
 library to build synthetic adaptive-table fixtures for the consumer tests.
 
-The upstream legacy displacement path remains the default. Enable
-`PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport` explicitly to consume
-the directly generated adaptive transport LUT. Set the filename, fallback,
-cell policy and optional read limits before `Init()`. After a successful LUT
-load, changing the fallback, policy or limits throws `std::logic_error`.
-For LUT generation, see
+Legacy displacement remains the default. For a forward LUT, configure one
+static map on your `PHG4TpcDistortion` instance before `Init()`.
+
+```cpp
+transport->set_application_mode(PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport);
+transport->set_do_static_distortions(true);
+transport->set_static_distortion_filename("lut.root");
+transport->set_do_time_ordered_distortions(false);
+```
+
+Select fallback, cell policy and optional read limits before `Init()`. Changing
+them after a successful load throws `std::logic_error`. For LUT generation, see
 `calibrations/tpc/TpcForwardTransport/PHGarfieldForwardMap.md`.
 
 The reader and direct fallback honor the LUT's recorded radial field extension;
@@ -21,6 +27,9 @@ times or change diffusion. Reference velocities must remain finite and positive.
 Magnetic-file checksum differences also warn: full and cropped maps can differ
 as files. Users must ensure their fields agree throughout the gas volume;
 geometry, zero-field mode, supported field type and field-scale mismatches still fail.
+A zero-field LUT requires an explicitly zero uniform field or a zero-scale
+field map. The full arrival window, including extended readout, must fit
+inside the pad-plane time bins or `InitRun()` rejects the configuration.
 
 The default noncertified-cell policy is `Reject`. With direct fallback disabled,
 initialization rejects a table containing noncertified leaves. Enabling
