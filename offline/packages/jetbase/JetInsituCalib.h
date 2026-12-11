@@ -21,7 +21,8 @@ class TGraph;
 //   TF1    fJES_pa_R0<r>                       pa versus jet pT
 //   TGraph gJES_pa_low_R0<r>, gJES_pa_high_R0<r>  pa -/+ total uncertainty versus jet pT
 // and is read in each InitRun. If no payload is found, or it has no entry for the radius, a warning
-// is printed and pt_insitu = pt_insitu_up = pt_insitu_down = pt_calib.
+// is printed and pt_insitu = pt_insitu_up = pt_insitu_down = pt_calib. The same fallback is used if the
+// band has no common pT range, and for a single jet whose pa, pa_low or pa_high is not finite and positive.
 // The input node must be a JetContainerv3 whose jets carry pt_calib (JetCalib run in place).
 // Data only: in simulation (a G4TruthInfo or PHHepMCGenEventMap node on the tree) the module does
 // nothing and pt_insitu* stay NaN; simulated jets get the JER smearing (JetSmear) instead.
@@ -46,6 +47,7 @@ class JetInsituCalib : public SubsysReco
   void clearCalib();
   void initInsitu();
   double evalPa(double pt_calib, double &paLow, double &paHigh) const;
+  static bool validPa(double pa, double paLow, double paHigh);
 
   std::string m_inputCalibNode;
   std::string m_calibFileOverride;  // if set, read this file instead of the CDB payload
@@ -54,6 +56,7 @@ class JetInsituCalib : public SubsysReco
   bool m_isSim{false};              // simulation: module does nothing
   bool m_doInsitu{false};           // payload loaded: apply it (else pt_insitu* = pt_calib)
   bool m_checkedInput{false};       // input node type / pt_calib checked (first event)
+  long m_nBadPa{0};                 // jets this run with no valid pa (given pt_calib)
 
   // owned clones, detached from the payload file
   TF1 *m_fPa{nullptr};

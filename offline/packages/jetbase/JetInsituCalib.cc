@@ -42,6 +42,7 @@ void JetInsituCalib::clearCalib()
   m_gPaLow = nullptr;
   m_gPaHigh = nullptr;
   m_doInsitu = false;
+  m_nBadPa = 0;
 }
 
 int JetInsituCalib::InitRun(PHCompositeNode *topNode)
@@ -119,6 +120,13 @@ void JetInsituCalib::initInsitu()
   m_gPaHigh->Sort();
   m_ptMin = std::max(m_gPaLow->GetX()[0], m_gPaHigh->GetX()[0]);
   m_ptMax = std::min(m_gPaLow->GetX()[m_gPaLow->GetN() - 1], m_gPaHigh->GetX()[m_gPaHigh->GetN() - 1]);
+  if (!(std::isfinite(m_ptMin) && std::isfinite(m_ptMax) && m_ptMin <= m_ptMax))
+  {
+    std::cout << PHWHERE << " JetInsituCalib::initInsitu() : WARNING: JES_Insitu payload " << calibFile << " has no common pT range in "
+              << lowName << " and " << highName << " (" << m_ptMin << "-" << m_ptMax << " GeV)!" << notApplied << std::endl;
+    clearCalib();
+    return;
+  }
 
   // every value used must be a valid response
   for (double pt : {m_ptMin, m_ptMax, 0.5 * (m_ptMin + m_ptMax)})
@@ -126,7 +134,7 @@ void JetInsituCalib::initInsitu()
     double paLow = 0;
     double paHigh = 0;
     const double pa = evalPa(pt, paLow, paHigh);
-    if (!(std::isfinite(pa) && pa > 0 && std::isfinite(paLow) && paLow > 0 && std::isfinite(paHigh) && paHigh > 0))
+    if (!validPa(pa, paLow, paHigh))
     {
       std::cout << PHWHERE << " JetInsituCalib::initInsitu() : WARNING: JES_Insitu payload " << calibFile
                 << " gives no valid pa for R = " << jet_radius << " at pT = " << pt << " (pa " << pa << ", low " << paLow
@@ -155,6 +163,11 @@ double JetInsituCalib::evalPa(double pt_calib, double &paLow, double &paHigh) co
   paLow = m_gPaLow->Eval(x);
   paHigh = m_gPaHigh->Eval(x);
   return pa;
+}
+
+bool JetInsituCalib::validPa(double pa, double paLow, double paHigh)
+{
+  return std::isfinite(pa) && pa > 0 && std::isfinite(paLow) && paLow > 0 && std::isfinite(paHigh) && paHigh > 0;
 }
 
 int JetInsituCalib::process_event(PHCompositeNode *topNode)
@@ -203,6 +216,17 @@ int JetInsituCalib::process_event(PHCompositeNode *topNode)
     if (m_doInsitu)
     {
       pa = evalPa(pt_calib, paLow, paHigh);
+      // InitRun checks the response only at a few pT points; a jet where it is not valid gets pt_calib
+      if (!validPa(pa, paLow, paHigh))
+      {
+        if (m_nBadPa++ == 0)
+        {
+          std::cout << PHWHERE << " JetInsituCalib : WARNING: no valid pa for a jet in " << m_inputCalibNode << " at calib pT "
+                    << pt_calib << " (pa " << pa << ", low " << paLow << ", high " << paHigh
+                    << "); such jets get pt_insitu* = pt_calib (further ones this run are not reported)." << std::endl;
+        }
+        pa = paLow = paHigh = 1;
+      }
     }
     jet->set_pt_insitu(pt_calib / pa);
     jet->set_pt_insitu_up(pt_calib / paLow);
