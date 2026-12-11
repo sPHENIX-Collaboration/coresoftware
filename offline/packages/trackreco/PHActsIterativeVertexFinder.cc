@@ -24,6 +24,9 @@
 #include <phool/getClass.h>
 #include <phool/phool.h>
 
+#include <cdbobjects/CDBTTree.h>
+#include <ffamodules/CDBInterface.h>
+
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/MagneticField/ConstantBField.hpp>
@@ -47,6 +50,7 @@
 #include <Acts/Vertexing/VertexingOptions.hpp>
 #include <Acts/Vertexing/ZScanVertexFinder.hpp>
 
+#include <TSystem.h>
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -101,6 +105,10 @@ PHActsIterativeVertexFinder::~PHActsIterativeVertexFinder() = default;
 //____________________________________________________________________________
 int PHActsIterativeVertexFinder::InitRun(PHCompositeNode* topNode)
 {
+  if(m_useCDB)
+  {
+    loadBeamSpot();
+  }
   int ret = getNodes(topNode);
   if (ret != Fun4AllReturnCodes::EVENT_OK)
   {
@@ -136,7 +144,28 @@ int PHActsIterativeVertexFinder::InitRun(PHCompositeNode* topNode)
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
+void PHActsIterativeVertexFinder::loadBeamSpot()
+{
+  const std::string url = m_beamSpotCDBName.ends_with(".root") ? m_beamSpotCDBName : CDBInterface::instance()->getUrl(m_beamSpotCDBName);
+  if (url.empty())
+  {
+    std::cout << PHWHERE << " no " << m_beamSpotCDBName << " payload (nor "
+              << m_beamSpotCDBName << "_default)" << std::endl;
+    gSystem->Exit(1);
+  }
 
+  CDBTTree cdbtree(url);
+  cdbtree.LoadCalibrations();
+  m_beamSpot.x() = cdbtree.GetSingleFloatValue("beamspot_x");
+  m_beamSpot.y() = cdbtree.GetSingleFloatValue("beamspot_y");
+  if (!std::isfinite(m_beamSpot.x()) || !std::isfinite(m_beamSpot.y()))
+  {
+    std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url << std::endl;
+    gSystem->Exit(1);
+  }
+  std::cout << Name() << " beam spot (x, y) = ("
+            << m_beamSpot.x() << ", " << m_beamSpot.y() << ") cm from " << url << std::endl;
+}
 //____________________________________________________________________________
 void PHActsIterativeVertexFinder::setupFinder()
 {
