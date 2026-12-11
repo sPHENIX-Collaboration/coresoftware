@@ -43,7 +43,7 @@ class PHG4TpcGarfieldTransport
     ReachCellClass reach{ReachCellClass::Invalid};
     bool used_direct_fallback{false};
     bool used_relaxed_interpolation{false};
-    unsigned int direct_fallback_reason{0};  // 0 none,1 physical Mixed,2 numerical mask
+    unsigned int direct_fallback_reason{0};  // 0 none, 1 physical, 2 numerical
     bool used_adaptive_lookup{false};
     std::uint64_t adaptive_cell_id{0};  // meaningful only when used_adaptive_lookup
     unsigned int adaptive_depth{0};
@@ -183,13 +183,21 @@ class PHG4TpcGarfieldTransport
   };
   //! Opt in before Init: adaptive/compact noncertified leaves use the same
   //! pinned direct model, including finite-probe AllLost leaves. Disabled by default.
-  void set_garfield_boundary_fallback(bool value) { m_garfieldBoundaryFallback = value; }
+  void set_garfield_boundary_fallback(bool value)
+  {
+    require_configurable();
+    m_garfieldBoundaryFallback = value;
+  }
   bool garfield_boundary_fallback_enabled() const { return m_garfieldBoundaryFallback; }
   //! Select before Init. FastApproximate discards Mixed/AllLost leaves and
   //! uses retained usable numeric/budget corners without the certification
   //! guard. Missing/unsafe numeric corners use explicitly enabled fallback,
   //! or are counted and discarded when fallback is disabled.
-  void set_garfield_noncertified_cell_policy(NonCertifiedCellPolicy value) { m_nonCertifiedCellPolicy = value; }
+  void set_garfield_noncertified_cell_policy(NonCertifiedCellPolicy value)
+  {
+    require_configurable();
+    m_nonCertifiedCellPolicy = value;
+  }
   NonCertifiedCellPolicy garfield_noncertified_cell_policy() const { return m_nonCertifiedCellPolicy; }
   const BoundaryFallbackStats &boundary_fallback_stats() const { return m_boundaryFallbackStats; }
 
@@ -207,7 +215,8 @@ class PHG4TpcGarfieldTransport
   PHG4TpcGarfieldTransport &operator=(const PHG4TpcGarfieldTransport &) = delete;
   PHG4TpcGarfieldTransport(PHG4TpcGarfieldTransport &&) noexcept;
   PHG4TpcGarfieldTransport &operator=(PHG4TpcGarfieldTransport &&) noexcept;
-  void Reset();  // Clear loaded state/statistics; retain explicit caller configuration.
+  //! Release loaded data and allow configuration changes. Keep explicit settings.
+  void Reset();
   void PrintSummary(std::ostream &output) const;
   bool Init(const std::string &filename);
   GarfieldTransportQueryStatus query_garfield_transport(double r, double phi, double z,
@@ -215,17 +224,15 @@ class PHG4TpcGarfieldTransport
   const GarfieldLutMetadata &garfield_lut_metadata() const { return m_garfield_metadata; }
 
  private:
-  bool initialize_garfield_full_transport();
-  bool initialize_garfield_compact_transport();
+  void require_configurable() const;
+  bool initialize_garfield_full_transport(TFile &file);
   bool validate_fallback_policy() const;
   GarfieldTransportQueryStatus query_garfield_adaptive_transport(unsigned int side, double r, double phi, double z, GarfieldTransportSample &sample) const;
   GarfieldTransportQueryStatus query_garfield_transport_impl(double r, double phi, double z, GarfieldTransportSample &sample) const;
   bool initialize_garfield_boundary_fallback();
-  GarfieldTransportQueryStatus query_garfield_boundary_fallback(double r, double phi, double z, GarfieldTransportSample &sample, bool numerical = false) const;
+  GarfieldTransportQueryStatus query_garfield_boundary_fallback(double r, double phi, double z, GarfieldTransportSample &sample, bool numerical) const;
 
   bool m_initialized{false};
-  std::string m_static_distortion_filename;
-  std::unique_ptr<TFile> m_static_tfile;
   struct CompactTransportData;
   std::unique_ptr<CompactTransportData> m_garfieldCompact;
   GarfieldCompactReadLimits m_compactReadLimits;

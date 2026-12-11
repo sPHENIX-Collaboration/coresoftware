@@ -11,14 +11,13 @@
 #include <TParameter.h>
 
 #include <algorithm>
-#include <cctype>
+#include <charconv>
 #include <cmath>
-#include <initializer_list>
 #include <iostream>
-#include <limits>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -33,152 +32,314 @@ namespace
     return result;
   }
 
-  bool close_value(
-      const double first,
-      const double second,
-      const double tolerance = 1.0e-12)
-  {
-    const double scale =
-        std::max({1.0, std::abs(first), std::abs(second)});
-    return std::abs(first - second) <= tolerance * scale;
-  }
+  using Metadata = PHG4TpcGarfieldTransport::GarfieldLutMetadata;
+  using Map = PHGarfieldForwardMap;
 
-  bool is_lowercase_hex_digest(
-      const std::string &value,
-      const std::size_t length)
-  {
-    return value.size() == length &&
-           std::all_of(
-               value.begin(),
-               value.end(),
-               [](const unsigned char character)
-               {
-                 return std::isdigit(character) ||
-                        (character >= 'a' && character <= 'f');
-               });
-  }
-
+  // Keep persisted ROOT types explicit. Init reports the offending key and file.
   template <class T>
-  bool read_parameter(TDirectory *file, const char *path, T &value)
+  T parameter(TDirectory &directory, const std::string &key)
   {
-    const auto *parameter =
-        dynamic_cast<TParameter<T> *>(file ? file->Get(path) : nullptr);
-    if (!parameter)
+    const auto *value = dynamic_cast<TParameter<T> *>(directory.Get(key.c_str()));
+    if (!value)
     {
-      return false;
+      throw std::runtime_error("Missing or mistyped parameter " + key);
     }
-    value = parameter->GetVal();
-    return true;
+    return value->GetVal();
   }
 
-  bool read_named(TDirectory *file, const char *path, std::string &value)
+  std::string named(TDirectory &directory, const std::string &key)
   {
-    const auto *named =
-        dynamic_cast<TNamed *>(file ? file->Get(path) : nullptr);
-    if (!named)
+    const auto *value = dynamic_cast<TNamed *>(directory.Get(key.c_str()));
+    if (!value)
     {
-      return false;
+      throw std::runtime_error("Missing named value " + key);
     }
-    value = named->GetTitle();
-    return true;
+    return value->GetTitle();
   }
 
-  template <class T>
-  bool read_parameters(TDirectory *directory, std::initializer_list<std::pair<const char *, T *>> fields)
+  bool flag(TDirectory &directory, const std::string &key)
   {
-    for (const auto &field : fields)
+    const int value = parameter<int>(directory, key);
+    if (value != 0 && value != 1)
     {
-      if (!read_parameter(directory, field.first, *field.second))
+      throw std::runtime_error("Invalid flag " + key);
+    }
+    return value != 0;
+  }
+
+  void expect(TDirectory &directory, const std::string &key, std::string_view expected)
+  {
+    if (named(directory, key) != expected)
+    {
+      throw std::runtime_error("Incompatible LUT metadata " + key);
+    }
+  }
+
+  bool valid_digest(const std::string &digest)
+  {
+    return digest.size() == 32 && digest.find_first_not_of("0123456789abcdef") == std::string::npos;
+  }
+
+  bool valid_payload(const std::string &path, const std::string &digest)
+  {
+    return path.empty() ? digest.empty() : valid_digest(digest);
+  }
+
+  void read_fields(TDirectory &dir, Metadata &m)
+  {
+    m.field_model = named(dir, "field_model");
+    const bool per_side = m.field_model == "per_side_3d";
+    if (per_side || m.field_model == "axisymmetric_2d")
+    {
+      expect(dir, "space_charge_z_coordinate_policy", Map::SpaceChargeZCoordinatePolicy);
+    }
+    else if (m.field_model != "nominal")
+    {
+      throw std::runtime_error("Unsupported field model " + m.field_model);
+    }
+    m.gas_file = named(dir, "gas_file");
+    m.gas_file_md5 = named(dir, "gas_file_md5");
+    m.electric_field_map = named(dir, "electric_field_map");
+    m.electric_field_map_md5 = named(dir, "electric_field_map_md5");
+    m.frame_field_map = named(dir, "frame_field_map");
+    m.frame_field_map_md5 = named(dir, "frame_field_map_md5");
+    m.magnetic_field_map = named(dir, "magnetic_field_map");
+    m.magnetic_field_map_md5 = named(dir, "magnetic_field_map_md5");
+    m.zero_magnetic_field = flag(dir, "zero_magnetic_field");
+    // B=0 may carry a model label without a corresponding file.
+    const bool magnetic_valid = m.zero_magnetic_field
+                                    ? (m.magnetic_field_map_md5.empty() || valid_digest(m.magnetic_field_map_md5))
+                                    : (!m.magnetic_field_map.empty() && valid_digest(m.magnetic_field_map_md5));
+    if (!magnetic_valid || m.gas_file.empty() || !valid_digest(m.gas_file_md5) ||
+        !valid_payload(m.electric_field_map, m.electric_field_map_md5) ||
+        !valid_payload(m.frame_field_map, m.frame_field_map_md5))
+    {
+      throw std::runtime_error("Invalid LUT payload provenance");
+    }
+    m.use_ifc_voltage_distortion = flag(dir, "use_ifc_voltage_distortion");
+    m.use_ofc_voltage_distortion = flag(dir, "use_ofc_voltage_distortion");
+    for (std::size_t side = 0; side < 2; ++side)
+    {
+      const auto suffix = "_side" + std::to_string(side);
+      m.electric_field_map_3d[side] = named(dir, "electric_field_map_3d" + suffix);
+      m.electric_field_map_3d_md5[side] = named(dir, "electric_field_map_3d_md5" + suffix);
+      m.frame_field_map_3d[side] = named(dir, "frame_field_map_3d" + suffix);
+      m.frame_field_map_3d_md5[side] = named(dir, "frame_field_map_3d_md5" + suffix);
+      m.frame_charge_scale[side] = parameter<double>(dir, "frame_charge_scale" + suffix);
+      m.cm_field_factor[side] = parameter<double>(dir, "cm_field_factor" + suffix);
+      if (per_side == m.electric_field_map_3d[side].empty() ||
+          !valid_payload(m.electric_field_map_3d[side], m.electric_field_map_3d_md5[side]) ||
+          !valid_payload(m.frame_field_map_3d[side], m.frame_field_map_3d_md5[side]) ||
+          !std::isfinite(m.frame_charge_scale[side]) ||
+          !std::isfinite(m.cm_field_factor[side]) || m.cm_field_factor[side] <= 0.)
       {
-        return false;
+        throw std::runtime_error("Invalid field metadata for side " + std::to_string(side));
       }
     }
-    return true;
+    if (m.frame_field_map_3d[0].empty() != m.frame_field_map_3d[1].empty())
+    {
+      throw std::runtime_error("Incomplete frame-map pair");
+    }
+    for (std::size_t i = 0; i < m.field_cage_offsets_v.size(); ++i)
+    {
+      m.field_cage_offsets_v[i] = parameter<double>(dir, "field_cage_offset_v_" + std::to_string(i));
+      if (!std::isfinite(m.field_cage_offsets_v[i]))
+      {
+        throw std::runtime_error("Invalid field-cage offset");
+      }
+    }
   }
 
-  bool read_named_fields(TDirectory *directory, std::initializer_list<std::pair<const char *, std::string *>> fields)
+  Map::Config configuration_from_metadata(const Metadata &m)
   {
-    for (const auto &field : fields)
+    Map::Config config;
+    config.output_filename = "input LUT";
+    config.interpolation_tolerance_um = m.interpolation_tolerance_um;
+    config.phi_nodes = static_cast<unsigned int>(m.phi_nodes);
+    config.radial_nodes = static_cast<unsigned int>(m.radial_nodes);
+    config.longitudinal_nodes = static_cast<unsigned int>(m.longitudinal_nodes);
+    config.inner_radius_cm = m.gas_inner_radius_cm;
+    config.outer_radius_cm = m.gas_outer_radius_cm;
+    config.max_radial_field_extension_cm = m.max_radial_field_extension_cm;
+    config.central_membrane_half_width_cm = m.central_membrane_half_width_cm;
+    config.readout_abs_z_cm = m.readout_abs_z_cm;
+    config.integration_step_ns = m.integration_step_ns;
+    config.nominal_phg4_drift_velocity_cm_per_ns = m.nominal_phg4_drift_velocity_cm_per_ns;
+    config.maximum_nominal_time_mismatch = m.maximum_nominal_time_mismatch;
+    config.tpc_place_x_cm = m.tpc_place_x_cm;
+    config.tpc_place_y_cm = m.tpc_place_y_cm;
+    config.tpc_place_z_cm = m.tpc_place_z_cm;
+    config.tpc_rotation_x_rad = m.tpc_rotation_x_rad;
+    config.tpc_rotation_y_rad = m.tpc_rotation_y_rad;
+    config.tpc_rotation_z_rad = m.tpc_rotation_z_rad;
+    config.cdb_global_tag = m.cdb_global_tag;
+    config.cdb_timestamp = m.cdb_timestamp;
+    config.configuration_label = m.configuration_label;
+    return config;
+  }
+
+  Map::Provenance provenance_from_metadata(const Metadata &m)
+  {
+    Map::Provenance provenance;
+    provenance.nominal_electric_field_vcm = m.nominal_electric_field_vcm;
+    provenance.space_charge_scale_side0 = m.space_charge_scale_side0;
+    provenance.space_charge_scale_side1 = m.space_charge_scale_side1;
+    provenance.magnetic_field_scale = m.magnetic_field_scale;
+    provenance.zero_magnetic_field = m.zero_magnetic_field;
+    provenance.electric_field_map = m.electric_field_map;
+    provenance.magnetic_field_map = m.magnetic_field_map;
+    provenance.gas_file = m.gas_file;
+    provenance.electric_field_map_md5 = m.electric_field_map_md5;
+    provenance.magnetic_field_map_md5 = m.magnetic_field_map_md5;
+    provenance.gas_file_md5 = m.gas_file_md5;
+    provenance.maximum_integration_steps = static_cast<unsigned int>(m.maximum_integration_steps);
+    provenance.reach_probe_scheme = m.reach_probe_scheme;
+    provenance.scale_zero_reference_time_side0_ns = m.scale_zero_reference_time_side0_ns;
+    provenance.scale_zero_reference_time_side1_ns = m.scale_zero_reference_time_side1_ns;
+    provenance.scale_zero_maximum_time_mismatch = m.scale_zero_maximum_time_mismatch;
+    provenance.field_model = m.field_model;
+    provenance.electric_field_map_3d = m.electric_field_map_3d;
+    provenance.electric_field_map_3d_md5 = m.electric_field_map_3d_md5;
+    provenance.frame_field_map = m.frame_field_map;
+    provenance.frame_field_map_md5 = m.frame_field_map_md5;
+    provenance.frame_field_map_3d = m.frame_field_map_3d;
+    provenance.frame_field_map_3d_md5 = m.frame_field_map_3d_md5;
+    provenance.frame_charge_scale = m.frame_charge_scale;
+    provenance.cm_field_factor = m.cm_field_factor;
+    provenance.field_cage_offsets_v = m.field_cage_offsets_v;
+    provenance.use_ifc_voltage_distortion = m.use_ifc_voltage_distortion;
+    provenance.use_ofc_voltage_distortion = m.use_ofc_voltage_distortion;
+    return provenance;
+  }
+
+  void read_metadata(TDirectory &dir, Metadata &m)
+  {
+    m.schema_version = parameter<int>(dir, "schema_version");
+    if (m.schema_version != Map::SchemaVersion)
     {
-      if (!read_named(directory, field.first, *field.second))
-      {
-        return false;
-      }
+      throw std::runtime_error("Unsupported forward LUT schema " + std::to_string(m.schema_version));
+    }
+    expect(dir, "schema_name", Map::SchemaName);
+    expect(dir, "transport_contract", Map::TransportContract);
+    expect(dir, "coordinate_frame", "TPC_ENVELOPE_LOCAL");
+    expect(dir, "axis_order_units", "phi_rad,r_cm,z_cm");
+    expect(dir, "transverse_quantity", "delta_r_cm,r0_delta_phi_cm");
+    expect(dir, "time_quantity", "absolute_drift_duration_ns");
+    expect(dir, "reach_encoding", PHGarfieldAdaptiveMap::LeafEncoding);
+    m.integrator = named(dir, "integrator");
+    m.magnetic_field_domain_policy = named(dir, "magnetic_field_domain_policy");
+    m.nominal_time_reference_policy = named(dir, "nominal_time_reference_policy");
+    m.reach_probe_scheme = named(dir, "reach_probe_scheme");
+    m.interpolation_error_probe_scheme = named(dir, "interpolation_error_probe_scheme");
+    m.cell_center_probes = flag(dir, "cell_center_probes");
+    if (m.integrator != "explicit_euler" || m.magnetic_field_domain_policy != Map::MagneticFieldDomainPolicy ||
+        m.nominal_time_reference_policy != Map::NominalTimeReferencePolicy || !m.cell_center_probes ||
+        m.reach_probe_scheme != PHGarfieldAdaptiveMap::ProbeScheme ||
+        m.interpolation_error_probe_scheme != PHGarfieldAdaptiveMap::ProbeScheme)
+    {
+      throw std::runtime_error("Unsupported transport or probe policy");
+    }
+
+    m.configuration_label = named(dir, "configuration_label");
+    m.configuration_fingerprint = named(dir, "configuration_fingerprint_fnv1a64");
+    m.cdb_global_tag = named(dir, "cdb_global_tag");
+    const auto timestamp = named(dir, "cdb_timestamp");
+    const auto *end = timestamp.data() + timestamp.size();
+    const auto parsed = std::from_chars(timestamp.data(), end, m.cdb_timestamp);
+    if (parsed.ec != std::errc{} || parsed.ptr != end)
+    {
+      throw std::runtime_error("Invalid CDB timestamp");
+    }
+    // Older schema-9 metadata omitted the extension for strict radial coverage.
+    if (dir.Get("max_radial_field_extension_cm"))
+    {
+      m.max_radial_field_extension_cm = parameter<double>(dir, "max_radial_field_extension_cm");
+    }
+    m.interpolation_tolerance_um = parameter<double>(dir, "interpolation_tolerance_um");
+    m.phi_nodes = parameter<int>(dir, "phi_nodes");
+    m.radial_nodes = parameter<int>(dir, "radial_nodes");
+    m.longitudinal_nodes = parameter<int>(dir, "longitudinal_nodes");
+    m.maximum_integration_steps = parameter<int>(dir, "maximum_integration_steps");
+    m.gas_inner_radius_cm = parameter<double>(dir, "gas_inner_radius_cm");
+    m.gas_outer_radius_cm = parameter<double>(dir, "gas_outer_radius_cm");
+    m.central_membrane_half_width_cm = parameter<double>(dir, "central_membrane_half_width_cm");
+    m.readout_abs_z_cm = parameter<double>(dir, "readout_abs_z_cm");
+    m.integration_step_ns = parameter<double>(dir, "integration_step_ns");
+    m.nominal_phg4_drift_velocity_cm_per_ns = parameter<double>(dir, "nominal_phg4_drift_velocity_cm_per_ns");
+    m.maximum_nominal_time_mismatch = parameter<double>(dir, "maximum_nominal_time_mismatch");
+    m.scale_zero_reference_time_side0_ns = parameter<double>(dir, "scale_zero_reference_time_side0_ns");
+    m.scale_zero_reference_time_side1_ns = parameter<double>(dir, "scale_zero_reference_time_side1_ns");
+    m.scale_zero_maximum_time_mismatch = parameter<double>(dir, "scale_zero_maximum_time_mismatch");
+    m.maximum_drift_time_ns = parameter<double>(dir, "maximum_drift_time_ns");
+    m.tpc_place_x_cm = parameter<double>(dir, "tpc_place_x_cm");
+    m.tpc_place_y_cm = parameter<double>(dir, "tpc_place_y_cm");
+    m.tpc_place_z_cm = parameter<double>(dir, "tpc_place_z_cm");
+    m.tpc_rotation_x_rad = parameter<double>(dir, "tpc_rotation_x_rad");
+    m.tpc_rotation_y_rad = parameter<double>(dir, "tpc_rotation_y_rad");
+    m.tpc_rotation_z_rad = parameter<double>(dir, "tpc_rotation_z_rad");
+    m.nominal_electric_field_vcm = parameter<double>(dir, "nominal_electric_field_vcm");
+    m.space_charge_scale_side0 = parameter<double>(dir, "space_charge_scale_side0");
+    m.space_charge_scale_side1 = parameter<double>(dir, "space_charge_scale_side1");
+    m.magnetic_field_scale = parameter<double>(dir, "magnetic_field_scale");
+    read_fields(dir, m);
+  }
+
+  bool validate_metadata(TDirectory &dir, const Metadata &m, const Map::Config &config)
+  {
+    if (!Map::ValidateConfig(config, std::cerr) || m.interpolation_tolerance_um <= 0. ||
+        !std::isfinite(m.scale_zero_reference_time_side0_ns) || m.scale_zero_reference_time_side0_ns <= 0. ||
+        !std::isfinite(m.scale_zero_reference_time_side1_ns) || m.scale_zero_reference_time_side1_ns <= 0. ||
+        !std::isfinite(m.scale_zero_maximum_time_mismatch) || m.scale_zero_maximum_time_mismatch < 0. ||
+        !std::isfinite(m.maximum_drift_time_ns) || m.maximum_drift_time_ns < 0. ||
+        !std::isfinite(m.nominal_electric_field_vcm) || m.nominal_electric_field_vcm <= 0. ||
+        !std::isfinite(m.space_charge_scale_side0) || !std::isfinite(m.space_charge_scale_side1) ||
+        !std::isfinite(m.magnetic_field_scale) || m.maximum_integration_steps <= 0)
+    {
+      std::cerr << "Invalid numeric LUT metadata" << std::endl;
+      return false;
+    }
+
+    const auto canonical = Map::BuildCanonicalConfiguration(config, provenance_from_metadata(m));
+    if (named(dir, "canonical_configuration") != canonical || m.configuration_fingerprint != Map::Fingerprint(canonical))
+    {
+      std::cerr << "Configuration fingerprint does not match LUT metadata" << std::endl;
+      return false;
+    }
+    const double reference = (m.readout_abs_z_cm - m.central_membrane_half_width_cm) / m.nominal_phg4_drift_velocity_cm_per_ns;
+    const double mismatch = std::max(std::abs(m.scale_zero_reference_time_side0_ns - reference),
+                                     std::abs(m.scale_zero_reference_time_side1_ns - reference)) /
+                            reference;
+    if (!std::isfinite(mismatch) ||
+        std::abs(mismatch - m.scale_zero_maximum_time_mismatch) > 1.e-12 * std::max({1., mismatch, m.scale_zero_maximum_time_mismatch}))
+    {
+      std::cerr << "Inconsistent scale-zero timing metadata" << std::endl;
+      return false;
+    }
+    if (m.scale_zero_maximum_time_mismatch > m.maximum_nominal_time_mismatch)
+    {
+      std::cerr << "WARNING: LUT gas-model/reference drift-time difference " << m.scale_zero_maximum_time_mismatch
+                << " exceeds warning threshold " << m.maximum_nominal_time_mismatch
+                << ". Retaining the calculated gas-model drift times" << std::endl;
     }
     return true;
   }
 
-  PHGarfieldForwardMap::Config configuration_from_metadata(
-      const PHG4TpcGarfieldTransport::GarfieldLutMetadata &metadata)
-  {
-    PHGarfieldForwardMap::Config configuration;
-    configuration.output_filename = "input LUT";
-    configuration.interpolation_tolerance_um = metadata.interpolation_tolerance_um;
-    configuration.phi_nodes =
-        static_cast<unsigned int>(metadata.phi_nodes);
-    configuration.radial_nodes =
-        static_cast<unsigned int>(metadata.radial_nodes);
-    configuration.longitudinal_nodes =
-        static_cast<unsigned int>(metadata.longitudinal_nodes);
-    configuration.inner_radius_cm =
-        metadata.gas_inner_radius_cm;
-    configuration.outer_radius_cm =
-        metadata.gas_outer_radius_cm;
-    configuration.max_radial_field_extension_cm = metadata.max_radial_field_extension_cm;
-    configuration.central_membrane_half_width_cm =
-        metadata.central_membrane_half_width_cm;
-    configuration.readout_abs_z_cm =
-        metadata.readout_abs_z_cm;
-    configuration.integration_step_ns =
-        metadata.integration_step_ns;
-    configuration.nominal_phg4_drift_velocity_cm_per_ns =
-        metadata.nominal_phg4_drift_velocity_cm_per_ns;
-    configuration.maximum_nominal_time_mismatch =
-        metadata.maximum_nominal_time_mismatch;
-    configuration.tpc_place_x_cm =
-        metadata.tpc_place_x_cm;
-    configuration.tpc_place_y_cm =
-        metadata.tpc_place_y_cm;
-    configuration.tpc_place_z_cm =
-        metadata.tpc_place_z_cm;
-    configuration.tpc_rotation_x_rad =
-        metadata.tpc_rotation_x_rad;
-    configuration.tpc_rotation_y_rad =
-        metadata.tpc_rotation_y_rad;
-    configuration.tpc_rotation_z_rad =
-        metadata.tpc_rotation_z_rad;
-    configuration.cdb_global_tag =
-        metadata.cdb_global_tag;
-    configuration.cdb_timestamp =
-        metadata.cdb_timestamp;
-    configuration.configuration_label =
-        metadata.configuration_label;
-
-    return configuration;
-  }
-
-  bool valid_metadata(const PHG4TpcGarfieldTransport::GarfieldLutMetadata &metadata)
-  {
-    return PHGarfieldForwardMap::ValidateConfig(configuration_from_metadata(metadata), std::cerr) &&
-           metadata.schema_version > 0 && metadata.central_membrane_half_width_cm > 0. &&
-           std::isfinite(metadata.scale_zero_reference_time_side0_ns) && metadata.scale_zero_reference_time_side0_ns > 0. &&
-           std::isfinite(metadata.scale_zero_reference_time_side1_ns) && metadata.scale_zero_reference_time_side1_ns > 0. &&
-           std::isfinite(metadata.scale_zero_maximum_time_mismatch) && metadata.scale_zero_maximum_time_mismatch >= 0. &&
-           std::isfinite(metadata.maximum_drift_time_ns) && metadata.maximum_drift_time_ns >= 0. &&
-           std::isfinite(metadata.nominal_electric_field_vcm) && metadata.nominal_electric_field_vcm > 0. &&
-           std::isfinite(metadata.space_charge_scale_side0) && std::isfinite(metadata.space_charge_scale_side1) &&
-           std::isfinite(metadata.magnetic_field_scale) && metadata.maximum_integration_steps > 0;
-  }
-
-  bool valid_reaching_transport(double radius, double dr, double rdphi, double time,
-                                const PHG4TpcGarfieldTransport::GarfieldLutMetadata &metadata)
+  bool valid_reaching_transport(double radius, const Map::NodeValue &value, const Metadata &m)
   {
     constexpr double tolerance = 1.e-9;
-    return std::isfinite(dr) && std::isfinite(rdphi) && std::isfinite(time) && time >= 0. &&
-           time <= metadata.maximum_drift_time_ns + tolerance &&
-           radius + dr >= metadata.gas_inner_radius_cm - tolerance &&
-           radius + dr <= metadata.gas_outer_radius_cm + tolerance && radius > 0. &&
-           std::abs(rdphi / radius) <= std::numbers::pi + tolerance;
+    const double endpoint = radius + value.delta_r_cm;
+    return value.reaches_readout && std::isfinite(value.drift_time_ns) && value.drift_time_ns >= 0. &&
+           value.drift_time_ns <= m.maximum_drift_time_ns + tolerance &&
+           endpoint >= m.gas_inner_radius_cm - tolerance && endpoint <= m.gas_outer_radius_cm + tolerance &&
+           radius > 0. && std::abs(value.delta_rphi_cm / radius) <= std::numbers::pi + tolerance;
+  }
+
+  void store_endpoint(PHG4TpcGarfieldTransport::GarfieldTransportSample &sample, const Map::NodeValue &value)
+  {
+    sample.reach = PHG4TpcGarfieldTransport::ReachCellClass::AllReach;
+    sample.delta_r_cm = value.delta_r_cm;
+    sample.delta_rphi_cm = value.delta_rphi_cm;
+    sample.drift_time_ns = value.drift_time_ns;
   }
 
 }  // namespace
@@ -198,15 +359,20 @@ PHG4TpcGarfieldTransport::~PHG4TpcGarfieldTransport() = default;
 PHG4TpcGarfieldTransport::PHG4TpcGarfieldTransport(PHG4TpcGarfieldTransport &&) noexcept = default;
 PHG4TpcGarfieldTransport &PHG4TpcGarfieldTransport::operator=(PHG4TpcGarfieldTransport &&) noexcept = default;
 
+void PHG4TpcGarfieldTransport::require_configurable() const
+{
+  if (m_initialized)
+  {
+    throw std::logic_error("Configure Garfield transport before Init or after Reset");
+  }
+}
+
 void PHG4TpcGarfieldTransport::set_garfield_compact_read_limits(
     const std::uint64_t max_nodes,
     const std::uint64_t max_corners, const std::uint64_t max_values,
     const std::uint64_t max_bytes)
 {
-  if (m_initialized)
-  {
-    throw std::logic_error("compact read limits must be set before Init");
-  }
+  require_configurable();
   const GarfieldCompactReadLimits requested{max_nodes, max_corners, max_values, max_bytes};
   std::ostringstream error;
   if (!PHGarfieldCompactMap::ValidateLimits(compact_limits(requested), error))
@@ -290,452 +456,102 @@ bool PHG4TpcGarfieldTransport::initialize_garfield_boundary_fallback()
 PHG4TpcGarfieldTransport::GarfieldTransportQueryStatus PHG4TpcGarfieldTransport::query_garfield_boundary_fallback(
     const double r, const double phi, const double z, GarfieldTransportSample &sample, const bool numerical) const
 {
-  sample = GarfieldTransportSample{};
+  // Preserve the source leaf even if direct drift finds a different outcome.
+  auto &stats = m_boundaryFallbackStats;
   sample.used_direct_fallback = true;
   sample.direct_fallback_reason = numerical ? 2U : 1U;
-  ++m_boundaryFallbackStats.calls;
+  ++stats.calls;
+  ++stats.adaptive_direct_reason_queries.at(static_cast<std::size_t>(sample.adaptive_fallback_reason));
   if (numerical)
   {
-    ++m_boundaryFallbackStats.numerical_calls;
+    ++stats.numerical_calls;
+    ++stats.adaptive_numerical_direct_queries;
   }
   else
   {
-    ++m_boundaryFallbackStats.mixed_calls;
+    ++stats.mixed_calls;
+    ++stats.adaptive_physical_direct_queries;
   }
-  if (!m_boundaryGarfield)
-  {
-    ++m_boundaryFallbackStats.failures;
-    return GarfieldTransportQueryStatus::Invalid;
-  }
+
   PHGarfieldForwardTransport::ForwardDriftResult result;
-  const bool ok = m_boundaryGarfield->ForwardDrift(r * std::cos(phi), r * std::sin(phi), z,
-                                                   m_garfield_metadata.readout_abs_z_cm, m_garfield_metadata.integration_step_ns, result, true);
-  if (ok && result.reached_readout)
+  Map::NodeValue value;
+  const auto &m = m_garfield_metadata;
+  if (m_boundaryGarfield && m_boundaryGarfield->ForwardDrift(r * std::cos(phi), r * std::sin(phi), z, m.readout_abs_z_cm, m.integration_step_ns, result, true) &&
+      Map::EncodeNode(r, phi, result, value))
   {
-    PHGarfieldForwardMap::NodeValue encoded;
-    if (PHGarfieldForwardMap::EncodeNode(r, phi, result, encoded))
-    {
-      sample.reach = ReachCellClass::AllReach;
-      sample.delta_r_cm = encoded.delta_r_cm;
-      sample.delta_rphi_cm = encoded.delta_rphi_cm;
-      sample.drift_time_ns = encoded.drift_time_ns;
-      ++m_boundaryFallbackStats.reaching;
-      return GarfieldTransportQueryStatus::Success;
-    }
+    store_endpoint(sample, value);
+    ++stats.reaching;
+    ++stats.adaptive_direct_reaching_queries;
   }
-  if (result.status == PHGarfieldForwardTransport::ForwardDriftStatus::LeftDriftVolume)
+  else if (result.status == PHGarfieldForwardTransport::ForwardDriftStatus::LeftDriftVolume)
   {
     sample.reach = ReachCellClass::AllLost;
-    ++m_boundaryFallbackStats.physical_losses;
-    return GarfieldTransportQueryStatus::Success;
+    ++stats.physical_losses;
+    ++stats.adaptive_direct_physical_losses;
   }
-  ++m_boundaryFallbackStats.failures;
-  return GarfieldTransportQueryStatus::Invalid;
+  else
+  {
+    ++stats.failures;
+    ++stats.adaptive_direct_failures;
+    return GarfieldTransportQueryStatus::Invalid;
+  }
+  // The final query categories count only completed calls.
+  if (numerical)
+  {
+    ++stats.numerical_direct_queries;
+  }
+  else
+  {
+    ++stats.mixed_direct_queries;
+  }
+  return GarfieldTransportQueryStatus::Success;
 }
 
-bool PHG4TpcGarfieldTransport::initialize_garfield_full_transport()
+bool PHG4TpcGarfieldTransport::initialize_garfield_full_transport(TFile &file)
 {
-  const char *metadata_directory = "GarfieldFullTransport/Metadata/";
-  int input_schema = 0;
-  if (!read_parameter(m_static_tfile.get(),
-                      "GarfieldFullTransport/Metadata/schema_version", input_schema) ||
-      input_schema != PHGarfieldForwardMap::SchemaVersion)
+  auto *directory = file.GetDirectory("GarfieldFullTransport/Metadata");
+  if (!directory)
   {
-    std::cerr << "Unsupported forward LUT schema " << input_schema
-              << "; expected directly generated adaptive transport LUT schema "
-              << PHGarfieldForwardMap::SchemaVersion << std::endl;
+    std::cerr << "Missing forward LUT metadata" << std::endl;
+    return false;
+  }
+  auto &m = m_garfield_metadata;
+  read_metadata(*directory, m);
+  const auto configuration = configuration_from_metadata(m);
+  const auto first = parameter<Long64_t>(*directory, "generation_root_first");
+  const auto end = parameter<Long64_t>(*directory, "generation_root_end");
+  if (!validate_metadata(*directory, m, configuration) || first < 0 || end < first)
+  {
     return false;
   }
 
-  std::string schema_name;
-  std::string transport_contract;
-  std::string coordinate_frame;
-  std::string axis_order_units;
-  std::string transverse_quantity;
-  std::string time_quantity;
-  std::string reach_encoding;
-  std::string canonical_configuration;
-  std::string cdb_timestamp_text;
-  auto *metadata_root = m_static_tfile->GetDirectory("GarfieldFullTransport/Metadata");
-  if (!read_named_fields(metadata_root, {{"schema_name", &schema_name},
-                                         {"transport_contract", &transport_contract},
-                                         {"coordinate_frame", &coordinate_frame},
-                                         {"axis_order_units", &axis_order_units},
-                                         {"transverse_quantity", &transverse_quantity},
-                                         {"time_quantity", &time_quantity},
-                                         {"reach_encoding", &reach_encoding},
-                                         {"integrator", &m_garfield_metadata.integrator},
-                                         {"magnetic_field_domain_policy", &m_garfield_metadata.magnetic_field_domain_policy},
-                                         {"nominal_time_reference_policy", &m_garfield_metadata.nominal_time_reference_policy},
-                                         {"reach_probe_scheme", &m_garfield_metadata.reach_probe_scheme},
-                                         {"electric_field_map", &m_garfield_metadata.electric_field_map},
-                                         {"magnetic_field_map", &m_garfield_metadata.magnetic_field_map},
-                                         {"gas_file", &m_garfield_metadata.gas_file},
-                                         {"electric_field_map_md5", &m_garfield_metadata.electric_field_map_md5},
-                                         {"magnetic_field_map_md5", &m_garfield_metadata.magnetic_field_map_md5},
-                                         {"gas_file_md5", &m_garfield_metadata.gas_file_md5},
-                                         {"cdb_global_tag", &m_garfield_metadata.cdb_global_tag},
-                                         {"configuration_label", &m_garfield_metadata.configuration_label},
-                                         {"cdb_timestamp", &cdb_timestamp_text},
-                                         {"canonical_configuration", &canonical_configuration},
-                                         {"configuration_fingerprint_fnv1a64", &m_garfield_metadata.configuration_fingerprint}}))
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "missing required metadata"
-        << std::endl;
-    return false;
-  }
-
-  if (schema_name != PHGarfieldForwardMap::SchemaName ||
-      transport_contract != PHGarfieldForwardMap::TransportContract ||
-      coordinate_frame != "TPC_ENVELOPE_LOCAL" ||
-      axis_order_units != "phi_rad,r_cm,z_cm" ||
-      transverse_quantity != "delta_r_cm,r0_delta_phi_cm" ||
-      time_quantity != "absolute_drift_duration_ns" ||
-      reach_encoding != PHGarfieldAdaptiveMap::LeafEncoding ||
-      m_garfield_metadata.integrator != "explicit_euler" ||
-      m_garfield_metadata.magnetic_field_domain_policy !=
-          PHGarfieldForwardMap::MagneticFieldDomainPolicy ||
-      m_garfield_metadata.nominal_time_reference_policy !=
-          PHGarfieldForwardMap::NominalTimeReferencePolicy ||
-      canonical_configuration.empty())
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "unsupported schema semantics"
-        << std::endl;
-    return false;
-  }
-
-  const auto metadata_path =
-      [metadata_directory](const char *name)
-  {
-    return std::string(metadata_directory) + name;
-  };
-  int zero_magnetic_field = -1;
-  int cell_center_probes = -1;
-  // Earlier schema-9 files used strict radial coverage and omitted this field.
-  if (metadata_root->Get("max_radial_field_extension_cm") &&
-      !read_parameter(metadata_root, "max_radial_field_extension_cm", m_garfield_metadata.max_radial_field_extension_cm))
-  {
-    std::cerr << "Invalid radial field extension metadata" << std::endl;
-    return false;
-  }
-  if (!read_parameters<int>(metadata_root, {{"schema_version", &m_garfield_metadata.schema_version},
-                                            {"phi_nodes", &m_garfield_metadata.phi_nodes},
-                                            {"radial_nodes", &m_garfield_metadata.radial_nodes},
-                                            {"longitudinal_nodes", &m_garfield_metadata.longitudinal_nodes},
-                                            {"maximum_integration_steps", &m_garfield_metadata.maximum_integration_steps},
-                                            {"zero_magnetic_field", &zero_magnetic_field},
-                                            {"cell_center_probes", &cell_center_probes}}) ||
-      !read_parameters<double>(metadata_root, {{"gas_inner_radius_cm", &m_garfield_metadata.gas_inner_radius_cm},
-                                               {"gas_outer_radius_cm", &m_garfield_metadata.gas_outer_radius_cm},
-                                               {"central_membrane_half_width_cm", &m_garfield_metadata.central_membrane_half_width_cm},
-                                               {"readout_abs_z_cm", &m_garfield_metadata.readout_abs_z_cm},
-                                               {"integration_step_ns", &m_garfield_metadata.integration_step_ns},
-                                               {"nominal_phg4_drift_velocity_cm_per_ns", &m_garfield_metadata.nominal_phg4_drift_velocity_cm_per_ns},
-                                               {"maximum_nominal_time_mismatch", &m_garfield_metadata.maximum_nominal_time_mismatch},
-                                               {"scale_zero_reference_time_side0_ns", &m_garfield_metadata.scale_zero_reference_time_side0_ns},
-                                               {"scale_zero_reference_time_side1_ns", &m_garfield_metadata.scale_zero_reference_time_side1_ns},
-                                               {"scale_zero_maximum_time_mismatch", &m_garfield_metadata.scale_zero_maximum_time_mismatch},
-                                               {"maximum_drift_time_ns", &m_garfield_metadata.maximum_drift_time_ns},
-                                               {"tpc_place_x_cm", &m_garfield_metadata.tpc_place_x_cm},
-                                               {"tpc_place_y_cm", &m_garfield_metadata.tpc_place_y_cm},
-                                               {"tpc_place_z_cm", &m_garfield_metadata.tpc_place_z_cm},
-                                               {"tpc_rotation_x_rad", &m_garfield_metadata.tpc_rotation_x_rad},
-                                               {"tpc_rotation_y_rad", &m_garfield_metadata.tpc_rotation_y_rad},
-                                               {"tpc_rotation_z_rad", &m_garfield_metadata.tpc_rotation_z_rad},
-                                               {"nominal_electric_field_vcm", &m_garfield_metadata.nominal_electric_field_vcm},
-                                               {"space_charge_scale_side0", &m_garfield_metadata.space_charge_scale_side0},
-                                               {"space_charge_scale_side1", &m_garfield_metadata.space_charge_scale_side1},
-                                               {"magnetic_field_scale", &m_garfield_metadata.magnetic_field_scale}}))
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "missing numeric metadata"
-        << std::endl;
-    return false;
-  }
-  try
-  {
-    std::size_t parsed = 0;
-    m_garfield_metadata.cdb_timestamp =
-        std::stoull(cdb_timestamp_text, &parsed);
-    if (parsed != cdb_timestamp_text.size())
-    {
-      throw std::invalid_argument("trailing timestamp characters");
-    }
-  }
-  catch (const std::exception &)
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "invalid CDB timestamp metadata"
-        << std::endl;
-    return false;
-  }
-
-  if (m_garfield_metadata.schema_version != PHGarfieldForwardMap::SchemaVersion ||
-      (zero_magnetic_field != 0 && zero_magnetic_field != 1) ||
-      cell_center_probes != 1 ||
-      !valid_metadata(m_garfield_metadata))
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "invalid or unsupported metadata values"
-        << std::endl;
-    return false;
-  }
-  m_garfield_metadata.zero_magnetic_field =
-      zero_magnetic_field != 0;
-  if (m_garfield_metadata.scale_zero_maximum_time_mismatch > m_garfield_metadata.maximum_nominal_time_mismatch)
-  {
-    std::cerr << "WARNING: LUT gas-model/reference drift-time difference "
-              << m_garfield_metadata.scale_zero_maximum_time_mismatch
-              << " exceeds warning threshold " << m_garfield_metadata.maximum_nominal_time_mismatch
-              << "; retaining the calculated gas-model drift times" << std::endl;
-  }
-  m_garfield_metadata.cell_center_probes = true;
-  const std::string expected_probe_scheme = PHGarfieldAdaptiveMap::ProbeScheme;
-  if (m_garfield_metadata.reach_probe_scheme != expected_probe_scheme)
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "reach-probe metadata is inconsistent"
-        << std::endl;
-    return false;
-  }
-  const double nominal_reference_time_ns =
-      (m_garfield_metadata.readout_abs_z_cm -
-       m_garfield_metadata.central_membrane_half_width_cm) /
-      m_garfield_metadata.nominal_phg4_drift_velocity_cm_per_ns;
-  const double observed_reference_mismatch =
-      std::max(
-          std::abs(
-              m_garfield_metadata.scale_zero_reference_time_side0_ns -
-              nominal_reference_time_ns),
-          std::abs(
-              m_garfield_metadata.scale_zero_reference_time_side1_ns -
-              nominal_reference_time_ns)) /
-      nominal_reference_time_ns;
-  if (!close_value(
-          observed_reference_mismatch,
-          m_garfield_metadata.scale_zero_maximum_time_mismatch))
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "scale-zero timing metadata is internally inconsistent"
-        << std::endl;
-    return false;
-  }
-  if (m_garfield_metadata.gas_file.empty() ||
-      !is_lowercase_hex_digest(
-          m_garfield_metadata.gas_file_md5, 32) ||
-      (m_garfield_metadata.electric_field_map.empty() !=
-       m_garfield_metadata.electric_field_map_md5.empty()) ||
-      (!m_garfield_metadata.electric_field_map_md5.empty() &&
-       !is_lowercase_hex_digest(
-           m_garfield_metadata.electric_field_map_md5, 32)) ||
-      (!m_garfield_metadata.magnetic_field_map_md5.empty() &&
-       !is_lowercase_hex_digest(
-           m_garfield_metadata.magnetic_field_map_md5, 32)) ||
-      (!m_garfield_metadata.zero_magnetic_field &&
-       (m_garfield_metadata.magnetic_field_map.empty() ||
-        !is_lowercase_hex_digest(
-            m_garfield_metadata.magnetic_field_map_md5, 32))))
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "invalid input-payload provenance"
-        << std::endl;
-    return false;
-  }
-
-  {
-    auto &metadata = m_garfield_metadata;
-    int use_ifc = -1;
-    int use_ofc = -1;
-    bool valid = read_named(m_static_tfile.get(), metadata_path("field_model").c_str(), metadata.field_model) &&
-                 read_named(m_static_tfile.get(), metadata_path("frame_field_map").c_str(), metadata.frame_field_map) &&
-                 read_named(m_static_tfile.get(), metadata_path("frame_field_map_md5").c_str(), metadata.frame_field_map_md5) &&
-                 read_parameter(m_static_tfile.get(), metadata_path("use_ifc_voltage_distortion").c_str(), use_ifc) &&
-                 read_parameter(m_static_tfile.get(), metadata_path("use_ofc_voltage_distortion").c_str(), use_ofc);
-    const auto payload_valid = [](const std::string &path, const std::string &digest)
-    {
-      return path.empty() ? digest.empty() : is_lowercase_hex_digest(digest, 32);
-    };
-    valid = valid && payload_valid(metadata.frame_field_map, metadata.frame_field_map_md5) &&
-            (use_ifc == 0 || use_ifc == 1) && (use_ofc == 0 || use_ofc == 1) &&
-            (metadata.field_model == "per_side_3d" || metadata.field_model == "axisymmetric_2d" || metadata.field_model == "nominal");
-    if (metadata.field_model == "per_side_3d" || metadata.field_model == "axisymmetric_2d")
-    {
-      std::string policy;
-      if (!read_named(m_static_tfile.get(), metadata_path("space_charge_z_coordinate_policy").c_str(), policy) ||
-          policy != PHGarfieldForwardMap::SpaceChargeZCoordinatePolicy)
-      {
-        std::cerr << "Missing or incompatible space-charge coordinate policy; regenerate the LUT" << std::endl;
-        return false;
-      }
-    }
-    for (std::size_t side = 0; side < 2; ++side)
-    {
-      const std::string side_tag = "_side" + std::to_string(side);
-      const auto path = [&metadata_path, &side_tag](const char *key)
-      { return metadata_path((std::string(key) + side_tag).c_str()); };
-      valid = read_named(m_static_tfile.get(), path("electric_field_map_3d").c_str(), metadata.electric_field_map_3d[side]) && valid;
-      valid = read_named(m_static_tfile.get(), path("electric_field_map_3d_md5").c_str(), metadata.electric_field_map_3d_md5[side]) && valid;
-      valid = read_named(m_static_tfile.get(), path("frame_field_map_3d").c_str(), metadata.frame_field_map_3d[side]) && valid;
-      valid = read_named(m_static_tfile.get(), path("frame_field_map_3d_md5").c_str(), metadata.frame_field_map_3d_md5[side]) && valid;
-      valid = read_parameter(m_static_tfile.get(), path("frame_charge_scale").c_str(), metadata.frame_charge_scale[side]) && valid;
-      valid = read_parameter(m_static_tfile.get(), path("cm_field_factor").c_str(), metadata.cm_field_factor[side]) && valid;
-      valid = valid && payload_valid(metadata.electric_field_map_3d[side], metadata.electric_field_map_3d_md5[side]) &&
-              payload_valid(metadata.frame_field_map_3d[side], metadata.frame_field_map_3d_md5[side]) &&
-              std::isfinite(metadata.frame_charge_scale[side]) && std::isfinite(metadata.cm_field_factor[side]) && metadata.cm_field_factor[side] > 0.0;
-      valid = valid && ((metadata.field_model == "per_side_3d") != metadata.electric_field_map_3d[side].empty());
-    }
-    valid = valid && (metadata.frame_field_map_3d[0].empty() == metadata.frame_field_map_3d[1].empty());
-    for (std::size_t index = 0; index < 4; ++index)
-    {
-      valid = read_parameter(m_static_tfile.get(), metadata_path(("field_cage_offset_v_" + std::to_string(index)).c_str()).c_str(),
-                             metadata.field_cage_offsets_v[index]) &&
-              valid;
-      valid = valid && std::isfinite(metadata.field_cage_offsets_v[index]);
-    }
-    if (!valid)
-    {
-      std::cerr << "PHG4TpcGarfieldTransport: missing or invalid field provenance" << std::endl;
-      return false;
-    }
-    metadata.use_ifc_voltage_distortion = use_ifc != 0;
-    metadata.use_ofc_voltage_distortion = use_ofc != 0;
-  }
-
-  {
-    auto &metadata = m_garfield_metadata;
-    if (!read_parameter(m_static_tfile.get(), metadata_path("interpolation_tolerance_um").c_str(), metadata.interpolation_tolerance_um) ||
-        !read_named(m_static_tfile.get(), metadata_path("interpolation_error_probe_scheme").c_str(), metadata.interpolation_error_probe_scheme) ||
-        !std::isfinite(metadata.interpolation_tolerance_um) || metadata.interpolation_tolerance_um <= 0. || !metadata.cell_center_probes ||
-        metadata.interpolation_error_probe_scheme != PHGarfieldAdaptiveMap::ProbeScheme)
-    {
-      std::cerr << "Invalid numerical-mask provenance" << std::endl;
-      return false;
-    }
-  }
-
-  const auto fingerprint_config = configuration_from_metadata(m_garfield_metadata);
-
-  PHGarfieldForwardMap::Provenance fingerprint_provenance;
-  fingerprint_provenance.nominal_electric_field_vcm =
-      m_garfield_metadata.nominal_electric_field_vcm;
-  fingerprint_provenance.space_charge_scale_side0 =
-      m_garfield_metadata.space_charge_scale_side0;
-  fingerprint_provenance.space_charge_scale_side1 =
-      m_garfield_metadata.space_charge_scale_side1;
-  fingerprint_provenance.magnetic_field_scale =
-      m_garfield_metadata.magnetic_field_scale;
-  fingerprint_provenance.zero_magnetic_field =
-      m_garfield_metadata.zero_magnetic_field;
-  fingerprint_provenance.electric_field_map =
-      m_garfield_metadata.electric_field_map;
-  fingerprint_provenance.magnetic_field_map =
-      m_garfield_metadata.magnetic_field_map;
-  fingerprint_provenance.gas_file =
-      m_garfield_metadata.gas_file;
-  fingerprint_provenance.electric_field_map_md5 =
-      m_garfield_metadata.electric_field_map_md5;
-  fingerprint_provenance.magnetic_field_map_md5 =
-      m_garfield_metadata.magnetic_field_map_md5;
-  fingerprint_provenance.gas_file_md5 =
-      m_garfield_metadata.gas_file_md5;
-  fingerprint_provenance.maximum_integration_steps =
-      static_cast<unsigned int>(
-          m_garfield_metadata.maximum_integration_steps);
-  fingerprint_provenance.reach_probe_scheme =
-      m_garfield_metadata.reach_probe_scheme;
-  fingerprint_provenance.scale_zero_reference_time_side0_ns =
-      m_garfield_metadata.scale_zero_reference_time_side0_ns;
-  fingerprint_provenance.scale_zero_reference_time_side1_ns =
-      m_garfield_metadata.scale_zero_reference_time_side1_ns;
-  fingerprint_provenance.scale_zero_maximum_time_mismatch =
-      m_garfield_metadata.scale_zero_maximum_time_mismatch;
-
-  fingerprint_provenance.field_model = m_garfield_metadata.field_model;
-  fingerprint_provenance.electric_field_map_3d = m_garfield_metadata.electric_field_map_3d;
-  fingerprint_provenance.electric_field_map_3d_md5 = m_garfield_metadata.electric_field_map_3d_md5;
-  fingerprint_provenance.frame_field_map = m_garfield_metadata.frame_field_map;
-  fingerprint_provenance.frame_field_map_md5 = m_garfield_metadata.frame_field_map_md5;
-  fingerprint_provenance.frame_field_map_3d = m_garfield_metadata.frame_field_map_3d;
-  fingerprint_provenance.frame_field_map_3d_md5 = m_garfield_metadata.frame_field_map_3d_md5;
-  fingerprint_provenance.frame_charge_scale = m_garfield_metadata.frame_charge_scale;
-  fingerprint_provenance.cm_field_factor = m_garfield_metadata.cm_field_factor;
-  fingerprint_provenance.field_cage_offsets_v = m_garfield_metadata.field_cage_offsets_v;
-  fingerprint_provenance.use_ifc_voltage_distortion = m_garfield_metadata.use_ifc_voltage_distortion;
-  fingerprint_provenance.use_ofc_voltage_distortion = m_garfield_metadata.use_ofc_voltage_distortion;
-
-  const std::string reconstructed_configuration =
-      PHGarfieldForwardMap::BuildCanonicalConfiguration(
-          fingerprint_config,
-          fingerprint_provenance);
-  if (canonical_configuration != reconstructed_configuration ||
-      m_garfield_metadata.configuration_fingerprint !=
-          PHGarfieldForwardMap::Fingerprint(reconstructed_configuration))
-  {
-    std::cerr
-        << "PHG4TpcGarfieldTransport::initialize_garfield_full_transport - "
-           "configuration fingerprint is not bound to the stored metadata"
-        << std::endl;
-    return false;
-  }
-
-  return initialize_garfield_compact_transport();
-}
-
-bool PHG4TpcGarfieldTransport::initialize_garfield_compact_transport()
-{
-  if (!m_static_tfile || m_static_tfile->TestBit(TFile::kRecovered))
-  {
-    return false;
-  }
-  Long64_t first = -1;
-  Long64_t end = -1;
-  if (!read_parameter(m_static_tfile.get(),
-                      "GarfieldFullTransport/Metadata/generation_root_first", first) ||
-      !read_parameter(m_static_tfile.get(),
-                      "GarfieldFullTransport/Metadata/generation_root_end", end) ||
-      first < 0 || end < first)
-  {
-    return false;
-  }
-  const auto configuration = configuration_from_metadata(m_garfield_metadata);
   auto compact = std::make_unique<CompactTransportData>();
-  if (!PHGarfieldCompactMap::Read(m_static_tfile->GetDirectory("GarfieldFullTransport/Runtime"),
+  if (!PHGarfieldCompactMap::Read(file.GetDirectory("GarfieldFullTransport/Runtime"),
                                   PHGarfieldAdaptiveMap::FromConfig(configuration), compact->data,
                                   compact_limits(m_compactReadLimits), std::cerr, true) ||
       compact->data.first_root != static_cast<std::uint64_t>(first) ||
       compact->data.end_root != static_cast<std::uint64_t>(end) ||
-      compact->data.guard_um != m_garfield_metadata.interpolation_tolerance_um ||
-      compact->data.maximum_drift_time_ns != m_garfield_metadata.maximum_drift_time_ns ||
-      compact->data.configuration_fingerprint_fnv1a64 != m_garfield_metadata.configuration_fingerprint)
+      compact->data.guard_um != m.interpolation_tolerance_um ||
+      compact->data.maximum_drift_time_ns != m.maximum_drift_time_ns ||
+      compact->data.configuration_fingerprint_fnv1a64 != m.configuration_fingerprint)
   {
     std::cerr << "Compact configuration, topology, range, guard or duration mismatch" << std::endl;
     return false;
   }
   const auto &data = compact->data;
-  m_garfield_metadata.adaptive_layout = PHGarfieldCompactMap::Layout;
-  m_garfield_metadata.adaptive_policy = data.canonical_policy;
-  m_garfield_metadata.adaptive_all_lost_policy = PHGarfieldAdaptiveMap::AllLostPolicy;
-  m_garfield_metadata.adaptive_max_depth = static_cast<int>(data.max_depth);
-  m_garfield_metadata.adaptive_max_nodes_per_root = data.max_nodes_per_root;
-  m_garfield_metadata.adaptive_max_queries_per_root = data.max_queries_per_root;
-  m_garfield_metadata.adaptive_cell_count = data.nodes.size();
-  m_garfield_metadata.adaptive_root_count = data.end_root - data.first_root;
-  m_garfield_metadata.compact_value_count = data.values.size();
-  m_garfield_metadata.compact_corner_count = data.corners.size();
-  m_garfield_metadata.compact_read_limits = m_compactReadLimits;
-  m_garfield_metadata.compact_read_limits_explicit = m_compactReadLimitsExplicit;
+  m.adaptive_layout = PHGarfieldCompactMap::Layout;
+  m.adaptive_policy = data.canonical_policy;
+  m.adaptive_all_lost_policy = PHGarfieldAdaptiveMap::AllLostPolicy;
+  m.adaptive_max_depth = static_cast<int>(data.max_depth);
+  m.adaptive_max_nodes_per_root = data.max_nodes_per_root;
+  m.adaptive_max_queries_per_root = data.max_queries_per_root;
+  m.adaptive_cell_count = data.nodes.size();
+  m.adaptive_root_count = data.end_root - data.first_root;
+  m.compact_value_count = data.values.size();
+  m.compact_corner_count = data.corners.size();
+  m.compact_read_limits = m_compactReadLimits;
+  m.compact_read_limits_explicit = m_compactReadLimitsExplicit;
   m_garfieldCompact = std::move(compact);
-  m_static_tfile.reset();
   std::cout << "PHG4TpcGarfieldTransport: loaded adaptive transport LUT schema "
             << PHGarfieldForwardMap::SchemaVersion << ", " << data.nodes.size()
             << " nodes and " << data.values.size() << " corner values; configuration "
@@ -757,127 +573,93 @@ PHG4TpcGarfieldTransport::query_garfield_adaptive_transport(
   {
     return GarfieldTransportQueryStatus::Invalid;
   }
-  ++m_boundaryFallbackStats.adaptive_leaf_queries;
-  m_boundaryFallbackStats.adaptive_max_depth_seen = std::max(
-      m_boundaryFallbackStats.adaptive_max_depth_seen,
-      static_cast<unsigned long long>(cell.depth));
-  const auto preserve_source = [&sample, &cell]()
+  auto &stats = m_boundaryFallbackStats;
+  ++stats.adaptive_leaf_queries;
+  stats.adaptive_max_depth_seen = std::max(stats.adaptive_max_depth_seen, static_cast<unsigned long long>(cell.depth));
+  sample.used_adaptive_lookup = true;
+  sample.adaptive_cell_id = cell.cell_id;
+  sample.adaptive_depth = cell.depth;
+  sample.adaptive_leaf_class = cell.leaf_class;
+  sample.adaptive_fallback_reason = cell.fallback_reason;
+
+  using Leaf = PHGarfieldAdaptiveMap::LeafClass;
+  const auto source = static_cast<Leaf>(cell.leaf_class);
+  switch (source)
   {
-    sample.used_adaptive_lookup = true;
-    sample.adaptive_cell_id = cell.cell_id;
-    sample.adaptive_depth = cell.depth;
-    sample.adaptive_leaf_class = cell.leaf_class;
-    sample.adaptive_fallback_reason = cell.fallback_reason;
-  };
-  preserve_source();
-  const auto source = static_cast<PHGarfieldAdaptiveMap::LeafClass>(cell.leaf_class);
-  if (source != PHGarfieldAdaptiveMap::LeafClass::Certified)
-  {
-    switch (source)
-    {
-    case PHGarfieldAdaptiveMap::LeafClass::Mixed:
-      ++m_boundaryFallbackStats.adaptive_mixed_queries;
-      break;
-    case PHGarfieldAdaptiveMap::LeafClass::AllLost:
-      ++m_boundaryFallbackStats.adaptive_lost_queries;
-      break;
-    case PHGarfieldAdaptiveMap::LeafClass::NumericallyUnresolved:
-      ++m_boundaryFallbackStats.adaptive_numerical_queries;
-      break;
-    case PHGarfieldAdaptiveMap::LeafClass::Uncertified:
-      ++m_boundaryFallbackStats.adaptive_uncertified_queries;
-      break;
-    default:
-      return GarfieldTransportQueryStatus::Invalid;
-    }
-    if (cell.fallback_reason <= 0 ||
-        static_cast<std::size_t>(cell.fallback_reason) >= m_boundaryFallbackStats.adaptive_direct_reason_queries.size())
-    {
-      return GarfieldTransportQueryStatus::Invalid;
-    }
-    // FastApproximate never integrates leaves with sampled physical loss.
-    // Numeric/budget leaves can use separately retained usable corners;
-    // absent or unsafe support is handled below, without inventing a value.
-    if (m_nonCertifiedCellPolicy == NonCertifiedCellPolicy::FastApproximate)
-    {
-      if (source == PHGarfieldAdaptiveMap::LeafClass::Mixed ||
-          source == PHGarfieldAdaptiveMap::LeafClass::AllLost)
-      {
-        ++m_boundaryFallbackStats.physical_policy_discarded_queries;
-        return GarfieldTransportQueryStatus::DiscardedByLutPolicy;
-      }
-      PHGarfieldForwardMap::NodeValue value;
-      bool certified = false;
-      const bool interpolated = PHGarfieldCompactMap::InterpolateRelaxed(
-          m_garfieldCompact->data, cell, phi, r, z, value, certified);
-      if (interpolated && !certified && value.reaches_readout &&
-          valid_reaching_transport(r, value.delta_r_cm, value.delta_rphi_cm, value.drift_time_ns, m_garfield_metadata))
-      {
-        sample.reach = ReachCellClass::AllReach;
-        sample.used_relaxed_interpolation = true;
-        sample.delta_r_cm = value.delta_r_cm;
-        sample.delta_rphi_cm = value.delta_rphi_cm;
-        sample.drift_time_ns = value.drift_time_ns;
-        return GarfieldTransportQueryStatus::Success;
-      }
-      ++m_boundaryFallbackStats.relaxed_unavailable_or_unsafe_queries;
-      if (!m_garfieldBoundaryFallback)
-      {
-        ++m_boundaryFallbackStats.unavailable_policy_discarded_queries;
-        return GarfieldTransportQueryStatus::DiscardedByLutPolicy;
-      }
-    }
-    if (!m_garfieldBoundaryFallback)
-    {
-      return GarfieldTransportQueryStatus::Invalid;
-    }
-    const auto reason = static_cast<PHGarfieldAdaptiveMap::FallbackReason>(cell.fallback_reason);
-    const bool numerical = reason != PHGarfieldAdaptiveMap::FallbackReason::PhysicalMixed &&
-                           reason != PHGarfieldAdaptiveMap::FallbackReason::SampledAllLost;
-    if (numerical)
-    {
-      ++m_boundaryFallbackStats.adaptive_numerical_direct_queries;
-    }
-    else
-    {
-      ++m_boundaryFallbackStats.adaptive_physical_direct_queries;
-    }
-    ++m_boundaryFallbackStats.adaptive_direct_reason_queries[static_cast<std::size_t>(cell.fallback_reason)];
-    const auto status = query_garfield_boundary_fallback(r, phi, z, sample, numerical);
-    if (status == GarfieldTransportQueryStatus::Success && sample.reach == ReachCellClass::AllReach)
-    {
-      ++m_boundaryFallbackStats.adaptive_direct_reaching_queries;
-    }
-    else if (status == GarfieldTransportQueryStatus::Success && sample.reach == ReachCellClass::AllLost)
-    {
-      ++m_boundaryFallbackStats.adaptive_direct_physical_losses;
-    }
-    else
-    {
-      ++m_boundaryFallbackStats.adaptive_direct_failures;
-    }
-    // The direct fallback resets the sample; retain the actual adaptive source
-    // independently of the subsequently observed reaching/loss classification.
-    preserve_source();
-    return status;
+  case Leaf::Certified:
+    break;
+  case Leaf::Mixed:
+    ++stats.adaptive_mixed_queries;
+    break;
+  case Leaf::AllLost:
+    ++stats.adaptive_lost_queries;
+    break;
+  case Leaf::NumericallyUnresolved:
+    ++stats.adaptive_numerical_queries;
+    break;
+  case Leaf::Uncertified:
+    ++stats.adaptive_uncertified_queries;
+    break;
+  default:
+    return GarfieldTransportQueryStatus::Invalid;
   }
-  PHGarfieldForwardMap::NodeValue value;
-  const bool interpolated = PHGarfieldCompactMap::Interpolate(
-      m_garfieldCompact->data, cell, phi, r, z, value);
-  if (!interpolated || !value.reaches_readout ||
-      !valid_reaching_transport(r, value.delta_r_cm, value.delta_rphi_cm, value.drift_time_ns, m_garfield_metadata))
+
+  const bool certified = source == Leaf::Certified;
+  const bool sampled_loss = source == Leaf::Mixed || source == Leaf::AllLost;
+  if (!certified && (cell.fallback_reason <= 0 ||
+                     static_cast<std::size_t>(cell.fallback_reason) >= stats.adaptive_direct_reason_queries.size()))
   {
     return GarfieldTransportQueryStatus::Invalid;
   }
-  sample.reach = ReachCellClass::AllReach;
-  sample.delta_r_cm = value.delta_r_cm;
-  sample.delta_rphi_cm = value.delta_rphi_cm;
-  sample.drift_time_ns = value.drift_time_ns;
-  ++m_boundaryFallbackStats.adaptive_interpolated_queries;
-  return GarfieldTransportQueryStatus::Success;
+  if (certified || m_nonCertifiedCellPolicy == NonCertifiedCellPolicy::FastApproximate)
+  {
+    if (sampled_loss)
+    {
+      ++stats.physical_policy_discarded_queries;
+      return GarfieldTransportQueryStatus::DiscardedByLutPolicy;
+    }
+    // InterpolateRelaxed dispatches certified leaves to the ordinary interpolator.
+    Map::NodeValue value;
+    bool used_certified = false;
+    if (PHGarfieldCompactMap::InterpolateRelaxed(m_garfieldCompact->data, cell, phi, r, z, value, used_certified) &&
+        used_certified == certified && valid_reaching_transport(r, value, m_garfield_metadata))
+    {
+      store_endpoint(sample, value);
+      sample.used_relaxed_interpolation = !certified;
+      ++stats.lut_reaching_queries;
+      if (certified)
+      {
+        ++stats.adaptive_interpolated_queries;
+      }
+      else
+      {
+        ++stats.relaxed_queries;
+      }
+      return GarfieldTransportQueryStatus::Success;
+    }
+    if (certified)
+    {
+      return GarfieldTransportQueryStatus::Invalid;
+    }
+    ++stats.relaxed_unavailable_or_unsafe_queries;
+    if (!m_garfieldBoundaryFallback)
+    {
+      ++stats.unavailable_policy_discarded_queries;
+      return GarfieldTransportQueryStatus::DiscardedByLutPolicy;
+    }
+  }
+  if (!m_garfieldBoundaryFallback)
+  {
+    return GarfieldTransportQueryStatus::Invalid;
+  }
+  // Mixed leaves can also carry a depth or node budget reason. Classify
+  // direct attempts by that reason, independently of the fast discard policy.
+  using Reason = PHGarfieldAdaptiveMap::FallbackReason;
+  const auto reason = static_cast<Reason>(cell.fallback_reason);
+  const bool numerical = reason != Reason::PhysicalMixed && reason != Reason::SampledAllLost;
+  return query_garfield_boundary_fallback(r, phi, z, sample, numerical);
 }
 
-//__________________________________________________________________________________________________________
 PHG4TpcGarfieldTransport::GarfieldTransportQueryStatus
 PHG4TpcGarfieldTransport::query_garfield_transport(
     const double r, const double phi, const double z, GarfieldTransportSample &sample) const
@@ -895,35 +677,6 @@ PHG4TpcGarfieldTransport::query_garfield_transport(
   else if (status == GarfieldTransportQueryStatus::DiscardedByLutPolicy)
   {
     ++m_boundaryFallbackStats.policy_discarded_queries;
-  }
-  else if (sample.used_direct_fallback && sample.direct_fallback_reason == 1)
-  {
-    ++m_boundaryFallbackStats.mixed_direct_queries;
-  }
-  else if (sample.used_direct_fallback && sample.direct_fallback_reason == 2)
-  {
-    ++m_boundaryFallbackStats.numerical_direct_queries;
-  }
-  else if (sample.reach == ReachCellClass::AllReach)
-  {
-    ++m_boundaryFallbackStats.lut_reaching_queries;
-    if (sample.used_relaxed_interpolation)
-    {
-      ++m_boundaryFallbackStats.relaxed_queries;
-    }
-  }
-  else if (sample.reach == ReachCellClass::AllLost)
-  {
-    ++m_boundaryFallbackStats.lut_lost_queries;
-  }
-  else if (sample.reach == ReachCellClass::Mixed)
-  {
-    ++m_boundaryFallbackStats.unresolved_mixed_queries;
-  }
-  else
-  {
-    ++m_boundaryFallbackStats.invalid_queries;
-    return GarfieldTransportQueryStatus::Invalid;
   }
   return status;
 }
@@ -1004,6 +757,7 @@ PHG4TpcGarfieldTransport::query_garfield_transport_impl(
   {
     sample.reach = ReachCellClass::AllReach;
     ++m_boundaryFallbackStats.adaptive_readout_queries;
+    ++m_boundaryFallbackStats.lut_reaching_queries;
     return GarfieldTransportQueryStatus::Success;
   }
 
@@ -1017,33 +771,36 @@ void PHG4TpcGarfieldTransport::Reset()
   m_garfieldCompact.reset();
   m_boundaryGarfield.reset();
   m_boundaryFallbackStats = BoundaryFallbackStats{};
-  m_static_tfile.reset();
-  m_static_distortion_filename.clear();
 }
 
 bool PHG4TpcGarfieldTransport::Init(const std::string &filename)
 {
   Reset();
-  m_static_distortion_filename = filename;
   try
   {
-    m_static_tfile = std::make_unique<TFile>(filename.c_str(), "READ");
-    if (!m_static_tfile->IsOpen() || m_static_tfile->IsZombie() ||
-        m_static_tfile->TestBit(TFile::kRecovered) || !initialize_garfield_full_transport() ||
-        !validate_fallback_policy() ||
-        (m_garfieldBoundaryFallback && !initialize_garfield_boundary_fallback()))
+    // The lookup arrays own their data. Close the ROOT file on every exit,
+    // including failures, before opening any fallback field payloads.
+    bool loaded = false;
     {
-      return false;
+      TDirectory::TContext context;
+      TFile file(filename.c_str(), "READ");
+      if (file.IsOpen() && !file.IsZombie() && !file.TestBit(TFile::kRecovered))
+      {
+        loaded = initialize_garfield_full_transport(file) && validate_fallback_policy();
+      }
+    }
+    if (loaded && (!m_garfieldBoundaryFallback || initialize_garfield_boundary_fallback()))
+    {
+      m_initialized = true;
+      return true;
     }
   }
   catch (const std::exception &exception)
   {
-    std::cerr << "PHG4TpcGarfieldTransport::Init - " << filename << ": "
-              << exception.what() << std::endl;
-    return false;
+    std::cerr << "PHG4TpcGarfieldTransport::Init - " << filename << ": " << exception.what() << std::endl;
   }
-  m_initialized = true;
-  return true;
+  Reset();
+  return false;
 }
 
 bool PHG4TpcGarfieldTransport::validate_fallback_policy() const
@@ -1058,9 +815,7 @@ bool PHG4TpcGarfieldTransport::validate_fallback_policy() const
   {
     return true;
   }
-  const auto required = m_garfieldCompact
-                            ? PHGarfieldCompactMap::CountNonCertifiedLeaves(m_garfieldCompact->data)
-                            : 0ULL;
+  const auto required = PHGarfieldCompactMap::CountNonCertifiedLeaves(m_garfieldCompact->data);
   if (required)
   {
     std::cerr << "PHG4TpcGarfieldTransport::Init - " << required

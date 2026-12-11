@@ -13,7 +13,6 @@
 
 #include "PHG4TpcGarfieldTransport.h"
 
-#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -78,14 +77,6 @@ class PHG4TpcDistortion
       double phi,
       double z,
       GarfieldTransportSample &sample) const;
-
-  //! Convenience boolean query. False combines an outside-volume
-  //! source with an invalid query; callers that need to distinguish them must
-  //! use query_garfield_transport.
-  bool get_garfield_transport(double r,
-                              double phi,
-                              double z,
-                              GarfieldTransportSample &sample) const;
 
   ApplicationMode application_mode() const
   {

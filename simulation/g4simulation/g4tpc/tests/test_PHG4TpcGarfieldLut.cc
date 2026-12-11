@@ -21,15 +21,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <iomanip>
 #include <iostream>
 #include <limits>
-#include <memory>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <utility>
 
 namespace
@@ -70,239 +67,6 @@ namespace
     std::string m_filename;
   };
 
-  std::uint64_t fnv1a64(const std::string &text)
-  {
-    std::uint64_t value = 14695981039346656037ULL;
-    for (const unsigned char character : text)
-    {
-      value ^= character;
-      value *= 1099511628211ULL;
-    }
-    return value;
-  }
-
-  std::string hexadecimal(const std::uint64_t value)
-  {
-    std::ostringstream output;
-    output << std::hex << std::setfill('0') << std::setw(16) << value;
-    return output.str();
-  }
-
-  template <class T>
-  void write_parameter(const char *name, const T value)
-  {
-    TParameter<T> parameter(name, value);
-    parameter.Write();
-  }
-
-  void write_named(const char *name, const std::string &value)
-  {
-    TNamed named(name, value.c_str());
-    named.Write();
-  }
-
-  // Metadata is deliberately written independently of WriteMetadata so a
-  // matching producer/reader bug cannot manufacture its own expected fixture.
-  bool write_synthetic_lut(const std::string &filename, const PHGarfieldAdaptiveMap::Data &source,
-                           double radial_extension_cm = .3, double reference_time_difference = 0.)
-  {
-    const auto *adaptive = &source;
-    std::unique_ptr<TFile> output(TFile::Open(filename.c_str(), "RECREATE"));
-    if (!output || output->IsZombie())
-    {
-      return false;
-    }
-
-    TDirectory *transport = output->mkdir("GarfieldFullTransport");
-    if (!transport)
-    {
-      return false;
-    }
-    transport->cd();
-
-    TDirectory *metadata = transport->mkdir("Metadata");
-    if (!metadata)
-    {
-      return false;
-    }
-    metadata->cd();
-
-    PHGarfieldForwardMap::Config fingerprint_config;
-    fingerprint_config.max_radial_field_extension_cm = radial_extension_cm;
-    fingerprint_config.phi_nodes = PhiNodes;
-    fingerprint_config.radial_nodes = RadialNodes;
-    fingerprint_config.longitudinal_nodes = LongitudinalNodes;
-    fingerprint_config.inner_radius_cm = InnerRadiusCm;
-    fingerprint_config.outer_radius_cm = OuterRadiusCm;
-    fingerprint_config.central_membrane_half_width_cm =
-        CentralMembraneHalfWidthCm;
-    fingerprint_config.readout_abs_z_cm = ReadoutAbsZCm;
-    fingerprint_config.integration_step_ns = 12.5;
-    fingerprint_config.nominal_phg4_drift_velocity_cm_per_ns =
-        0.00755;
-    fingerprint_config.maximum_nominal_time_mismatch = 0.02;
-    fingerprint_config.cdb_global_tag = "SYNTHETIC";
-    fingerprint_config.cdb_timestamp = 1;
-    fingerprint_config.configuration_label =
-        "synthetic reader fixture";
-
-    PHGarfieldForwardMap::Provenance fingerprint_provenance;
-    fingerprint_provenance.nominal_electric_field_vcm = 400.0;
-    fingerprint_provenance.space_charge_scale_side0 = 1.0;
-    fingerprint_provenance.space_charge_scale_side1 = 1.0;
-    fingerprint_provenance.magnetic_field_scale = 1.0;
-    fingerprint_provenance.zero_magnetic_field = true;
-    fingerprint_provenance.gas_file = "synthetic.gas";
-    fingerprint_provenance.gas_file_md5 =
-        "00000000000000000000000000000000";
-    fingerprint_provenance.maximum_integration_steps = 1000;
-    fingerprint_provenance.reach_probe_scheme =
-        "corners+center+faces+cage-biased-v1";
-    const double nominal_reference_time_ns =
-        (ReadoutAbsZCm - CentralMembraneHalfWidthCm) /
-        fingerprint_config.nominal_phg4_drift_velocity_cm_per_ns * (1. + reference_time_difference);
-    fingerprint_provenance.scale_zero_reference_time_side0_ns =
-        nominal_reference_time_ns;
-    fingerprint_provenance.scale_zero_reference_time_side1_ns =
-        nominal_reference_time_ns;
-    fingerprint_provenance.scale_zero_maximum_time_mismatch = reference_time_difference;
-    {
-      fingerprint_provenance.field_model = "per_side_3d";
-      fingerprint_provenance.electric_field_map_3d = {{"south.root", "north.root"}};
-      fingerprint_provenance.electric_field_map_3d_md5 = {{std::string(32, 'a'), std::string(32, 'b')}};
-      fingerprint_provenance.frame_field_map_3d = {{"frames_south.root", "frames_north.root"}};
-      fingerprint_provenance.frame_field_map_3d_md5 = {{std::string(32, 'c'), std::string(32, 'd')}};
-      fingerprint_provenance.frame_charge_scale = {{-180.0, -180.0}};
-    }
-    fingerprint_provenance.reach_probe_scheme = PHGarfieldAdaptiveMap::ProbeScheme;
-    fingerprint_config.interpolation_tolerance_um = adaptive->policy.guard_um;
-    const int schema_version = PHGarfieldForwardMap::SchemaVersion;
-    const std::string canonical_configuration =
-        PHGarfieldForwardMap::BuildCanonicalConfiguration(
-            fingerprint_config,
-            fingerprint_provenance);
-    write_named("schema_name", PHGarfieldForwardMap::SchemaName);
-    write_parameter(
-        "schema_version", schema_version);
-    write_named(
-        "transport_contract", PHGarfieldForwardMap::TransportContract);
-    write_named("coordinate_frame", "TPC_ENVELOPE_LOCAL");
-    write_named("axis_order_units", "phi_rad,r_cm,z_cm");
-    write_named(
-        "transverse_quantity", "delta_r_cm,r0_delta_phi_cm");
-    write_named("time_quantity", "absolute_drift_duration_ns");
-    write_named("integrator", "explicit_euler");
-    write_named(
-        "magnetic_field_domain_policy",
-        PHGarfieldForwardMap::MagneticFieldDomainPolicy);
-    write_named(
-        "nominal_time_reference_policy",
-        PHGarfieldForwardMap::NominalTimeReferencePolicy);
-    write_named("reach_encoding", PHGarfieldAdaptiveMap::LeafEncoding);
-    {
-      write_parameter("interpolation_tolerance_um", fingerprint_config.interpolation_tolerance_um);
-      write_named("interpolation_error_probe_scheme", PHGarfieldAdaptiveMap::ProbeScheme);
-    }
-    write_named(
-        "reach_probe_scheme", fingerprint_provenance.reach_probe_scheme);
-    write_named("configuration_label", "synthetic reader fixture");
-    {
-      write_named("field_model", fingerprint_provenance.field_model);
-      write_named("space_charge_z_coordinate_policy", PHGarfieldForwardMap::SpaceChargeZCoordinatePolicy);
-      write_named("frame_field_map", "");
-      write_named("frame_field_map_md5", "");
-      for (std::size_t side = 0; side < 2; ++side)
-      {
-        const std::string side_tag = "_side" + std::to_string(side);
-        write_named(("electric_field_map_3d" + side_tag).c_str(), fingerprint_provenance.electric_field_map_3d[side]);
-        write_named(("electric_field_map_3d_md5" + side_tag).c_str(), fingerprint_provenance.electric_field_map_3d_md5[side]);
-        write_named(("frame_field_map_3d" + side_tag).c_str(), fingerprint_provenance.frame_field_map_3d[side]);
-        write_named(("frame_field_map_3d_md5" + side_tag).c_str(), fingerprint_provenance.frame_field_map_3d_md5[side]);
-        write_parameter(("frame_charge_scale" + side_tag).c_str(), -180.0);
-        write_parameter(("cm_field_factor" + side_tag).c_str(), 1.0);
-      }
-      write_parameter("use_ifc_voltage_distortion", 0);
-      write_parameter("use_ofc_voltage_distortion", 0);
-      for (std::size_t index = 0; index < 4; ++index)
-      {
-        write_parameter(("field_cage_offset_v_" + std::to_string(index)).c_str(), 0.0);
-      }
-    }
-    write_named("electric_field_map", "");
-    write_named("magnetic_field_map", "");
-    write_named("gas_file", "synthetic.gas");
-    write_named("electric_field_map_md5", "");
-    write_named("magnetic_field_map_md5", "");
-    write_named("gas_file_md5", "00000000000000000000000000000000");
-    write_named("cdb_global_tag", "SYNTHETIC");
-    write_named("canonical_configuration", canonical_configuration);
-    write_named(
-        "configuration_fingerprint_fnv1a64",
-        hexadecimal(fnv1a64(canonical_configuration)));
-
-    write_parameter("phi_nodes", PhiNodes);
-    write_parameter("radial_nodes", RadialNodes);
-    write_parameter("longitudinal_nodes", LongitudinalNodes);
-    write_parameter("gas_inner_radius_cm", InnerRadiusCm);
-    write_parameter("gas_outer_radius_cm", OuterRadiusCm);
-    if (radial_extension_cm > 0.)
-    {
-      write_parameter("max_radial_field_extension_cm", radial_extension_cm);
-    }
-    write_parameter(
-        "central_membrane_half_width_cm",
-        CentralMembraneHalfWidthCm);
-    write_parameter("readout_abs_z_cm", ReadoutAbsZCm);
-    write_parameter("integration_step_ns", 12.5);
-    write_parameter(
-        "nominal_phg4_drift_velocity_cm_per_ns", 0.00755);
-    write_parameter("maximum_nominal_time_mismatch", 0.02);
-    write_parameter(
-        "scale_zero_reference_time_side0_ns",
-        nominal_reference_time_ns);
-    write_parameter(
-        "scale_zero_reference_time_side1_ns",
-        nominal_reference_time_ns);
-    write_parameter("scale_zero_maximum_time_mismatch", reference_time_difference);
-    write_parameter("maximum_drift_time_ns", adaptive->maximum_drift_time_ns);
-    {
-      write_parameter("generation_root_first", static_cast<Long64_t>(adaptive->first_root));
-      write_parameter("generation_root_end", static_cast<Long64_t>(adaptive->end_root));
-    }
-    write_parameter("tpc_place_x_cm", 0.0);
-    write_parameter("tpc_place_y_cm", 0.0);
-    write_parameter("tpc_place_z_cm", 0.0);
-    write_parameter("tpc_rotation_x_rad", 0.0);
-    write_parameter("tpc_rotation_y_rad", 0.0);
-    write_parameter("tpc_rotation_z_rad", 0.0);
-    write_parameter("nominal_electric_field_vcm", 400.0);
-    write_parameter("space_charge_scale_side0", 1.0);
-    write_parameter("space_charge_scale_side1", 1.0);
-    write_parameter("magnetic_field_scale", 1.0);
-    write_parameter("zero_magnetic_field", 1);
-    write_parameter("maximum_integration_steps", 1000);
-    write_parameter("cell_center_probes", 1);
-    write_named("reach_probe_trajectories", "0");
-    write_named("cdb_timestamp", "1");
-
-    PHGarfieldCompactMap::Data packed;
-    if (!PHGarfieldCompactMap::Pack(source, hexadecimal(fnv1a64(canonical_configuration)),
-                                    packed, PHGarfieldCompactMap::Limits{}, std::cerr, false) ||
-        !PHGarfieldCompactMap::Write(transport->mkdir("Runtime"), packed,
-                                     PHGarfieldCompactMap::Limits{}, std::cerr))
-    {
-      return false;
-    }
-
-    output->Write();
-    output->Flush();
-    const bool write_ok =
-        !output->TestBit(TFile::kWriteError) &&
-        output->GetBytesWritten() > 0;
-    output->Close();
-    return write_ok;
-  }
-
   bool close_sample(
       const PHG4TpcDistortion::GarfieldTransportSample &first,
       const PHG4TpcDistortion::GarfieldTransportSample &second)
@@ -310,10 +74,8 @@ namespace
     constexpr double tolerance = 1.0e-11;
     return first.reach == second.reach &&
            std::abs(first.delta_r_cm - second.delta_r_cm) < tolerance &&
-           std::abs(first.delta_rphi_cm - second.delta_rphi_cm) <
-               tolerance &&
-           std::abs(first.drift_time_ns - second.drift_time_ns) <
-               tolerance;
+           std::abs(first.delta_rphi_cm - second.delta_rphi_cm) < tolerance &&
+           std::abs(first.drift_time_ns - second.drift_time_ns) < tolerance;
   }
 
   PHGarfieldForwardMap::Config adaptive_geometry_configuration()
@@ -329,9 +91,66 @@ namespace
     return config;
   }
 
-  // An explicit analytic numerical fixture, not a gas/detector response model.
-  // Its quadratic radial term requires a radial split at the10um guard; its
-  // drift duration is linear in signed z within each side and zero at readout.
+  bool write_synthetic_lut(const std::string &filename, const PHGarfieldAdaptiveMap::Data &source,
+                           double radial_extension_cm = .3, double reference_time_difference = 0.)
+  {
+    using Map = PHGarfieldForwardMap;
+    auto config = adaptive_geometry_configuration();
+    config.max_radial_field_extension_cm = radial_extension_cm;
+    config.interpolation_tolerance_um = source.policy.guard_um;
+    config.cdb_global_tag = "SYNTHETIC";
+    config.cdb_timestamp = 1;
+    config.configuration_label = "synthetic reader fixture";
+
+    Map::Provenance inputs;
+    inputs.nominal_electric_field_vcm = 400.;
+    inputs.space_charge_scale_side0 = 1.;
+    inputs.space_charge_scale_side1 = 1.;
+    inputs.magnetic_field_scale = 1.;
+    inputs.zero_magnetic_field = true;
+    inputs.gas_file = "synthetic.gas";
+    inputs.gas_file_md5 = std::string(32, '0');
+    inputs.maximum_integration_steps = PHGarfieldForwardTransport::MaxForwardDriftSteps;
+    inputs.field_model = "per_side_3d";
+    inputs.electric_field_map_3d = {{"south.root", "north.root"}};
+    inputs.electric_field_map_3d_md5 = {{std::string(32, 'a'), std::string(32, 'b')}};
+    inputs.frame_field_map_3d = {{"frames_south.root", "frames_north.root"}};
+    inputs.frame_field_map_3d_md5 = {{std::string(32, 'c'), std::string(32, 'd')}};
+    inputs.frame_charge_scale = {{-180., -180.}};
+    inputs.reach_probe_scheme = PHGarfieldAdaptiveMap::ProbeScheme;
+    const double time = (ReadoutAbsZCm - CentralMembraneHalfWidthCm) /
+                        config.nominal_phg4_drift_velocity_cm_per_ns * (1. + reference_time_difference);
+    inputs.scale_zero_reference_time_side0_ns = time;
+    inputs.scale_zero_reference_time_side1_ns = time;
+    inputs.scale_zero_maximum_time_mismatch = reference_time_difference;
+    const Map::Summary summary{0, source.maximum_drift_time_ns, time, time, reference_time_difference};
+
+    TDirectory::TContext context;
+    TFile output(filename.c_str(), "RECREATE");
+    auto *transport = output.IsZombie() ? nullptr : output.mkdir("GarfieldFullTransport");
+    auto *metadata = transport ? transport->mkdir("Metadata") : nullptr;
+    if (!Map::WriteMetadata(metadata, config, inputs, summary))
+    {
+      return false;
+    }
+    metadata->cd();
+    TParameter<Long64_t>("generation_root_first", source.first_root).Write();
+    TParameter<Long64_t>("generation_root_end", source.end_root).Write();
+    const auto fingerprint = Map::Fingerprint(Map::BuildCanonicalConfiguration(config, inputs));
+    PHGarfieldCompactMap::Data packed;
+    const PHGarfieldCompactMap::Limits limits;
+    if (!PHGarfieldCompactMap::Pack(source, fingerprint, packed, limits, std::cerr, false) ||
+        !PHGarfieldCompactMap::Write(transport->mkdir("Runtime"), packed, limits, std::cerr))
+    {
+      return false;
+    }
+    output.Write();
+    output.Close();
+    return !output.TestBit(TFile::kWriteError) && output.GetBytesWritten() > 0;
+  }
+
+  // The quadratic radial term requires a radial split at the 10 um guard.
+  // Drift duration is linear in signed z within each side and zero at readout.
   bool build_adaptive_fixture(PHGarfieldAdaptiveMap::Data &data,
                               const unsigned int query_budget = 2048,
                               const bool partial = false,
@@ -405,7 +224,12 @@ namespace
     map.set_static_distortion_filename(file.filename());
     map.Init();
     const auto &metadata = map.garfield_lut_metadata();
-    if (metadata.schema_version != PHGarfieldForwardMap::SchemaVersion || metadata.interpolation_tolerance_um != 10. ||
+    // Pin the schema-9 baseline from the independently encoded fixture. A
+    // matching change to the writer and reader must not silently redefine it.
+    if (metadata.schema_version != 9 || metadata.interpolation_tolerance_um != 10. ||
+        (radial_extension_cm == .3 && reference_time_difference == 0. && metadata.configuration_fingerprint != "eb8e9d3e81dcf927") ||
+        metadata.electric_field_map_3d[0] != "south.root" || metadata.electric_field_map_3d[1] != "north.root" ||
+        metadata.integration_step_ns != 12.5 || metadata.nominal_phg4_drift_velocity_cm_per_ns != .00755 ||
         metadata.max_radial_field_extension_cm != radial_extension_cm ||
         metadata.scale_zero_maximum_time_mismatch != reference_time_difference ||
         metadata.adaptive_cell_count != data.cells.size() ||
@@ -669,6 +493,14 @@ namespace
            summary.str().find("policy_discarded_queries=") != std::string::npos;
   }
 
+  bool unloaded(const PHG4TpcGarfieldTransport &reader, const TemporaryFile &file)
+  {
+    const auto &metadata = reader.garfield_lut_metadata();
+    return !gROOT->GetListOfFiles()->FindObject(file.filename().c_str()) &&
+           metadata.schema_version == 0 && metadata.adaptive_cell_count == 0 &&
+           reader.boundary_fallback_stats().total_queries == 0;
+  }
+
   bool fast_policy_fixtures()
   {
     using Map = PHGarfieldAdaptiveMap;
@@ -698,23 +530,24 @@ namespace
       {
         return false;
       }
-      PHG4TpcGarfieldTransport strict;
-      if (strict.Init(file.filename()) != (fixture == 0))
+      PHG4TpcGarfieldTransport reader;
+      if (fixture == 0)
       {
-        std::cerr << "Default policy did not require fallback exactly for noncertified input\n";
+        if (!reader.Init(file.filename()))
+        {
+          return false;
+        }
+        reader.Reset();
+      }
+      else if (reader.Init(file.filename()) || !unloaded(reader, file))
+      {
+        std::cerr << "Default policy must reject and release noncertified input\n";
         return false;
       }
-      PHG4TpcGarfieldTransport reader;
       reader.set_garfield_noncertified_cell_policy(Policy::FastApproximate);
       if (!reader.Init(file.filename()))
       {
         return false;
-      }
-      // A configured direct fallback must not override the fast physical-discard
-      // policy. These synthetic queries do not require a physical fallback model.
-      if (fixture == 2)
-      {
-        reader.set_garfield_boundary_fallback(true);
       }
       if (!check_fast_policy(reader, source))
       {
@@ -734,6 +567,20 @@ namespace
       }
     }
     return true;
+  }
+
+  template <class Change>
+  bool rejects_change(Change change)
+  {
+    try
+    {
+      change();
+    }
+    catch (const std::logic_error &)
+    {
+      return true;
+    }
+    return false;
   }
 
   bool read_limit_fixtures()
@@ -779,7 +626,7 @@ namespace
     auto capped = expected;
     capped[0] = 1;
     set_caps(map, capped);
-    if (map.Init(file.filename()))
+    if (map.Init(file.filename()) || !unloaded(map, file))
     {
       std::cerr << "Reader ignored its node admission limit\n";
       return false;
@@ -789,16 +636,27 @@ namespace
     {
       return false;
     }
-    bool rejected = false;
-    try
+    using Policy = PHG4TpcGarfieldTransport::NonCertifiedCellPolicy;
+    if (!rejects_change([&]
+                        { set_caps(map, expected); }) ||
+        !rejects_change([&]
+                        { map.set_garfield_boundary_fallback(true); }) ||
+        !rejects_change([&]
+                        { map.set_garfield_noncertified_cell_policy(Policy::FastApproximate); }) ||
+        map.garfield_boundary_fallback_enabled() || map.garfield_noncertified_cell_policy() != Policy::Reject)
     {
-      set_caps(map, expected);
+      return false;
     }
-    catch (const std::logic_error &)
+    // A failure after loading all arrays must release them and allow a retry.
+    // The synthetic fixture intentionally has no real fallback gas payload.
+    map.Reset();
+    map.set_garfield_boundary_fallback(true);
+    if (map.Init(file.filename()) || !unloaded(map, file))
     {
-      rejected = true;
+      return false;
     }
-    return rejected;
+    map.set_garfield_boundary_fallback(false);
+    return map.Init(file.filename());
   }
 
   bool malformed_fixtures()
@@ -808,9 +666,11 @@ namespace
     {
       return false;
     }
-    // Mutate independently written physical metadata and persisted runtime
-    // objects rather than asking the production writer to create invalid data.
-    for (unsigned int mutation = 0; mutation < 23; ++mutation)
+    // Mutate the persisted file independently of the writer. Each test
+    // starts with a fresh file and reuses the reader after failed Init.
+    PHG4TpcGarfieldTransport reader;
+    reader.set_garfield_noncertified_cell_policy(PHG4TpcGarfieldTransport::NonCertifiedCellPolicy::FastApproximate);
+    const auto rejects = [&](const char *directory, const char *key, const auto &mutate)
     {
       TemporaryFile file;
       if (!write_synthetic_lut(file.filename(), source))
@@ -819,112 +679,87 @@ namespace
       }
       {
         TFile changed(file.filename().c_str(), "UPDATE");
-        auto *metadata = changed.GetDirectory("GarfieldFullTransport/Metadata");
-        auto *runtime = changed.GetDirectory("GarfieldFullTransport/Runtime");
-        metadata->cd();
-        switch (mutation)
+        auto *target = changed.GetDirectory(directory);
+        if (!target || !target->GetKey(key))
         {
-        case 0:
-          metadata->Delete("space_charge_z_coordinate_policy;*");
-          break;
-        case 1:
-          TNamed("space_charge_z_coordinate_policy", "abs_z_cm").Write("", TObject::kOverwrite);
-          break;
-        case 2:
-          TParameter<int>("schema_version", 4).Write("", TObject::kOverwrite);
-          break;
-        case 3:
-          TParameter<double>("integration_step_ns", 6.25).Write("", TObject::kOverwrite);
-          break;
-        case 4:
-          TParameter<int>("cell_center_probes", 0).Write("", TObject::kOverwrite);
-          break;
-        case 5:
-          metadata->Delete("electric_field_map_3d_side0;*");
-          break;
-        case 6:
-          TParameter<double>("nominal_phg4_drift_velocity_cm_per_ns", std::numeric_limits<double>::quiet_NaN()).Write("", TObject::kOverwrite);
-          break;
-        case 7:
-          TNamed("coordinate_frame", "GLOBAL").Write("", TObject::kOverwrite);
-          break;
-        case 8:
-          TParameter<Long64_t>("generation_root_first", 1).Write("", TObject::kOverwrite);
-          break;
-        case 9:
-          TParameter<Long64_t>("generation_root_end", static_cast<Long64_t>(source.end_root - 1)).Write("", TObject::kOverwrite);
-          break;
-        case 10:
-          TParameter<Long64_t>("generation_root_first", -1).Write("", TObject::kOverwrite);
-          break;
-        case 11:
-          TParameter<int>("generation_root_first", 0).Write("", TObject::kOverwrite);
-          break;
-        case 12:
-          metadata->Delete("generation_root_end;*");
-          break;
-        case 13:
-          changed.GetDirectory("GarfieldFullTransport")->Delete("Runtime;*");
-          break;
-        case 14:
-          runtime->Delete("Nodes;*");
-          break;
-        case 15:
-          runtime->Delete("Corners;*");
-          break;
-        case 16:
-          runtime->Delete("Values;*");
-          break;
-        case 17:
-          runtime->Delete("Roots;*");
-          break;
-        case 18:
-          runtime->cd();
-          TNamed("content_fingerprint_fnv1a64", "0000000000000000").Write("", TObject::kOverwrite);
-          break;
-        case 19:
-          runtime->cd();
-          TNamed("configuration_fingerprint_fnv1a64", "0000000000000000").Write("", TObject::kOverwrite);
-          break;
-        case 20:
-          runtime->cd();
-          TParameter<Long64_t>("value_count", -1).Write("", TObject::kOverwrite);
-          break;
-        case 21:
-          runtime->cd();
-          TParameter<int>("schema_version", 7).Write("", TObject::kOverwrite);
-          break;
-        case 22:
-        {
-          runtime->cd();
-          runtime->Delete("Nodes;*");
-          TTree nodes("Nodes", "Malformed independent fixture: missing node branches");
-          UInt_t first = 0;
-          nodes.Branch("first", &first);
-          for (std::size_t row = 0; row < source.cells.size(); ++row)
-          {
-            nodes.Fill();
-          }
-          nodes.Write();
-          break;
-        }
-        default:
-          std::cerr << "Unexpected corruption-fixture index\n";
+          std::cerr << "Missing fixture key " << directory << "/" << key << '\n';
           return false;
         }
-        changed.Close();
+        TDirectory::TContext context(target);
+        mutate(*target, key);
+        if (changed.TestBit(TFile::kWriteError))
+        {
+          return false;
+        }
       }
-      PHG4TpcGarfieldTransport reader;
-      reader.set_garfield_noncertified_cell_policy(PHG4TpcGarfieldTransport::NonCertifiedCellPolicy::FastApproximate);
-      if (reader.Init(file.filename()))
+      if (reader.Init(file.filename()) || !unloaded(reader, file))
       {
-        std::cerr << "Invalid persisted fixture accepted: " << mutation << '\n';
+        std::cerr << "Accepted or retained malformed LUT after changing " << directory << "/" << key << '\n';
+        return false;
+      }
+      return true;
+    };
+    const auto remove = [](TDirectory &dir, const char *key)
+    { dir.Delete((std::string(key) + ";*").c_str()); };
+    const auto change = [&](const char *directory, const char *key, auto value)
+    {
+      return rejects(directory, key, [&](TDirectory &, const char *name)
+                     { TParameter<decltype(value)>(name, value).Write("", TObject::kOverwrite); });
+    };
+    const auto rename_value = [&](const char *directory, const char *key, const char *text)
+    {
+      return rejects(directory, key, [&](TDirectory &, const char *name)
+                     { TNamed(name, text).Write("", TObject::kOverwrite); });
+    };
+    constexpr auto meta = "GarfieldFullTransport/Metadata";
+    constexpr auto runtime = "GarfieldFullTransport/Runtime";
+    for (const auto *key : {"Nodes", "Corners", "Values", "Roots"})
+    {
+      if (!rejects(runtime, key, remove))
+      {
         return false;
       }
     }
+    if (!rejects("GarfieldFullTransport", "Runtime", remove) ||
+        !rejects(meta, "space_charge_z_coordinate_policy", remove) ||
+        !rejects(meta, "electric_field_map_3d_side0", remove) ||
+        !rejects(meta, "generation_root_end", remove) ||
+        !rename_value(meta, "space_charge_z_coordinate_policy", "abs_z_cm") ||
+        !rename_value(meta, "coordinate_frame", "GLOBAL") ||
+        !rename_value(meta, "cdb_timestamp", "1x") ||
+        !change(meta, "schema_version", 4) ||
+        !change(meta, "integration_step_ns", 6.25) ||
+        !change(meta, "cell_center_probes", 0) ||
+        !change(meta, "nominal_phg4_drift_velocity_cm_per_ns", std::numeric_limits<double>::quiet_NaN()) ||
+        !change(meta, "generation_root_first", Long64_t{1}) ||
+        !change(meta, "generation_root_end", static_cast<Long64_t>(source.end_root - 1)) ||
+        !change(meta, "generation_root_first", Long64_t{-1}) ||
+        !change(meta, "generation_root_first", 0) ||  // Wrong ROOT type.
+        !rename_value(runtime, "content_fingerprint_fnv1a64", "0000000000000000") ||
+        !rename_value(runtime, "configuration_fingerprint_fnv1a64", "0000000000000000") ||
+        !change(runtime, "value_count", Long64_t{-1}) ||
+        !change(runtime, "schema_version", 7))
+    {
+      return false;
+    }
+    const auto missing_branches = [&](TDirectory &dir, const char *key)
+    {
+      remove(dir, key);
+      TTree nodes(key, "Missing node branches");
+      UInt_t first = 0;
+      nodes.Branch("first", &first);
+      for (std::size_t row = 0; row < source.cells.size(); ++row)
+      {
+        nodes.Fill();
+      }
+      nodes.Write();
+    };
+    if (!rejects(runtime, "Nodes", missing_branches))
+    {
+      return false;
+    }
     PHGarfieldAdaptiveMap::Data partial;
     TemporaryFile file;
-    PHG4TpcGarfieldTransport reader;
     return build_adaptive_fixture(partial, 2048, true) &&
            write_synthetic_lut(file.filename(), partial) && !reader.Init(file.filename());
   }

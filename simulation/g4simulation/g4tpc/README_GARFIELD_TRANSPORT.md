@@ -8,8 +8,10 @@ library to build synthetic adaptive-table fixtures for the consumer tests.
 
 The upstream legacy displacement path remains the default. Enable
 `PHG4TpcDistortion::ApplicationMode::GarfieldFullTransport` explicitly to consume
-the directly generated adaptive transport LUT; configure its filename and
-optional resource limits before `Init()` as described in
+the directly generated adaptive transport LUT. Set the filename, fallback,
+cell policy and optional read limits before `Init()`. After a successful LUT
+load, changing the fallback, policy or limits throws `std::logic_error`.
+For LUT generation, see
 `calibrations/tpc/TpcForwardTransport/PHGarfieldForwardMap.md`.
 
 The reader and direct fallback honor the LUT's recorded radial field extension;

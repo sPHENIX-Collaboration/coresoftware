@@ -68,7 +68,6 @@ PHG4TpcDistortion &PHG4TpcDistortion::operator=(PHG4TpcDistortion &&) noexcept =
 void PHG4TpcDistortion::Init()
 {
   m_initialized = false;
-  m_garfieldTransport.Reset();
   if (m_garfieldTransport.garfield_compact_read_limits_explicit() && m_application_mode != ApplicationMode::GarfieldFullTransport)
   {
     std::cerr << "Explicit compact read limits require GarfieldFullTransport application mode" << std::endl;
@@ -96,6 +95,7 @@ void PHG4TpcDistortion::Init()
     return;
   }
 
+  m_garfieldTransport.Reset();
   if (m_do_static_distortions)
   {
     std::cout << "PHG4TpcDistortion::Init - m_static_distortion_filename: " << m_static_distortion_filename << std::endl;
@@ -361,11 +361,6 @@ PHG4TpcDistortion::query_garfield_transport(double r, double phi, double z, Garf
     return GarfieldTransportQueryStatus::Invalid;
   }
   return m_garfieldTransport.query_garfield_transport(r, phi, z, sample);
-}
-
-bool PHG4TpcDistortion::get_garfield_transport(double r, double phi, double z, GarfieldTransportSample &sample) const
-{
-  return query_garfield_transport(r, phi, z, sample) == GarfieldTransportQueryStatus::Success;
 }
 
 void PHG4TpcDistortion::set_garfield_compact_read_limits(std::uint64_t nodes,
