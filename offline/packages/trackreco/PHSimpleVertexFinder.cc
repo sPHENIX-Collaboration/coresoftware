@@ -357,10 +357,10 @@ int PHSimpleVertexFinder::process_event(PHCompositeNode * /*topNode*/)
         }
 
         auto *thisvertex = _svtx_vertex_map->get(thisid);
-        float dz = thistrack->get_z() - thisvertex->get_z();
+        float dz = std::abs(thistrack->get_z() - thisvertex->get_z());
         if (std::abs(dz) < maxdz)
         {
-          maxdz = dz;
+          maxdz = std::abs(dz);
           newvtxid = thisid;
         }
       }

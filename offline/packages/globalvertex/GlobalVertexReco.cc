@@ -491,7 +491,7 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
         float dz = track->get_z() - vertex->get_z();
         if (std::fabs(dz) < maxdz)
         {
-          maxdz = dz;
+          maxdz = std::abs(dz);
           vtxid = vkey;
         }
       }
