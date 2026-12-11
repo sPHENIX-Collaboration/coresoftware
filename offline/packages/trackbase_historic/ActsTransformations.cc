@@ -112,9 +112,9 @@ Acts::BoundSquareMatrix ActsTransformations::rotateSvtxTrackCovToActs(
   sphenixRot(4, 3) = invp;
   sphenixRot(5, 4) = invp;
   sphenixRot(6, 5) = invp;
-  sphenixRot(7, 3) = charge * uPx / p2;
-  sphenixRot(7, 4) = charge * uPy / p2;
-  sphenixRot(7, 5) = charge * uPz / p2;
+  sphenixRot(7, 3) = -charge * uPx / p2;
+  sphenixRot(7, 4) = -charge * uPy / p2;
+  sphenixRot(7, 5) = -charge * uPz / p2;
 
   const auto rotatedMatrix = sphenixRot * svtxCovariance * sphenixRot.transpose();
 
@@ -195,9 +195,9 @@ Acts::BoundSquareMatrix ActsTransformations::rotateActsCovToSvtxTrack(const Acts
   sphenixRot(3, 4) = p;
   sphenixRot(4, 5) = p;
   sphenixRot(5, 6) = p;
-  sphenixRot(3, 7) = params.charge() * uPx * p2;
-  sphenixRot(4, 7) = params.charge() * uPy * p2;
-  sphenixRot(5, 7) = params.charge() * uPz * p2;
+  sphenixRot(3, 7) = -params.charge() * uPx * p2;
+  sphenixRot(4, 7) = -params.charge() * uPy * p2;
+  sphenixRot(5, 7) = -params.charge() * uPz * p2;
 
   Acts::BoundSquareMatrix globalCov = sphenixRot * rotatedMatrix * sphenixRot.transpose();
   printMatrix("Global sPHENIX cov : ", globalCov);
