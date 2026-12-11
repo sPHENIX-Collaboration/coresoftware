@@ -267,8 +267,10 @@ int TriggerRunInfoReco::fetchGl1pSwitchyard(int runnumber, TriggerRunInfo *trigg
     return 1;
   }
 
+  bool empty_table = true;
   while (resultSet->next())
   {
+    empty_table = false;
     for (int i=0; i<16; i++)
     {
       std::string colname = colname_base;
@@ -285,6 +287,10 @@ int TriggerRunInfoReco::fetchGl1pSwitchyard(int runnumber, TriggerRunInfo *trigg
   delete resultSet;
   delete stmt;
   delete dbConnection;
+  if (empty_table)
+  {
+    return 1;
+  }
 
   for (int i = 0; i < 16; i++)
   {
