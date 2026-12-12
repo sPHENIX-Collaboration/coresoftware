@@ -62,6 +62,7 @@ class TpcClusterBuilder
   void set_verbosity(int verbosity_level) { verbosity = verbosity_level; }
 
   void clear_hitsetkey_cnt();
+  void discard_event();
   void set_pixel_thresholdrat(double val) { m_pixel_thresholdrat = val; };
   void set_input_nodes(TrkrClusterContainer* _truth_cluster_container, ActsGeometry* _ActsGeometry, PHG4TpcGeomContainer* _geom_container, ClusHitsVerbosev1* _clushitsverbose);
 

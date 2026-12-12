@@ -130,10 +130,11 @@ void PHG4TpcDistortion::Init()
       exit(1);
     }
 
-    TimeTree = static_cast<TTree*>(m_time_ordered_tfile->Get("TimeDists"));
-    if (!TimeTree)
+    m_time_ordered_tfile->GetObject("TimeDists", TimeTree);
+    if (!TimeTree || TimeTree->GetEntries() <= 0)
     {
-      std::cout << "PHG4TpcDistortion::Init - TimeOrdered distortion tree could not be found!" << std::endl;
+      std::cerr << "PHG4TpcDistortion::Init - missing or empty TimeDists tree in "
+                << m_time_ordered_distortion_filename << std::endl;
       exit(1);
     }
 

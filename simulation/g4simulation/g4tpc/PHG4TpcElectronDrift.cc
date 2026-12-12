@@ -645,6 +645,15 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
   unsigned int dump_interval = 5000;  // dump temp_hitsetcontainer to the node tree after this many g4hits
   unsigned int dump_counter = 0;
 
+  const auto abort_event = [this]()
+  {
+    temp_hitsetcontainer->Reset();
+    single_hitsetcontainer->Reset();
+    truth_clusterer.discard_event();
+    truth_track = nullptr;
+    return Fun4AllReturnCodes::ABORTRUN;
+  };
+
   const auto flush_temp_hitsets = [&]()
   {
     const auto temp_hitset_range = temp_hitsetcontainer->getHitSets(TrkrDefs::TrkrId::tpcId);
@@ -792,7 +801,7 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
                "requests primary-cluster ionization. Regenerate the G4-hit "
                "input with the same ionization model."
             << std::endl;
-        return Fun4AllReturnCodes::ABORTRUN;
+        return abort_event();
       }
 
       if (path_length_cm > 0.0)
@@ -956,9 +965,7 @@ int PHG4TpcElectronDrift::process_event(PHCompositeNode *topNode)
         {
           std::cerr << Name() << ": invalid Garfield forward-LUT query at "
                     << radstart << ", " << phistart << ", " << z_start << std::endl;
-          temp_hitsetcontainer->Reset();
-          single_hitsetcontainer->Reset();
-          return Fun4AllReturnCodes::ABORTRUN;
+          return abort_event();
         }
         if (transport.reach != PHG4TpcDistortion::ReachCellClass::AllReach)
         {

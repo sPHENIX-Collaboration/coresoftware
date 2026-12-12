@@ -27,8 +27,13 @@ times or change diffusion. Reference velocities must remain finite and positive.
 Magnetic-file checksum differences also warn: full and cropped maps can differ
 as files. Users must ensure their fields agree throughout the gas volume;
 geometry, zero-field mode, supported field type and field-scale mismatches still fail.
-A zero-field LUT requires an explicitly zero uniform field or a zero-scale
-field map. The full arrival window, including extended readout, must fit
+
+For a zero-field LUT, configure Geant with a zero uniform field or a zero-scale
+field map. Also call `electronDrift->set_zero_bfield_flag(true)` on the
+`PHG4TpcElectronDrift` instance before `InitRun()` to select zero-field
+transverse diffusion.
+
+The full arrival window, including extended readout, must fit
 inside the pad-plane time bins or `InitRun()` rejects the configuration.
 
 The default noncertified-cell policy is `Reject`. With direct fallback disabled,
