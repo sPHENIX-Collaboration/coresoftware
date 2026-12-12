@@ -28,6 +28,8 @@
 #include <trackbase_historic/SvtxTrackState_v3.h>
 #include <trackbase_historic/SvtxTrack_v4.h>
 #include <trackbase_historic/SvtxTrack_v5.h>
+#include <trackbase_historic/SvtxTrack_v6.h>
+#include <trackbase_historic/SvtxTrack_v7.h>
 #include <trackbase_historic/TrackSeed.h>
 //#include <trackbase_historic/SvtxTrackSeed_v3.h>
 #include <trackbase_historic/TrackSeedContainer.h>
@@ -544,7 +546,7 @@ void PHActsTrkFitter::loopTracks(Acts::Logging::Level logLevel)
     bool use_estimate = false;
     short int nvary = 0;
     std::vector<float> chisq_ndf;
-    std::vector<SvtxTrack_v4> svtx_vec;
+    std::vector<SvtxTrack_v6> svtx_vec;
 
     if (m_pp_mode)
     {
@@ -870,10 +872,11 @@ void PHActsTrkFitter::loopTracks(Acts::Logging::Level logLevel)
           // this is a trial variation of the crossing estimate for this track
           // Capture the chisq/ndf so we can choose the best one after all trials
 
-          SvtxTrack_v4 newTrack;
+          SvtxTrack_v6 newTrack;
           newTrack.set_tpc_seed(tpcseed);
           newTrack.set_crossing(this_crossing);
           newTrack.set_silicon_seed(siseed);
+	  newTrack.set_tpc_dedx(tpcseed->get_dedx());
 
           if (getTrackFitResult(result, track, &newTrack, tracks, measurements))
           {
@@ -921,10 +924,11 @@ void PHActsTrkFitter::loopTracks(Acts::Logging::Level logLevel)
         }
         else  // case where crossing is known
         {
-          SvtxTrack_v4 newTrack;
+          SvtxTrack_v6 newTrack;
           newTrack.set_tpc_seed(tpcseed);
           newTrack.set_crossing(this_crossing);
           newTrack.set_silicon_seed(siseed);
+	  newTrack.set_tpc_dedx(tpcseed->get_dedx());
 
           if (m_fitSiliconMMs)
           {
@@ -980,9 +984,9 @@ void PHActsTrkFitter::insertTrack(SvtxTrackMap* trackMap, const SvtxTrack* track
 {
   if (m_useSlimTracks)
   {
-    // the v4 track is used during the fit since its seed links are needed for the
-    // alignment states and evaluator. The v5 copy keeps only the per-detector cluster counts
-    SvtxTrack_v5 slimTrack(*track);
+    // the v6 track is used during the fit since its seed links are needed for the
+    // alignment states and evaluator. The v7 copy keeps only the per-detector cluster counts
+    SvtxTrack_v7 slimTrack(*track);
 
     slimTrack.set_silicon_seed_id(m_siliconSeeds->find(track->get_silicon_seed()));
     slimTrack.set_tpc_seed_id(m_tpcSeeds->find(track->get_tpc_seed()));
