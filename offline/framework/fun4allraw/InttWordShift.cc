@@ -188,13 +188,11 @@ unsigned int InttWordShift::ShiftHit(unsigned int current, unsigned int next, in
   constexpr unsigned int CHIP_CHAN  = 0x1FFF0000U;
   if (shift == +1)
   {
-    // ADC + Timingを次のhitから取得
     return (next & ADC_TIMING) |
            (current & CHIP_CHAN);
   }
   if (shift == -1)
   {
-    // Chip + Channelを次のhitから取得
     return (current & ADC_TIMING) |
            (next & CHIP_CHAN);
   }
