@@ -6,9 +6,6 @@
 #include "SingleMicromegasPoolInput_v2.h"
 #include "SingleMvtxPoolInput.h"
 #include "SingleStreamingInput.h"
-///InttWordShift/////////////////////////
-#include "SingleInttPoolInput.h"
-/////////////////////////////////////////
 
 #include <ffarawobjects/Gl1Packet.h>
 #include <ffarawobjects/InttRawHit.h>
@@ -1411,14 +1408,6 @@ int Fun4AllStreamingInputManager::FillInttPool()
   }
   for (auto *iter : m_InttInputVector)
   {
-    ////////////////////InttWordShift/////////////////////////////
-    auto* inttinput = static_cast<SingleInttPoolInput*>(iter);
-    inttinput->SetWordShiftEnabled(m_InttWordShiftEnabled);
-    if (m_InttWordShiftEnabled && !m_InttWordShiftConfigured)
-    {
-      inttinput->SetWordShiftCDBFile(m_InttWordShiftCDBFile);
-    }
-    //////////////////////////////////////////////////////////////
     if (!m_gl1_registered_flag)
     {
       iter->SetStandaloneMode(true);
@@ -1448,12 +1437,6 @@ int Fun4AllStreamingInputManager::FillInttPool()
       }
     }
   }
-  ///////////InttWordShift////////////////
-  if (m_InttWordShiftEnabled)
-  {
-    m_InttWordShiftConfigured = true;
-  }
-  ////////////////////////////////////////
   if (m_InttRawHitMap.empty())
   {
     std::cout << "InttRawHitMap is empty - we are done" << std::endl;
@@ -1725,11 +1708,3 @@ void Fun4AllStreamingInputManager::InttHitCarryOverShiftMaxMultiple(const int i)
   }
   m_InttHitCarryOverShiftMaxMultiple = i; 
 }
-
-//////////InttWordShift///////////////////////////////////////////////////////////////////
-void Fun4AllStreamingInputManager::SetInttWordShiftCDBFile(const std::string& filename)
-{
-    m_InttWordShiftCDBFile = filename;
-    m_InttWordShiftConfigured = false;
-}
-//////////////////////////////////////////////////////////////////////////////////////////

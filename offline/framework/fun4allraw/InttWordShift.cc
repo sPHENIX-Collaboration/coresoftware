@@ -50,8 +50,8 @@ bool InttWordShift::LoadCDB(const std::string& filename)
   Int_t felix_server = -1;
   Int_t felix_channel = -1;
 
-  ULong64_t begin = 0;
-  ULong64_t end = 0;
+  ULong_t begin = 0;
+  ULong_t end = 0;
   Int_t bad_type = -1;
 
   if (tree->SetBranchAddress("Ifelix_server", &felix_server) < 0 ||
@@ -94,10 +94,14 @@ bool InttWordShift::LoadCDB(const std::string& filename)
       return false;
     }
 
+    // Unknown classification has no reliable correction direction.
     if (type == -1)
     {
       continue;
     }
+
+    // CDB: 0 = enhancement, 1 = dropping.
+    // Real-data alignment: enhancement -> next chip/channel, dropping -> next ADC/timing.
     const int direction = (type == 0) ? -1 : +1;
 
     // CDB intervals use the full GL1 clock; raw INTT headers carry 40 bits.
@@ -118,6 +122,7 @@ bool InttWordShift::LoadCDB(const std::string& filename)
     }
     else
     {
+      // An interval crossing a raw-counter rollover is two inclusive ranges.
       periods.push_back({first_raw, bco_mask, direction});
       periods.push_back({0, last_raw, direction});
     }
@@ -183,11 +188,13 @@ unsigned int InttWordShift::ShiftHit(unsigned int current, unsigned int next, in
   constexpr unsigned int CHIP_CHAN  = 0x1FFF0000U;
   if (shift == +1)
   {
+    // ADC + Timingを次のhitから取得
     return (next & ADC_TIMING) |
            (current & CHIP_CHAN);
   }
   if (shift == -1)
   {
+    // Chip + Channelを次のhitから取得
     return (current & ADC_TIMING) |
            (next & CHIP_CHAN);
   }

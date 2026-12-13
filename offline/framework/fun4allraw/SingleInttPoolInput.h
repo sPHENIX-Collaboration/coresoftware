@@ -15,7 +15,6 @@
 #include <memory>
 class InttWordShift;
 ////////////////////////
-
 class InttRawHit;
 class Packet;
 class PHCompositeNode;
@@ -58,9 +57,13 @@ class SingleInttPoolInput : public SingleStreamingInput
   {
     if (m_WordShiftInitialized)
     {
-      throw std::logic_error(
-        "Cannot change WordShift after initialization"
-      );
+        if (enabled != m_WordShiftEnabled)
+        {
+            throw std::logic_error(
+                "Cannot change WordShift after initialization"
+            );
+        }
+        return;
     }
 
     m_WordShiftEnabled = enabled;
@@ -82,6 +85,7 @@ class SingleInttPoolInput : public SingleStreamingInput
   std::set<uint64_t> m_BclkStack;
 
   std::map<int, intt_pool *> poolmap;
+
 
   ////////InttWordShift////////////////////////////////
   std::string m_WordShiftCDBFile;

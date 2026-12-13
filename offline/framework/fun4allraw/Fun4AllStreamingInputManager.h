@@ -81,14 +81,6 @@ class Fun4AllStreamingInputManager : public Fun4AllInputManager
   void SetInttStreamingSignalCrossing(std::pair<int,int> input_pair);
   void InttHitCarryOverShiftMaxMultiple(const int i);
 
-  //////For InttWordShift////////////////////////////////////
-  void SetInttWordShiftCDBFile(const std::string& filename);
-  void SetInttWordShiftEnabled(bool enabled)
-  {
-    m_InttWordShiftEnabled = enabled;
-  }
-  ///////////////////////////////////////////////////////////
-
 
  private:
   struct MvtxRawHitInfo
@@ -193,12 +185,6 @@ class Fun4AllStreamingInputManager : public Fun4AllInputManager
   std::map<std::string, int> m_InttRawHitCount_FEE;
   int m_Intt_print_count{0};
   std::vector<int> m_InttResetFphxBcoVec{0,1,2,3,4,5};
-
-  //////////InttWordShift///////////////////////////
-  std::string m_InttWordShiftCDBFile;
-  bool m_InttWordShiftConfigured = false;
-  bool m_InttWordShiftEnabled = false;
-  //////////////////////////////////////////////////
 
 };
 
