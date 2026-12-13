@@ -31,15 +31,23 @@ class StreamingLumiInfov1 : public StreamingLumiInfo
   virtual const std::array<double, 120> get_bunchnumber_lumi() const override { return m_bunchnumber_lumi; }
   virtual void set_bunchnumber_lumi(const std::array<double, 120>& vals) override { m_bunchnumber_lumi = vals; }
 
+  virtual const std::array<double, 120> get_bunchnumber_lumi_ZDC() const override { return m_bunchnumber_lumi_ZDC; }
+  virtual void set_bunchnumber_lumi_ZDC(const std::array<double, 120>& vals) override { m_bunchnumber_lumi_ZDC = vals; }
+
   virtual double get_lumi() const override { return m_lumi; }
   virtual void set_lumi(double val) override { m_lumi = val; }
+
+  virtual double get_lumi_ZDC() const override { return m_lumi_ZDC; }
+  virtual void set_lumi_ZDC(double val) override { m_lumi_ZDC = val; }
 
 
  private:
  // lumi values saved in pb^-1
   std::array<double, 120> m_bunchnumber_lumi{0.};
+  std::array<double, 120> m_bunchnumber_lumi_ZDC{0.};
 
   double m_lumi{0.};
+  double m_lumi_ZDC{0.};
 
 
 

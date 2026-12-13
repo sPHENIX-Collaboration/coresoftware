@@ -31,8 +31,14 @@ class StreamingLumiInfo : public PHObject
   virtual const std::array<double, 120> get_bunchnumber_lumi() const { return std::array<double, 120>{}; }
   virtual void set_bunchnumber_lumi(const std::array<double, 120>& /*vals*/) { return; }
 
+  virtual const std::array<double, 120> get_bunchnumber_lumi_ZDC() const { return std::array<double, 120>{}; }
+  virtual void set_bunchnumber_lumi_ZDC(const std::array<double, 120>& /*vals*/) { return; }
+
   virtual double get_lumi() const { return 0; }
   virtual void set_lumi(double /*val*/) { return; }
+
+  virtual double get_lumi_ZDC() const { return 0; }
+  virtual void set_lumi_ZDC(double /*val*/) { return; }
 
  private:
   ClassDefOverride(StreamingLumiInfo, 1)

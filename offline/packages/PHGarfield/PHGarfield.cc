@@ -70,6 +70,10 @@ namespace
   constexpr const char* CdbEField3DSide1 = "Tpc_PolySeeding_EField3D_Side1";
   constexpr const char* CdbModuleFrames3DSide0 = "Tpc_PolySeeding_ModuleFrames3D_Side0";
   constexpr const char* CdbModuleFrames3DSide1 = "Tpc_PolySeeding_ModuleFrames3D_Side1";
+  constexpr const char *CdbEField3DV2Side0 = "Tpc_PolySeeding_EField3D_v2_Side0";
+  constexpr const char *CdbEField3DV2Side1 = "Tpc_PolySeeding_EField3D_v2_Side1";
+  constexpr const char *CdbStaticEField3DSide0 = "Tpc_PolySeeding_StaticEField3D_Side0";
+  constexpr const char *CdbStaticEField3DSide1 = "Tpc_PolySeeding_StaticEField3D_Side1";
   constexpr const char* CdbKEff = "Tpc_PolyClusterizer_kEff";
   constexpr const char* CdbCMFieldFactor = "Tpc_PolyClusterizer_CMFieldVcm_keff";
   constexpr const char* CdbDeltaT0 = "Tpc_PolyClusterizer_CMFieldVcm_dt0";
@@ -115,6 +119,8 @@ PHGarfield::~PHGarfield()
   delete m_frameEzCorrection;
   ClearFrameElectricFieldCorrections3D(0);
   ClearFrameElectricFieldCorrections3D(1);
+  ClearStaticElectricFieldCorrections3D(0);
+  ClearStaticElectricFieldCorrections3D(1);
 }
 
 bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
@@ -190,6 +196,41 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
                               m_spaceChargeScale_side0 == 0.0 && m_spaceChargeScale_side1 == 0.0;
   const bool frameChargeOff = m_frameChargeScaleOverride[0] && m_frameChargeScaleOverride[1] &&
                               m_frameChargeScale_side0 == 0.0 && m_frameChargeScale_side1 == 0.0;
+  // Second-order corrections: the new space-charge map (EField3D_v2), the static map and the
+  // run-by-run t0 / drift-velocity corrections were derived together, so they are used only
+  // as a set, when the four map payloads exist. Otherwise the EField3D maps are used, the
+  // static field is off and the t0 / drift-velocity corrections follow SetUseCDBDriftCorrections.
+  // Reset what a previous run selected automatically; manual settings are kept.
+  m_secondOrderActive = false;
+  if (!m_staticElectricFieldMap3DOverride)
+  {
+    m_staticElectricFieldMap3D = {};
+  }
+  if (!m_useCDBDriftCorrectionsOverride)
+  {
+    m_useCDBDriftCorrections = false;
+  }
+  bool secondOrder = false;
+  if (m_useSecondOrderCorrections && !spaceChargeOff && !m_electricFieldMapOverride && !m_use2DElectricFieldMap &&
+      !m_electricFieldMap3DOverride[0] && !m_electricFieldMap3DOverride[1] && !m_staticElectricFieldMap3DOverride)
+  {
+    const std::array<std::string, 4> urls{{cdb->getUrl(CdbEField3DV2Side0), cdb->getUrl(CdbEField3DV2Side1),
+                                           cdb->getUrl(CdbStaticEField3DSide0), cdb->getUrl(CdbStaticEField3DSide1)}};
+    secondOrder = !urls[0].empty() && !urls[1].empty() && !urls[2].empty() && !urls[3].empty();
+    if (secondOrder)
+    {
+      m_electricFieldMap3D = {{urls[0], urls[1]}};
+      m_staticElectricFieldMap3D = {{urls[2], urls[3]}};
+      m_secondOrderActive = true;
+      if (!m_useCDBDriftCorrectionsOverride)
+      {
+        m_useCDBDriftCorrections = true;
+      }
+    }
+    std::cout << Name() << "::LoadCDBInputs - second-order corrections (EField3D_v2 + StaticEField3D + CDB t0/drift velocity): "
+              << (secondOrder ? "on" : "payloads not found, using EField3D") << std::endl;
+  }
+
   // Space-charge field maps.
   // A manually selected 2D map takes precedence over automatic 3D CDB maps.
   if (m_electricFieldMapOverride)
@@ -203,7 +244,7 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
       ok = false;
     }
   }
-  else
+  else if (!secondOrder)
   {
     if (!resolve_file(CdbEField3DSide0, m_electricFieldMap3D[0], m_electricFieldMap3DOverride[0]) && !spaceChargeOff)
     {
@@ -315,6 +356,12 @@ bool PHGarfield::LoadCDBInputs(PHCompositeNode* topNode)
             << ", side1=" << m_spaceChargeScale_side1
             << (m_spaceChargeScaleOverride[1] ? " [manual override]" : automaticKeffSource)
             << std::endl;
+
+  // The kEff-proportional static part uses the base side-0 kEff (before the current correction).
+  if (!m_staticKeffReferenceOverride)
+  {
+    m_staticKeffReference = m_spaceChargeScale_side0;
+  }
 
   // Apply the same bunch-crossing/current correction used by Tpc_PolyClusterizer,
   // but only if TpcConditions exists.
@@ -519,6 +566,15 @@ void PHGarfield::ConfigurePTCorrectedField(PHCompositeNode* topNode)
 
 void PHGarfield::ConfigureRunDriftCorrections()
 {
+  // Start each run from the defaults, so a missing payload never keeps the previous run's values.
+  if (!m_cmFieldFactorOverride)
+  {
+    m_cmFieldFactor = {{1.0, 1.0}};
+  }
+  if (!m_deltaT0Override)
+  {
+    m_deltaT0Tbins = {{0.0, 0.0}};
+  }
   if (m_useCDBDriftCorrections)
   {
     auto read_pair = [this](const char* payload, const char* key0, const char* key1,
@@ -632,6 +688,10 @@ int PHGarfield::InitRun(PHCompositeNode* topNode)
       std::cout << PHWHERE << " Failed to load side " << side
                 << " 3D electric-field correction map: "
                 << m_electricFieldMap3D[side] << std::endl;
+      if (m_secondOrderActive)
+      {
+        return Fun4AllReturnCodes::ABORTRUN;  // never run with a partial second-order set
+      }
     }
   }
 
@@ -652,6 +712,16 @@ int PHGarfield::InitRun(PHCompositeNode* topNode)
       std::cout << PHWHERE << " Failed to load side " << side
                 << " 3D frame electric-field correction map: "
                 << m_frameElectricFieldMap3D[side] << std::endl;
+    }
+  }
+
+  for (std::size_t side = 0; side < 2; ++side)
+  {
+    ClearStaticElectricFieldCorrections3D(side);
+    if (!m_staticElectricFieldMap3D[side].empty() &&
+        !LoadStaticElectricFieldCorrections3D(m_staticElectricFieldMap3D[side], side) && m_secondOrderActive)
+    {
+      return Fun4AllReturnCodes::ABORTRUN;  // never run with a partial second-order set
     }
   }
 
@@ -987,6 +1057,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
   if (spaceChargeScale == 0.0)
   {
     AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+    AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
     AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
     return;
   }
@@ -1005,6 +1076,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
                                       InterpolateCorrectionVcm(m_field3DCorrection[side][2], r_cm, phi_rad, abs_z_cm);
     ez_vcm += z_cm >= 0.0 ? delta_ez_local_vcm : -delta_ez_local_vcm;
     AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+    AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
     AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
     return;
   }
@@ -1014,6 +1086,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
   if (!m_erCorrection || !m_ezCorrection)
   {
     AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+    AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
     AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
     return;
   }
@@ -1035,6 +1108,7 @@ void PHGarfield::GetElectricFieldVcm(double x_cm, double y_cm, double z_cm, doub
   ez_vcm += z_cm >= 0.0 ? delta_ez_local_vcm : -delta_ez_local_vcm;
 
   AddFrameElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
+  AddStaticElectricFieldCorrections(r_cm, phi_rad, z_cm, ex_vcm, ey_vcm, ez_vcm);
   AddFieldCageVoltageDistortion(x_cm, y_cm, z_cm, ex_vcm, ey_vcm, ez_vcm);
 }
 
@@ -1692,6 +1766,113 @@ void PHGarfield::ClearFrameElectricFieldCorrections3D(const std::size_t side)
     histogram = nullptr;
   }
   m_frameField3DIsCylindrical[side] = false;
+}
+
+bool PHGarfield::LoadStaticElectricFieldCorrections3D(const std::string &filename, const std::size_t side)
+{
+  ClearStaticElectricFieldCorrections3D(side);
+  std::unique_ptr<TFile> input(TFile::Open(filename.c_str(), "READ"));
+  if (!input || input->IsZombie())
+  {
+    std::cout << PHWHERE << " Could not open static E-field map " << filename << std::endl;
+    return false;
+  }
+
+  const bool cylindrical = input->Get("hEr") != nullptr;
+  const std::array<std::string, 3> names = cylindrical
+                                               ? std::array<std::string, 3>{{"hEr", "hEphi", "hEz"}}
+                                               : std::array<std::string, 3>{{"Field3D/hEx", "Field3D/hEy", "Field3D/hEz"}};
+  // Reads one set of three components; returns false if the set is incomplete.
+  const auto read = [&](const std::string &suffix, std::array<TH3 *, 3> &to)
+  {
+    for (std::size_t i = 0; i < to.size(); ++i)
+    {
+      auto *h = dynamic_cast<TH3 *>(input->Get((names[i] + suffix).c_str()));
+      // phi must be in radians over 2*pi, as for the other 3D maps
+      if (!h || std::abs(h->GetYaxis()->GetXmax() - h->GetYaxis()->GetXmin() - 2.0 * std::numbers::pi) > 1.0e-3)
+      {
+        return false;
+      }
+      to[i] = dynamic_cast<TH3 *>(h->Clone(("PHGarfield_static" + suffix + "_" + std::to_string(i) + "_side" + std::to_string(side)).c_str()));
+      if (!to[i])
+      {
+        return false;
+      }
+      to[i]->SetDirectory(nullptr);
+    }
+    return true;
+  };
+
+  if (!read("", m_staticField3DCorrection[side]))
+  {
+    std::cout << PHWHERE << " Missing or invalid (phi must span 2*pi rad) hEr,hEphi,hEz or Field3D/hEx,hEy,hEz in "
+              << filename << std::endl;
+    ClearStaticElectricFieldCorrections3D(side);
+    return false;
+  }
+  const bool hasKeff = read("_keff", m_staticKeffField3DCorrection[side]);
+  if (!hasKeff)
+  {
+    for (TH3 *&h : m_staticKeffField3DCorrection[side])
+    {
+      delete h;
+      h = nullptr;
+    }
+  }
+  m_staticField3DIsCylindrical[side] = cylindrical;
+
+  std::cout << Name() << " - static E-field map side " << side << " from " << filename
+            << (hasKeff ? ", kEff-proportional part with kEff " + std::to_string(m_staticKeffReference) : std::string())
+            << std::endl;
+  return true;
+}
+
+void PHGarfield::ClearStaticElectricFieldCorrections3D(const std::size_t side)
+{
+  for (auto *set : {&m_staticField3DCorrection[side], &m_staticKeffField3DCorrection[side]})
+  {
+    for (TH3 *&h : *set)
+    {
+      delete h;
+      h = nullptr;
+    }
+  }
+  m_staticField3DIsCylindrical[side] = false;
+}
+
+void PHGarfield::AddStaticElectricFieldCorrections(const double r_cm,
+                                                   const double phi_rad,
+                                                   const double z_cm,
+                                                   double &ex_vcm,
+                                                   double &ey_vcm,
+                                                   double &ez_vcm) const
+{
+  const std::size_t side = z_cm < 0.0 ? 0 : 1;
+  const double abs_z_cm = std::abs(z_cm);
+  const auto add = [&](const std::array<TH3 *, 3> &set, const double scale)
+  {
+    if (scale == 0.0 || !set[0])
+    {
+      return;
+    }
+    const double e0 = scale * InterpolateCorrectionVcm(set[0], r_cm, phi_rad, abs_z_cm);
+    const double e1 = scale * InterpolateCorrectionVcm(set[1], r_cm, phi_rad, abs_z_cm);
+    if (m_staticField3DIsCylindrical[side])
+    {
+      ex_vcm += e0 * std::cos(phi_rad) - e1 * std::sin(phi_rad);
+      ey_vcm += e0 * std::sin(phi_rad) + e1 * std::cos(phi_rad);
+    }
+    else
+    {
+      ex_vcm += e0;
+      ey_vcm += e1;
+    }
+    // Ez is stored along +|z|, as for the other maps.
+    const double ez = scale * InterpolateCorrectionVcm(set[2], r_cm, phi_rad, abs_z_cm);
+    ez_vcm += z_cm >= 0.0 ? ez : -ez;
+  };
+  add(m_staticField3DCorrection[side], m_staticFieldScale);
+  add(m_staticKeffField3DCorrection[side], m_staticFieldScale * m_staticKeffReference);
 }
 
 void PHGarfield::AddFrameElectricFieldCorrections(const double r_cm,

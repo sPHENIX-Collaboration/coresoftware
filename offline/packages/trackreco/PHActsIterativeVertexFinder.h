@@ -79,6 +79,7 @@ class PHActsIterativeVertexFinder : public SubsysReco
   void setBeamSpot(double x, double y, double z = 0.)
   {
     m_beamSpot = Acts::Vector3(x, y, z);
+    m_useCDB = false;
   }
   void setBeamSpotWidth(double sx, double sy, double sz)
   {
@@ -139,7 +140,7 @@ class PHActsIterativeVertexFinder : public SubsysReco
   /// Use a constant field of this value (Tesla) instead of the field map,
   /// e.g. "0" for zero field running. Same convention as PHActsVertexPropagator
   void fieldMap(const std::string &fieldmap) { m_fieldMap = fieldmap; }
-
+  void set_beamSpotCDBName(const std::string &name) { m_beamSpotCDBName = name; }
  private:
   int getNodes(PHCompositeNode *topNode);
   int createNodes(PHCompositeNode *topNode);
@@ -148,6 +149,7 @@ class PHActsIterativeVertexFinder : public SubsysReco
   bool passTrackSelection(SvtxTrack *track) const;
   unsigned int countSiliconClusters(SvtxTrack *track, uint8_t trkrId) const;
   TrackSeed *getSiliconSeed(SvtxTrack *track) const;
+  void loadBeamSpot();
 
   /// Run the finder on the tracks of one crossing. Returns the number of
   /// vertices written, with ids starting at vertexId
@@ -162,6 +164,8 @@ class PHActsIterativeVertexFinder : public SubsysReco
   TrackSeedContainer *m_siliconSeedMap = nullptr;
   ActsGeometry *m_tGeometry = nullptr;
 
+  bool m_useCDB = true;
+  std::string m_beamSpotCDBName = "SILICON_SEEDING_BEAMSPOT";
   std::string m_trackMapName = "SvtxTrackMap";
   std::string m_vertexMapName = "SvtxVertexMap";
 
