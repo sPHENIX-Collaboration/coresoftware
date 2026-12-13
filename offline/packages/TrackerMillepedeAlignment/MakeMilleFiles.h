@@ -115,6 +115,11 @@ class MakeMilleFiles : public SubsysReco
     m_vtxSigma(1) = zsig;
   }
   void set_vtx_sigma_inflation(float factor) { m_vtxSigmaInflation = factor; }
+  // Skip tracks whose vertex pseudo-measurements could not be built
+  void set_require_vertex_pseudo_measurements(bool require = true) { m_requireVertexPseudoMeas = require; }
+  // Write the vertex rows with zero global derivatives and no vertex-label
+  // constraints; call before InitRun
+  void set_fix_vertex_position(bool fix = true) { m_fixVertexPosition = fix; }
 
  private:
   Mille* _mille;
@@ -128,7 +133,8 @@ class MakeMilleFiles : public SubsysReco
 
   bool is_tpc_sector_fixed(unsigned int layer, unsigned int sector, unsigned int side);
   bool is_mvtx_layer_fixed(unsigned int layer, unsigned int clamshell);
-  void addTrackToMilleFile(SvtxAlignmentStateMap::StateVec& statevec);
+  void addTrackToMilleFile(SvtxAlignmentStateMap::StateVec& statevec,
+                           unsigned int trackId);
   void getGlobalVtxDerivativesXY(SvtxTrack* track,
                                  const Acts::Vector3& vertex,
                                  float glblvtx_derivative[SvtxAlignmentState::NRES][3]);
@@ -226,6 +232,11 @@ class MakeMilleFiles : public SubsysReco
   TProfile* p_vertex_ntracks_vs_ntracks_crossing_attached{nullptr};
   TNtuple* m_ntuple{nullptr};
   TNtuple* track_ntp{nullptr};
+  bool m_requireVertexPseudoMeas{false};
+  bool m_fixVertexPosition{false};
+  // Events seen by this module in this job (from 1), written as "event" in
+  // ntp and track_ntp; (event, track_id) identifies a track within a job.
+  unsigned int m_event{0};
 };
 
 #endif  // MAKEMILLEFILES_H

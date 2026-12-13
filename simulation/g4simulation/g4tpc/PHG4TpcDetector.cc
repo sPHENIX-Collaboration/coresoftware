@@ -530,6 +530,10 @@ void PHG4TpcDetector::CreateCompositeMaterial(
 
   // register a new material with the average density of the whole:
   double compositeDensity = totalArealDensity / totalThickness;
+  // G4Material registers itself with Geant4, which owns and deletes it.
+#ifdef __clang_analyzer__
+  [[clang::suppress]]
+#endif
   G4Material *composite = new G4Material(compositeName, compositeDensity, thickness.size());
 
   // now calculate the fraction due to each material, and register those
@@ -539,7 +543,6 @@ void PHG4TpcDetector::CreateCompositeMaterial(
     composite->AddMaterial(tempmat, thickness[i] * tempmat->GetDensity() / totalArealDensity);
   }
 
-  // how to register our finished material?
   return;
 }
 

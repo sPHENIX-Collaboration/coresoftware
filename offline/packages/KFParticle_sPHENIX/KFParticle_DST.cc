@@ -12,13 +12,13 @@
 #include "KFParticle_DST.h"
 
 #include "KFParticle_Container.h"
-#include "KFParticle_Tools.h"
-#include "KFParticle_truthAndDetTools.h"
+#include "KFParticle_util.h"
 
 #include <trackbase_historic/SvtxTrack.h>     // for SvtxTrack
 #include <trackbase_historic/SvtxTrackMap.h>  // for SvtxTrackMap, SvtxTr...
 #include <trackbase_historic/SvtxTrackMap_v2.h>
 #include <trackbase_historic/SvtxTrack_v4.h>
+#include <trackbase_historic/SvtxTrack_v5.h>
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
@@ -28,22 +28,41 @@
 #include <phool/PHNodeIterator.h>
 #include <phool/PHObject.h>  // for PHObject
 #include <phool/getClass.h>
+#include <phool/phool.h>  // for PHWHERE
 
 #include <KFParticle.h>  // for KFParticle
 
 #include <cstdlib>   // for exit, size_t, abs
 #include <iostream>  // for operator<<, endl
 #include <map>       // for map, map<>::mapped_type
-#include <utility>   // for pair
+#include <memory>
+#include <utility>  // for pair
 
-KFParticle_Tools kfpTupleTools_DST;
-KFParticle_truthAndDetTools kfpTruthTools_DST;
-
-int KFParticle_DST::createParticleNode(PHCompositeNode* topNode)
+namespace
 {
+  // Base name for the DST nodes. Cant have forward slashes in DST or else you make a subdirectory on save!!!
+  std::string dstBaseName(const std::string &containerName)
+  {
+    return KFParticle_util::replaceAll(containerName.empty() ? "reconstructedParticles" : containerName, KFParticle_util::nameReplacements);
+  }
+
+  // The two output nodes
+  std::string dstTrackNodeName(const std::string &containerName) { return dstBaseName(containerName) + "_SvtxTrackMap"; }
+  std::string dstParticleNodeName(const std::string &containerName) { return dstBaseName(containerName) + "_KFParticle_Container"; }
+}  // namespace
+
+int KFParticle_DST::createParticleNode(PHCompositeNode *topNode)
+{
+  if (!m_config.writeTrackContainer && !m_config.writeParticleContainer)
+  {
+    std::cout << "You have asked to put your selection on the node tree but disabled both the SvtxTrackMap and KFParticle_Container\n";
+    std::cout << "Check your options" << std::endl;
+    return Fun4AllReturnCodes::DONOTREGISTERSUBSYSTEM;
+  }
+
   PHNodeIterator iter(topNode);
 
-  PHCompositeNode* lowerNode = dynamic_cast<PHCompositeNode*>(iter.findFirst("PHCompositeNode", "DST"));
+  PHCompositeNode *lowerNode = dynamic_cast<PHCompositeNode *>(iter.findFirst("PHCompositeNode", "DST"));
   if (!lowerNode)
   {
     lowerNode = new PHCompositeNode("DST");
@@ -51,275 +70,156 @@ int KFParticle_DST::createParticleNode(PHCompositeNode* topNode)
     std::cout << "DST node added" << std::endl;
   }
 
-  std::string baseName;
-  std::string trackNodeName;
-  std::string particleNodeName;
+  const std::string trackNodeName = dstTrackNodeName(m_config.containerName);
+  const std::string particleNodeName = dstParticleNodeName(m_config.containerName);
 
-  if (m_container_name.empty())
-  {
-    baseName = "reconstructedParticles";
-  }
-  else
-  {
-    baseName = m_container_name;
-  }
-
-  // Cant have forward slashes in DST or else you make a subdirectory on save!!!
-  std::string undrscr = "_";
-  std::string nothing;
-  std::map<std::string, std::string> forbiddenStrings;
-  forbiddenStrings["/"] = undrscr;
-  forbiddenStrings["("] = undrscr;
-  forbiddenStrings[")"] = nothing;
-  forbiddenStrings["+"] = "plus";
-  forbiddenStrings["-"] = "minus";
-  forbiddenStrings["*"] = "star";
-  for (auto const& [badString, goodString] : forbiddenStrings)
-  {
-    size_t pos;
-    while ((pos = baseName.find(badString)) != std::string::npos)
-    {
-      baseName.replace(pos, 1, goodString);
-    }
-  }
-
-  trackNodeName = baseName + "_SvtxTrackMap";
-  particleNodeName = baseName + "_KFParticle_Container";
-
-  if (m_write_track_container)
+  if (m_config.writeTrackContainer)
   {
     m_recoTrackMap = new SvtxTrackMap_v2();
-    PHIODataNode<PHObject>* trackNode = new PHIODataNode<PHObject>(m_recoTrackMap, trackNodeName, "PHObject");
+    PHIODataNode<PHObject> *trackNode = new PHIODataNode<PHObject>(m_recoTrackMap, trackNodeName, "PHObject");
     lowerNode->addNode(trackNode);
     std::cout << trackNodeName << " node added" << std::endl;
   }
 
-  if (m_write_particle_container)
+  if (m_config.writeParticleContainer)
   {
     m_recoParticleMap = new KFParticle_Container();
-    PHIODataNode<PHObject>* particleNode = new PHIODataNode<PHObject>(m_recoParticleMap, particleNodeName, "PHObject");
+    PHIODataNode<PHObject> *particleNode = new PHIODataNode<PHObject>(m_recoParticleMap, particleNodeName, "PHObject");
     lowerNode->addNode(particleNode);
     std::cout << particleNodeName << " node added" << std::endl;
-  }
-
-  if (!m_write_track_container && !m_write_particle_container)
-  {
-    std::cout << "You have asked to put your selection on the node tree but disabled both the SvtxTrackMap and KFParticle_Container\n";
-    std::cout << "Check your options" << std::endl;
-    exit(0);
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
-void KFParticle_DST::fillParticleNode(PHCompositeNode* topNode, KFParticle& motherParticle,
-                                      KFParticle& PV,
-                                      const std::vector<KFParticle>& daughters,
-                                      const std::vector<KFParticle>& intermediates)
+void KFParticle_DST::fillParticleNode(PHCompositeNode *topNode, KFParticle &motherParticle,
+                                      KFParticle &PV,
+                                      const std::vector<KFParticle> &daughters,
+                                      const std::vector<KFParticle> &intermediates)
 {
-  if (m_write_track_container)
+  if (m_config.writeTrackContainer)
   {
     fillParticleNode_Track(topNode, motherParticle, daughters, intermediates);
   }
-  if (m_write_particle_container)
+  if (m_config.writeParticleContainer)
   {
     fillParticleNode_Particle(topNode, motherParticle, PV, daughters, intermediates);
   }
 }
 
-void KFParticle_DST::fillParticleNode_Track(PHCompositeNode* topNode, KFParticle& motherParticle,
-                                            std::vector<KFParticle> daughters,
-                                            std::vector<KFParticle> intermediates)
+void KFParticle_DST::fillParticleNode_Track(PHCompositeNode *topNode, KFParticle &motherParticle,
+                                            const std::vector<KFParticle> &daughters,
+                                            const std::vector<KFParticle> &intermediates)
 {
-  //Make keys for daughters, mothers and intermediates
+  // Make keys for daughters, mothers and intermediates
   unsigned int daughterCounter = 0;
   unsigned int resonanceCounter = UINT_MAX;
 
-  std::string baseName;
-  std::string trackNodeName;
-
-  if (m_container_name.empty())
-  {
-    baseName = "reconstructedParticles";
-  }
-  else
-  {
-    baseName = m_container_name;
-  }
-
-  // Cant have forward slashes in DST or else you make a subdirectory on save!!!
-  std::string undrscr = "_";
-  std::string nothing;
-  std::map<std::string, std::string> forbiddenStrings;
-  forbiddenStrings["/"] = undrscr;
-  forbiddenStrings["("] = undrscr;
-  forbiddenStrings[")"] = nothing;
-  forbiddenStrings["+"] = "plus";
-  forbiddenStrings["-"] = "minus";
-  forbiddenStrings["*"] = "star";
-  for (auto const& [badString, goodString] : forbiddenStrings)
-  {
-    size_t pos;
-    while ((pos = baseName.find(badString)) != std::string::npos)
-    {
-      baseName.replace(pos, 1, goodString);
-    }
-  }
-
-  trackNodeName = baseName + "_SvtxTrackMap";
+  const std::string trackNodeName = dstTrackNodeName(m_config.containerName);
 
   m_recoTrackMap = findNode::getClass<SvtxTrackMap>(topNode, trackNodeName);
-
-  SvtxTrack* m_recoTrack = new SvtxTrack_v4();
-
-  m_recoTrack = buildSvtxTrack(motherParticle);
-
-  SvtxTrack *dummyMother = nullptr;  
-  while (!dummyMother)
+  if (!m_recoTrackMap)
   {
-    if (!m_recoTrackMap->get(resonanceCounter))
-    {
-      dummyMother = m_recoTrackMap->insertWithKey(m_recoTrack, resonanceCounter);
-    }
-    --resonanceCounter;
+    std::cout << PHWHERE << "[WARNING] - can't find " << trackNodeName << ", no tracks saved" << std::endl;
+    return;
   }
-  m_recoTrack->Reset();
 
-  if (m_has_intermediates_DST)
+  // Insert track under the first free key, starting at key.
+  // Key is left one step past the key that was used.
+  auto insertAtFreeKey = [&](SvtxTrack *track, unsigned int &key, int count)
   {
-    KFParticle* intermediateArray = intermediates.data();
-
-    for (unsigned int k = 0; k < intermediates.size(); ++k)
+    SvtxTrack *inserted = nullptr;
+    while (!inserted)
     {
-      m_recoTrack = buildSvtxTrack(intermediateArray[k]);
-      SvtxTrack *dummyIntermediate = nullptr;  
-      while (!dummyIntermediate)
+      if (!m_recoTrackMap->get(key))
       {
-        if (!m_recoTrackMap->get(resonanceCounter))
-	{
-	  dummyIntermediate = m_recoTrackMap->insertWithKey(m_recoTrack, resonanceCounter);
-	}
-        --resonanceCounter;
+        inserted = m_recoTrackMap->insertWithKey(track, key);
       }
-      m_recoTrack->Reset();
+      key += count;
+    }
+  };
+
+  SvtxTrackMap *originalTrackMap = KFParticle_util::getNode<SvtxTrackMap>(topNode, m_config.trackMapNode);
+  const SvtxTrack *inputTrack = originalTrackMap->empty() ? nullptr : originalTrackMap->begin()->second;  // sets the track version
+  insertAtFreeKey(buildSvtxTrack(motherParticle, inputTrack).get(), resonanceCounter, -1);
+
+  if (m_config.hasIntermediates)
+  {
+    for (const auto &intermediate : intermediates)
+    {
+      insertAtFreeKey(buildSvtxTrack(intermediate, inputTrack).get(), resonanceCounter, -1);
     }
   }
 
-  SvtxTrackMap* originalTrackMap = findNode::getClass<SvtxTrackMap>(topNode, m_origin_track_map_node_name);
-  KFParticle* daughterArray = daughters.data();
-
-  for (unsigned int k = 0; k < daughters.size(); ++k)
+  for (const auto &daughter : daughters)
   {
     if (originalTrackMap->empty())
     {
-      std::cout << "There was no original track map found, the tracks will have no cluster information!" << std::endl;
-      m_recoTrack = buildSvtxTrack(daughterArray[k]);
-
-      SvtxTrack *dummyDaughter = nullptr;  
-      while (!dummyDaughter)
-      {
-        if (!m_recoTrackMap->get(daughterCounter))
-	{
-          dummyDaughter = m_recoTrackMap->insertWithKey(m_recoTrack, daughterCounter);
-	}
-        ++daughterCounter;
-      }
+      std::cout << PHWHERE << "[WARNING] - " << m_config.trackMapNode.name << " is empty, output tracks have no cluster information" << std::endl;
+      insertAtFreeKey(buildSvtxTrack(daughter, inputTrack).get(), daughterCounter, 1);
     }
     else
     {
-      m_recoTrack = KFParticle_truthAndDetTools::getTrack(daughterArray[k].Id(), originalTrackMap);
-      if (!m_recoTrackMap->get(daughterArray[k].Id()))
+      SvtxTrack *originalTrack = KFParticle_util::getTrack(daughter.Id(), originalTrackMap);
+      if (originalTrack && !m_recoTrackMap->get(daughter.Id()))
       {
-        m_recoTrackMap->insertWithKey(m_recoTrack, daughterArray[k].Id());
+        m_recoTrackMap->insertWithKey(originalTrack, daughter.Id());
       }
     }
   }
 }
 
-void KFParticle_DST::fillParticleNode_Particle(PHCompositeNode* topNode, KFParticle& motherParticle,
-                                               KFParticle& PV,
+void KFParticle_DST::fillParticleNode_Particle(PHCompositeNode *topNode, KFParticle &motherParticle,
+                                               KFParticle &PV,
                                                std::vector<KFParticle> daughters,
                                                std::vector<KFParticle> intermediates)
 {
-  std::string baseName;
-  std::string particleNodeName;
-
-  if (m_container_name.empty())
-  {
-    baseName = "reconstructedParticles";
-  }
-  else
-  {
-    baseName = m_container_name;
-  }
-
-  // Cant have forward slashes in DST or else you make a subdirectory on save!!!
-  std::string undrscr = "_";
-  std::string nothing;
-  std::map<std::string, std::string> forbiddenStrings;
-  forbiddenStrings["/"] = undrscr;
-  forbiddenStrings["("] = undrscr;
-  forbiddenStrings[")"] = nothing;
-  forbiddenStrings["+"] = "plus";
-  forbiddenStrings["-"] = "minus";
-  forbiddenStrings["*"] = "star";
-  for (auto const& [badString, goodString] : forbiddenStrings)
-  {
-    size_t pos;
-    while ((pos = baseName.find(badString)) != std::string::npos)
-    {
-      baseName.replace(pos, 1, goodString);
-    }
-  }
-
-  particleNodeName = baseName + "_KFParticle_Container";
+  const std::string particleNodeName = dstParticleNodeName(m_config.containerName);
 
   m_recoParticleMap = findNode::getClass<KFParticle_Container>(topNode, particleNodeName);
 
   motherParticle.SetProductionVertex(PV);
   motherParticle.TransportToDecayVertex();
 
-  KFParticle* intermediateArray = intermediates.data();
-  if (m_has_intermediates_DST)
+  if (m_config.hasIntermediates)
   {
-    for (unsigned int k = 0; k < intermediates.size(); ++k)
+    for (auto &intermediate : intermediates)
     {
-      intermediateArray[k].SetProductionVertex(motherParticle);
-      intermediateArray[k].TransportToDecayVertex();
+      intermediate.SetProductionVertex(motherParticle);
+      intermediate.TransportToDecayVertex();
     }
   }
 
-  KFParticle* daughterArray = daughters.data();
-  for (unsigned int k = 0; k < daughters.size(); ++k)
+  for (auto &daughter : daughters)
   {
-      bool didntSetTrackToIntermediate = true;
-      for (auto& intermediate : intermediates)
+    bool didntSetTrackToIntermediate = true;
+    for (auto &intermediate : intermediates)
+    {
+      const std::vector<int> &daughterIDs = intermediate.DaughterIds();
+      for (const auto &id : daughterIDs)
       {
-        const std::vector<int>& daughterIDs = intermediate.DaughterIds();
-        for (const auto& id : daughterIDs)
+        if (daughter.Id() == id)
         {
-          if (daughterArray[k].Id() == id)
-          {
-            didntSetTrackToIntermediate = false;
-            daughterArray[k].SetProductionVertex(intermediate);
-          }
+          didntSetTrackToIntermediate = false;
+          daughter.SetProductionVertex(intermediate);
         }
       }
+    }
 
-      if (didntSetTrackToIntermediate)
-      {
-        daughterArray[k].SetProductionVertex(motherParticle);
-      }
+    if (didntSetTrackToIntermediate)
+    {
+      daughter.SetProductionVertex(motherParticle);
+    }
 
-    m_recoParticleMap->insert(&daughterArray[k]);
+    m_recoParticleMap->insert(&daughter);
   }
 
-  if (m_has_intermediates_DST)
+  if (m_config.hasIntermediates)
   {
-    for (unsigned int k = 0; k < intermediates.size(); ++k)
+    for (auto &intermediate : intermediates)
     {
-      intermediateArray[k].TransportToProductionVertex();
-      m_recoParticleMap->insert(&intermediateArray[k]);
+      intermediate.TransportToProductionVertex();
+      m_recoParticleMap->insert(&intermediate);
     }
   }
 
@@ -327,9 +227,18 @@ void KFParticle_DST::fillParticleNode_Particle(PHCompositeNode* topNode, KFParti
   m_recoParticleMap->insert(&motherParticle);
 }
 
-SvtxTrack* KFParticle_DST::buildSvtxTrack(const KFParticle& particle)
+std::unique_ptr<SvtxTrack> KFParticle_DST::buildSvtxTrack(const KFParticle &particle, const SvtxTrack *inputTrack)
 {
-  SvtxTrack* track = new SvtxTrack_v4();
+  // v5 when the input tracks are v5, otherwise v4 (also when there are no input tracks)
+  std::unique_ptr<SvtxTrack> track;
+  if (dynamic_cast<const SvtxTrack_v5 *>(inputTrack))
+  {
+    track = std::make_unique<SvtxTrack_v5>();
+  }
+  else
+  {
+    track = std::make_unique<SvtxTrack_v4>();
+  }
 
   track->set_id(std::abs(particle.GetPDG()));
   track->set_charge((int) particle.GetQ());
@@ -355,66 +264,34 @@ SvtxTrack* KFParticle_DST::buildSvtxTrack(const KFParticle& particle)
   return track;
 }
 
-void KFParticle_DST::printNode(PHCompositeNode* topNode)
+void KFParticle_DST::printNode(PHCompositeNode *topNode)
 {
-  std::string baseName;
-  std::string trackNodeName;
-  std::string particleNodeName;
-
-  if (m_container_name.empty())
+  if (m_config.writeTrackContainer)
   {
-    baseName = "reconstructedParticles";
-  }
-  else
-  {
-    baseName = m_container_name;
-  }
-
-  // Cant have forward slashes in DST or else you make a subdirectory on save!!!
-  std::string undrscr = "_";
-  std::string nothing;
-  std::map<std::string, std::string> forbiddenStrings;
-  forbiddenStrings["/"] = undrscr;
-  forbiddenStrings["("] = undrscr;
-  forbiddenStrings[")"] = nothing;
-  forbiddenStrings["+"] = "plus";
-  forbiddenStrings["-"] = "minus";
-  forbiddenStrings["*"] = "star";
-  for (auto const& [badString, goodString] : forbiddenStrings)
-  {
-    size_t pos;
-    while ((pos = baseName.find(badString)) != std::string::npos)
-    {
-      baseName.replace(pos, 1, goodString);
-    }
-  }
-
-  if (m_write_track_container)
-  {
-    trackNodeName = baseName + "_SvtxTrackMap";
+    const std::string trackNodeName = dstTrackNodeName(m_config.containerName);
     std::cout << "----------------";
     std::cout << " KFParticle_DST: " << trackNodeName << " information ";
     std::cout << "----------------" << std::endl;
-    SvtxTrackMap* trackmap = findNode::getClass<SvtxTrackMap>(topNode, trackNodeName);
-    for (auto& iter : *trackmap)
+    SvtxTrackMap *trackmap = findNode::getClass<SvtxTrackMap>(topNode, trackNodeName);
+    for (auto &iter : *trackmap)
     {
-      SvtxTrack* track = iter.second;
+      SvtxTrack *track = iter.second;
       track->identify();
     }
     std::cout << "--------------------------------------------------------------------------------------------------" << std::endl;
   }
 
-  if (m_write_particle_container)
+  if (m_config.writeParticleContainer)
   {
-    particleNodeName = baseName + "_KFParticle_Container";
+    const std::string particleNodeName = dstParticleNodeName(m_config.containerName);
     std::cout << "----------------";
     std::cout << " KFParticle_DST: " << particleNodeName << " information ";
     std::cout << "----------------" << std::endl;
-    KFParticle_Container* particlemap = findNode::getClass<KFParticle_Container>(topNode, particleNodeName);
-    for (auto& iter : *particlemap)
+    KFParticle_Container *particlemap = findNode::getClass<KFParticle_Container>(topNode, particleNodeName);
+    for (auto &iter : *particlemap)
     {
-      KFParticle* particle = iter.second;
-      kfpTupleTools_DST.identify(*particle);
+      KFParticle *particle = iter.second;
+      KFParticle_util::identify(*particle);
     }
     std::cout << "--------------------------------------------------------------------------------------------------" << std::endl;
   }

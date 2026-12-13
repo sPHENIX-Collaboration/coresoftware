@@ -340,7 +340,7 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
       cvertex->set_id(0);
       GlobalVertex *vertex = new GlobalVertexv4();
       
-      vertex->clone_insert_vtx(GlobalVertex::ZERO, cvertex);
+      vertex->insert_vtx(GlobalVertex::ZERO, cvertex);
       vertex->set_id(globalmap->size());
       //used_calo_vtxids.insert(cvertex->get_id());
 	  
@@ -491,7 +491,7 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
         float dz = track->get_z() - vertex->get_z();
         if (std::fabs(dz) < maxdz)
         {
-          maxdz = dz;
+          maxdz = std::abs(dz);
           vtxid = vkey;
         }
       }

@@ -96,7 +96,11 @@ class PHGarfield : public SubsysReco
     m_deltaT0Tbins = {{side0, side1}};
     m_deltaT0Override = true;
   }
-  void SetUseCDBDriftCorrections(bool value) { m_useCDBDriftCorrections = value; }
+  void SetUseCDBDriftCorrections(bool value)
+  {
+    m_useCDBDriftCorrections = value;
+    m_useCDBDriftCorrectionsOverride = true;
+  }
   double GetCMFieldRunFactor(std::size_t side) const { return m_cmFieldFactor.at(side); }
   double GetCMVoltage(std::size_t side) const { return m_CMVoltageDefault * m_cmFieldFactor.at(side); }
   double GetDeltaT0Tbins(std::size_t side) const { return m_deltaT0Tbins.at(side); }
@@ -211,6 +215,31 @@ class PHGarfield : public SubsysReco
     m_frameChargeScaleOverride[1] = true;
   }
 
+  // Second-order corrections (default on): the CDB space-charge maps
+  // Tpc_PolySeeding_EField3D_v2_Side0/1, the static maps
+  // Tpc_PolySeeding_StaticEField3D_Side0/1 and the CDB t0 / drift-velocity
+  // corrections, used as one set only when the four map payloads exist (a run
+  // without t0 / drift-velocity payloads keeps the defaults). Otherwise the
+  // Tpc_PolySeeding_EField3D maps are used and the static field is off.
+  // SetUseCDBDriftCorrections(true/false) still decides t0 / drift velocity.
+  void SetUseSecondOrderCorrections(bool value) { m_useSecondOrderCorrections = value; }
+
+  // Static E-field map per side, added to the total field (V/m, same layouts as
+  // the 3D frame maps: hEr/hEphi/hEz or Field3D/hEx,hEy,hEz). An optional
+  // kEff-proportional part (the same histograms with suffix "_keff") is added
+  // times the run's base side-0 kEff. A manual file overrides the CDB.
+  void SetStaticElectricFieldMap3D(const std::string &side0_filename, const std::string &side1_filename)
+  {
+    m_staticElectricFieldMap3D = {{side0_filename, side1_filename}};
+    m_staticElectricFieldMap3DOverride = true;
+  }
+  void SetStaticFieldScale(double value) { m_staticFieldScale = value; }
+  void SetStaticKeffReference(double value)
+  {
+    m_staticKeffReference = value;
+    m_staticKeffReferenceOverride = true;
+  }
+
   double GetSpaceChargeScaleSide0() const { return m_spaceChargeScale_side0; }
   double GetSpaceChargeScaleSide1() const { return m_spaceChargeScale_side1; }
 
@@ -226,6 +255,7 @@ class PHGarfield : public SubsysReco
     SetZeroField(true);
     SetSpaceChargeScale(0.0);
     SetFrameChargeScale(0.0);
+    SetStaticFieldScale(0.0);
     SetUseIFCVoltageDistortion(false);
     SetUseOFCVoltageDistortion(false);
     SetUsePTCorrection(false);
@@ -376,6 +406,10 @@ class PHGarfield : public SubsysReco
   bool LoadFrameElectricFieldCorrections3D(const std::string &filename, std::size_t side);
   bool HasFrameElectricFieldCorrections3D(std::size_t side) const;
   void ClearFrameElectricFieldCorrections3D(std::size_t side);
+  bool LoadStaticElectricFieldCorrections3D(const std::string &filename, std::size_t side);
+  void ClearStaticElectricFieldCorrections3D(std::size_t side);
+  void AddStaticElectricFieldCorrections(double r_cm, double phi_rad, double z_cm,
+                                         double &ex_vcm, double &ey_vcm, double &ez_vcm) const;
   void AddFrameElectricFieldCorrections(double r_cm, double phi_rad, double z_cm,
                                         double &ex_vcm, double &ey_vcm, double &ez_vcm) const;
   void AddFieldCageVoltageDistortion(double x_cm, double y_cm, double z_cm,
@@ -433,6 +467,7 @@ class PHGarfield : public SubsysReco
   bool m_cmFieldFactorOverride{false};
   bool m_deltaT0Override{false};
   bool m_useCDBDriftCorrections{false};
+  bool m_useCDBDriftCorrectionsOverride{false};
   bool m_isNonDistortedMC{false};
   bool m_publishToNodeTree{true};
   double m_nonDistortedMCFieldVcm{387.5};
@@ -504,6 +539,17 @@ class PHGarfield : public SubsysReco
   // std::string m_DiodeContainerName;
   double PHI_MIN{-std::numbers::pi};
   std::array<double, 48> radii{};  // Radius on each layer just for test purposes...need to be cm!
+
+  bool m_useSecondOrderCorrections{true};
+  bool m_secondOrderActive{false};
+  std::array<std::string, 2> m_staticElectricFieldMap3D{};
+  bool m_staticElectricFieldMap3DOverride{false};
+  double m_staticFieldScale{1.0};
+  std::array<std::array<TH3 *, 3>, 2> m_staticField3DCorrection{};
+  std::array<std::array<TH3 *, 3>, 2> m_staticKeffField3DCorrection{};
+  std::array<bool, 2> m_staticField3DIsCylindrical{{false, false}};
+  double m_staticKeffReference{0.0};
+  bool m_staticKeffReferenceOverride{false};
 };
 
 #endif

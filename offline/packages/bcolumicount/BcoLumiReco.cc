@@ -21,6 +21,9 @@
 #include <Event/EventTypes.h>
 #include <Event/packet.h>  // for Packet
 
+#include <calotrigger/TriggerRunInfo.h>
+
+
 #include <iostream>
 
 BcoLumiReco::BcoLumiReco(const std::string &name)
@@ -41,6 +44,25 @@ int BcoLumiReco::Init(PHCompositeNode *topNode)
   return iret;
 }
 
+int BcoLumiReco::InitRun(PHCompositeNode *topNode)
+{
+  trigger_runinfo = findNode::getClass<TriggerRunInfo>(topNode, "TriggerRunInfo");
+  if (!trigger_runinfo)
+  {
+    std::cout << "No TriggerRunInfo node found. Must run TriggerRunInfoReco module!" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
+  uint32_t MBDNS_bit = trigger_runinfo->getTriggerBitByName("MBD N&S >= 1");
+  uint32_t ZDCCoin_bit = trigger_runinfo->getTriggerBitByName("ZDC Coincidence");
+
+  gl1p_MBDNS_index = trigger_runinfo->getGl1pIndexByBit(MBDNS_bit);
+  gl1p_ZDCCoin_index = trigger_runinfo->getGl1pIndexByBit(ZDCCoin_bit);
+
+  return Fun4AllReturnCodes::EVENT_OK;
+
+}
+
 int BcoLumiReco::CreateNodeTree(PHCompositeNode *topNode)
 {
   PHNodeIterator iter(topNode);
@@ -51,6 +73,7 @@ int BcoLumiReco::CreateNodeTree(PHCompositeNode *topNode)
     std::cout << PHWHERE << " DST Node is missing doing nothing" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
+
   BcoInfo *bcoinfo = findNode::getClass<BcoInfo>(topNode, "BCOINFO");
   if (!bcoinfo)
   {
@@ -81,15 +104,23 @@ int BcoLumiReco::process_event(PHCompositeNode *topNode)
     {
       if (Verbosity() > 0)
       {
-    std::cout << "no gl1 packet 14001" << std::endl;
-    evt->identify();
+        std::cout << "no gl1 packet 14001" << std::endl;
+        evt->identify();
       }
       return Fun4AllReturnCodes::ABORTEVENT;
     }
+
+    if (Verbosity() > 1)
+    {
+      std::cout << " gl1p index for MBDNS trigbit : " << gl1p_MBDNS_index << std::endl;
+      std::cout << " gl1p index for ZDC Coin trigbit : " << gl1p_ZDCCoin_index << std::endl;
+    }
+
+    
     uint64_t gtm_bco = packet->lValue(0, "BCO");
     int bunchno = packet->lValue(0,"BunchNumber");
-    uint64_t MBDNS_scalers = packet->lValue(0, "GL1PRAW");
-    uint64_t ZDCNS_scalers = packet->lValue(5, "GL1PRAW");
+    uint64_t MBDNS_scalers = packet->lValue(gl1p_MBDNS_index, "GL1PRAW");
+    uint64_t ZDCNS_scalers = packet->lValue(gl1p_ZDCCoin_index, "GL1PRAW");
 
     uint64_t rawgl1scalers = 0;
     if(packet->lValue(0, 0))

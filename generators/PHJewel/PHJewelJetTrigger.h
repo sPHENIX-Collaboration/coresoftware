@@ -6,7 +6,8 @@
 // thermal momenta, WRITESCATCEN T) are not used, but the recoils are, so with
 // KEEPRECOILS T the trigger sees UNSUBTRACTED jets.  Those are harder than
 // subtracted ones: a threshold at X keeps the events whose subtracted jets are
-// above X.
+// above X.  With DOSUBTRACTION T the event is already subtracted, and so are
+// the trigger jets.
 #ifndef PHJEWEL_PHJEWELJETTRIGGER_H
 #define PHJEWEL_PHJEWELJETTRIGGER_H
 

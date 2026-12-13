@@ -1,6 +1,7 @@
 #ifndef CALORECO_CALOWAVEFORMFITTING_H
 #define CALORECO_CALOWAVEFORMFITTING_H
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,25 @@ class CaloWaveformFitting
     m_doubleexp_ratio = ratio;
   }
 
+  // FermiExp only: fix the decay time tau for the listed channels (key = index in the waveform vector, for the ZDC the tower index).
+  // Channels with a saturated sample keep tau free. Empty map (default) = tau free for all channels.
+  void set_fixed_tau(const std::map<int, double> &fixtau)
+  {
+    m_fixtau = fixtau;
+  }
+
+  // funcfit: pile-up check for pulses on the tail of an earlier pulse (fit-free). minheight <= 0 (default) = off.
+  // Flagged if the highest sample before maxbin-3 is above the pre-rise baseline by more than max(frac x height, floor) ADC.
+  // For channels with a fixed tau (FermiExp): mode 1 = flagged pulses are fit from sample maxbin-3 on, mode 2 = every pulse is; mode 0 = flag only.
+  // The flag is returned as a 7th fit value (1 = pile-up), only when the check is on.
+  void set_pileup_check(float minheight, float frac = 0.05, float floor = 20, int mode = 0)
+  {
+    m_pileup_minheight = minheight;
+    m_pileup_frac = frac;
+    m_pileup_floor = floor;
+    m_pileup_mode = mode;
+  }
+
  private:
   static void FastMax(float x0, float x1, float x2, float y0, float y1, float y2, float &xmax, float &ymax);
   std::vector<float> NyquistInterpolation(std::vector<float> &vec_signal_samples);
@@ -135,6 +155,15 @@ class CaloWaveformFitting
 
   // Functional fit type selector
   FuncFitType m_funcfit_type{POWERLAWDOUBLEEXP};
+
+  // FermiExp fixed decay time per channel
+  std::map<int, double> m_fixtau;
+
+  // pile-up check
+  float m_pileup_minheight{0};
+  float m_pileup_frac{0.05};
+  float m_pileup_floor{20};
+  int m_pileup_mode{0};
 
   // Power-law fit parameters
   double m_powerlaw_power{4.0};
