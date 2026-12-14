@@ -20,10 +20,22 @@
 
 #include <algorithm>  // for std::sort
 #include <array>
-#include <bit>
 #include <cmath>
+#include <cstring>  // for std::memcpy
 #include <iostream>  // for operator<<, basic_ostream
 #include <string>
+
+namespace
+{
+  // Bit pattern of a float, used to hash the exact jet kinematics.
+  uint32_t float_bits(float value)
+  {
+    static_assert(sizeof(uint32_t) == sizeof(float));
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+  }
+}  // namespace
 
 JetSmear::JetSmear(const std::string &name)
   : SubsysReco(name)
@@ -86,7 +98,10 @@ int JetSmear::initSmearing()
 
   for (int isys = 0; isys < 3; isys++)
   {
-    const std::string histo_name = "h_jer_smear" + r_suffix + jes_suffix + systematic_suffix_list[isys];
+    std::string histo_name = "h_jer_smear";
+    histo_name += r_suffix;
+    histo_name += jes_suffix;
+    histo_name += systematic_suffix_list[isys];
     delete m_JerSmearBand[isys];
     m_JerSmearBand[isys] = nullptr;
 
@@ -286,9 +301,9 @@ void JetSmear::smear_reco_jets()
 uint64_t JetSmear::splitmix64(uint64_t x)
 {
   x += 0x9E3779B97F4A7C15ULL;
-  x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
-  x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
-  return x ^ (x >> 31);
+  x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+  x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
+  return x ^ (x >> 31U);
 }
 
 // Standard-normal draw for one jet, fully determined by the bit patterns of the key jet's (pT, eta, phi),
@@ -300,13 +315,13 @@ double JetSmear::jetGaus(const Jet *key_jet, uint32_t key_type) const
   uint64_t h = splitmix64(static_cast<uint32_t>(m_seedOffset));
   h = splitmix64(h ^ static_cast<uint32_t>(m_rIndex));
   h = splitmix64(h ^ key_type);
-  h = splitmix64(h ^ std::bit_cast<uint32_t>(key_jet->get_pt()));
-  h = splitmix64(h ^ std::bit_cast<uint32_t>(key_jet->get_eta()));
-  h = splitmix64(h ^ std::bit_cast<uint32_t>(key_jet->get_phi()));
+  h = splitmix64(h ^ float_bits(key_jet->get_pt()));
+  h = splitmix64(h ^ float_bits(key_jet->get_eta()));
+  h = splitmix64(h ^ float_bits(key_jet->get_phi()));
 
   // Two uniforms in (0,1) from the top 53 bits, then Box-Muller.
   const uint64_t h2 = splitmix64(h);
-  const double u1 = (static_cast<double>(h >> 11) + 0.5) / 9007199254740992.0;
-  const double u2 = (static_cast<double>(h2 >> 11) + 0.5) / 9007199254740992.0;
+  const double u1 = (static_cast<double>(h >> 11U) + 0.5) / 9007199254740992.0;
+  const double u2 = (static_cast<double>(h2 >> 11U) + 0.5) / 9007199254740992.0;
   return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * M_PI * u2);
 }

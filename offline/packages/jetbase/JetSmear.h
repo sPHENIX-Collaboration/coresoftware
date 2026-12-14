@@ -29,6 +29,12 @@ class JetSmear : public SubsysReco
   explicit JetSmear(const std::string &name = "JetSmear");
   ~JetSmear() override;
 
+  // Owns the cloned histograms, so it is neither copyable nor movable.
+  JetSmear(const JetSmear &) = delete;
+  JetSmear &operator=(const JetSmear &) = delete;
+  JetSmear(JetSmear &&) = delete;
+  JetSmear &operator=(JetSmear &&) = delete;
+
   int InitRun(PHCompositeNode * /*topNode*/) override;
   int process_event(PHCompositeNode *topNode) override;
 
@@ -86,7 +92,6 @@ class JetSmear : public SubsysReco
   float m_minRecoPt{3.0};           // truth matching: reco pt_calib > m_minRecoPt [GeV]
   bool m_useEMfracCalib{true};      // true = EMfrac calibration (default), false = legacy calibration
   bool m_smear_unmatched_reco{false};
-  bool m_checkedInput{false};       // calib node type / pt_calib checked (first event)
   int m_seedOffset{0};             // mixed into every jet seed (0 = default smearing)
 
   std::vector<TH1 *> m_JerSmearBand = std::vector<TH1 *>(3, nullptr);  // nominal, sysup, sysdown; owned clones
