@@ -2,14 +2,12 @@
 
 #include "Jet.h"
 #include "JetContainer.h"
-#include "JetContainerv3.h"
 
 #include <ffamodules/CDBInterface.h>
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
 #include <phool/PHCompositeNode.h>
-#include <phool/PHNodeIterator.h>
 #include <phool/getClass.h>
 #include <phool/phool.h>
 
@@ -45,7 +43,7 @@ void JetInsituCalib::clearCalib()
   m_nBadPa = 0;
 }
 
-int JetInsituCalib::InitRun(PHCompositeNode *topNode)
+int JetInsituCalib::InitRun(PHCompositeNode * /*topNode*/)
 {
   // Node name and jet radius have no defaults and must be set by the user.
   if (m_inputCalibNode.empty() || jet_radius <= 0)
@@ -57,14 +55,6 @@ int JetInsituCalib::InitRun(PHCompositeNode *topNode)
 
   // Reset per run, so a run never keeps an earlier run's calibration.
   clearCalib();
-  m_isSim = isSimulation(topNode);
-  if (m_isSim)
-  {
-    std::cout << "JetInsituCalib::InitRun() : simulation (truth nodes found); no in-situ JES for "
-              << m_inputCalibNode << " (pt_insitu stays NaN)." << std::endl;
-    return Fun4AllReturnCodes::EVENT_OK;
-  }
-
   initInsitu();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -172,11 +162,6 @@ bool JetInsituCalib::validPa(double pa, double paLow, double paHigh)
 
 int JetInsituCalib::process_event(PHCompositeNode *topNode)
 {
-  if (m_isSim)
-  {
-    return Fun4AllReturnCodes::EVENT_OK;
-  }
-
   JetContainer *jets = findNode::getClass<JetContainer>(topNode, m_inputCalibNode);
   if (!jets)
   {
@@ -184,16 +169,9 @@ int JetInsituCalib::process_event(PHCompositeNode *topNode)
     gSystem->Exit(1);
   }
 
-  // The in-situ pT is stored in the jets (pt_insitu*) and starts from pt_calib: only Jetv3 jets hold these, and
-  // pt_calib is filled by JetCalib run in place on a JetContainerv3.
+  // The in-situ pT starts from pt_calib, filled by JetCalib run in place on this node.
   if (!m_checkedInput)
   {
-    if (!dynamic_cast<JetContainerv3 *>(jets))
-    {
-      std::cout << PHWHERE << " JetInsituCalib : node " << m_inputCalibNode
-                << " is not a JetContainerv3; use the jet node that JetCalib calibrates in place. Exiting." << std::endl;
-      gSystem->Exit(1);
-    }
     for (auto *jet : *jets)
     {
       if (!std::isfinite(jet->get_pt_calib()))
@@ -247,12 +225,4 @@ std::string JetInsituCalib::fetchCalibDir(const char *calibType)
 {
   std::string calibName = calibType;
   return CDBInterface::instance()->getUrl(calibName);
-}
-
-// Simulation: the Geant4 truth container or the HepMC event map is on the node tree
-// (never in data DSTs). Looked up by name, so jetbase needs no simulation libraries.
-bool JetInsituCalib::isSimulation(PHCompositeNode *topNode)
-{
-  PHNodeIterator iter(topNode);
-  return iter.findFirst("PHIODataNode", "G4TruthInfo") || iter.findFirst("PHIODataNode", "PHHepMCGenEventMap");
 }

@@ -23,9 +23,9 @@ class TGraph;
 // and is read in each InitRun. If no payload is found, or it has no entry for the radius, a warning
 // is printed and pt_insitu = pt_insitu_up = pt_insitu_down = pt_calib. The same fallback is used if the
 // band has no common pT range, and for a single jet whose pa, pa_low or pa_high is not finite and positive.
-// The input node must be a JetContainerv3 whose jets carry pt_calib (JetCalib run in place).
-// Data only: in simulation (a G4TruthInfo or PHHepMCGenEventMap node on the tree) the module does
-// nothing and pt_insitu* stay NaN; simulated jets get the JER smearing (JetSmear) instead.
+// The jets of the input node must carry pt_calib (JetCalib run in place on that node).
+// Data only: add this module to data reconstruction only. Simulated jets get the JER smearing
+// (JetSmear) instead; this module does not check whether the input is simulated.
 class JetInsituCalib : public SubsysReco
 {
  public:
@@ -43,7 +43,6 @@ class JetInsituCalib : public SubsysReco
 
  private:
   static std::string fetchCalibDir(const char *calibType);
-  static bool isSimulation(PHCompositeNode *topNode);
   void clearCalib();
   void initInsitu();
   double evalPa(double pt_calib, double &paLow, double &paHigh) const;
@@ -53,7 +52,6 @@ class JetInsituCalib : public SubsysReco
   std::string m_calibFileOverride;  // if set, read this file instead of the CDB payload
   float jet_radius{-1};             // jet radius (required, no default)
   int m_rIndex{0};                  // 10 * jet radius (object names)
-  bool m_isSim{false};              // simulation: module does nothing
   bool m_doInsitu{false};           // payload loaded: apply it (else pt_insitu* = pt_calib)
   bool m_checkedInput{false};       // input node type / pt_calib checked (first event)
   long m_nBadPa{0};                 // jets this run with no valid pa (given pt_calib)
