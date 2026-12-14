@@ -50,6 +50,11 @@ class PHTrackPruner : public SubsysReco
   //! output pruned track map name
   void set_pruned_svtx_seed_map_name(const std::string &map_name) { _pruned_svtx_seed_map_name = map_name; }
 
+  //! crossing stored in the pruned seeds
+  //! false (default): crossing of the fitted SvtxTrack
+  //! true: crossing of the silicon seed (INTT)
+  void set_use_silicon_seed_crossing(const bool flag) { m_use_silicon_seed_crossing = flag; }
+
   /// low pt cut
   void set_track_pt_low_cut(const double val) { m_track_pt_low_cut = val; }
 
@@ -107,6 +112,9 @@ class PHTrackPruner : public SubsysReco
   int m_nintt_states_low_cut = 2;
   int m_ntpc_states_low_cut = 35;
   int m_ntpot_states_low_cut = 2;
+
+  //! see set_use_silicon_seed_crossing
+  bool m_use_silicon_seed_crossing = false;
 
   //! keep track of track/seed statistics
   unsigned long m_total_tracks = 0;
