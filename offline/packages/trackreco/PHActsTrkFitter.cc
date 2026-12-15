@@ -275,6 +275,7 @@ int PHActsTrkFitter::InitRun(PHCompositeNode* topNode)
   }
 
   // configure alignStates
+  m_alignStates.clusterContainerName(m_clusterContainerName);
   m_alignStates.loadNodes(topNode);
   m_alignStates.verbosity(Verbosity());
   m_alignStates.fieldMap(m_fieldMap);

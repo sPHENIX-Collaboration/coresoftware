@@ -123,7 +123,7 @@ Surface ActsSurfaceMaps::getTpcSurface(TrkrDefs::hitsetkey hitsetkey,
 
   if (iter != m_tpcSurfaceMap.end())
   {
-    auto surfvec = iter->second;
+    const auto& surfvec = iter->second;  // no copy: called for every TPC cluster
     return surfvec.at(surfkey);
   }
 

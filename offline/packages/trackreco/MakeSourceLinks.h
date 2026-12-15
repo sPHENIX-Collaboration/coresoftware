@@ -3,7 +3,6 @@
 
 #include <trackbase/ActsGeometry.h>
 #include <trackbase/ActsTrackFittingAlgorithm.h>
-#include <trackbase/ClusterErrorPara.h>
 #include <trackbase/TrkrDefs.h>
 #include <trackbase/alignmentTransformationContainer.h>
 
@@ -82,8 +81,6 @@ class MakeSourceLinks
   std::set<int> m_ignoreLayer;
   int m_cluster_edge_rejection = 0;
   TpcClusterMover _clusterMover;
-
-  ClusterErrorPara _ClusErrPara;
 };
 
 #endif
