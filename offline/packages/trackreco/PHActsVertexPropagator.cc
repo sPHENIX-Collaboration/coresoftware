@@ -40,7 +40,7 @@ int PHActsVertexPropagator::InitRun(PHCompositeNode* topNode)
 }
 int PHActsVertexPropagator::process_event(PHCompositeNode* /*unused*/)
 {
-  ActsPropagator propagator;
+  ActsPropagator propagator(m_tGeometry);
   for (const auto& [trackKey, svtxTrack] : *m_trackMap)
   {
     if (!svtxTrack)
