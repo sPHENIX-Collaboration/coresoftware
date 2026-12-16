@@ -264,11 +264,13 @@ namespace inttrepair
     return m == 3 ? 0 : m;
   }
 
-  // Number of half-ladders with a word of each FPHX_BCO, in the strobe before (prev) and in this
-  // strobe (cur, this half-ladder not counted). Busy channels are not counted.
+  // Number of half-ladders with a word of each FPHX_BCO, in the strobe before (prev), with a word of
+  // FPHX_BCO g or g-1 in the strobe before (prev2, each half-ladder once), and in this strobe (cur, this
+  // half-ladder not counted). Busy channels are not counted.
   struct Context
   {
     std::array<unsigned short, 128> prev{};
+    std::array<unsigned short, 128> prev2{};
     std::array<unsigned short, 128> cur{};
     bool valid{false};
   };
@@ -364,7 +366,7 @@ namespace inttrepair
       {
         int rule = 0;
         const int base = (last_moved[c] >= 0) ? last_moved[c] : last_fphx[c];
-        const int seen_before = ctx.prev[g] + ctx.prev[g - 1];
+        const int seen_before = ctx.prev2[g];
         if ((open || last_moved[c] >= 0) && base >= 0 && g >= base && g <= base + 2)
         {
           rule = 1;
@@ -460,6 +462,9 @@ namespace inttrepair
   // While there is a repeated FPHX_BCO, the pairs of the hit words without it are counted, over about
   // the last 1000 pairs. If less than 0.98 of them have the same FPHX_BCO, all hit words of the
   // half-ladder are removed. This is also done until 100 pairs are counted.
+  // The share counts only the strobes in which the half-ladder has hit words, so that a repeated value
+  // is also found on a half-ladder with few hits. This needs many filled bunches: with only a few,
+  // the hits of normal half-ladders are on a few FPHX_BCO values, and step 3 must not be used.
   class RepeatedFphx
   {
    public:

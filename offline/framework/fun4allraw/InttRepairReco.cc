@@ -8,6 +8,7 @@
 #include <phool/getClass.h>
 
 #include <algorithm>
+#include <bitset>
 #include <cstdint>
 #include <iostream>
 #include <map>
@@ -74,6 +75,12 @@ namespace
     std::vector<char> hot;
   };
 
+  // strobe BCO b comes after strobe BCO last. The 40-bit BCO goes back to 0 every 2^40 crossings.
+  bool later(uint64_t b, uint64_t last)
+  {
+    return b > last || last - b > (1ULL << 39U);
+  }
+
   // step 3: give the hit words (before step 1) of each strobe not given before
   void count_words(RepeatedFphx &r, uint64_t &last, const Stream &t)
   {
@@ -85,7 +92,7 @@ namespace
       {
         k++;
       }
-      if (t.bco[j] > last)
+      if (later(t.bco[j], last))
       {
         r.add_strobe(std::vector<uint32_t>(t.w.begin() + j, t.w.begin() + k));
         last = t.bco[j];
@@ -165,6 +172,17 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       d.amplitude = h->get_amplitude();
       d.event_counter = h->get_event_counter();
     }
+  }
+
+  if (std::none_of(cont.begin(), cont.end(), [](const InttRawHitContainer *c) { return c != nullptr; }))
+  {
+    if (!m_nonode_warned)
+    {
+      std::cout << Name() << ": no INTTRAWHIT_0..7 node, the INTT hits are not repaired."
+                << " A single INTTRAWHIT node is not supported." << std::endl;
+      m_nonode_warned = true;
+    }
+    return m_learn ? Fun4AllReturnCodes::ABORTEVENT : Fun4AllReturnCodes::EVENT_OK;
   }
 
   // word stream of each half-ladder
@@ -299,8 +317,8 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
   {
     // hits of each half-ladder grouped by strobe, in data order
     std::array<std::vector<Strobe>, NHL> strobes;
-    // number of half-ladders with a word of each FPHX_BCO, per strobe BCO
-    std::map<uint64_t, std::array<unsigned short, 128>> nhl_fphx;
+    // half-ladders with a word of each FPHX_BCO, per strobe BCO
+    std::map<uint64_t, std::array<std::bitset<NHL>, 128>> nhl_fphx;
     for (int hl = 0; hl < NHL; hl++)
     {
       Stream &t = streams[hl];
@@ -331,10 +349,10 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       for (const Strobe &b : strobes[hl])
       {
         const std::array<bool, 128> seen = fphx_seen(b);
-        auto &count = nhl_fphx[b.bco];
+        auto &set = nhl_fphx[b.bco];
         for (int g = 0; g < 128; g++)
         {
-          count[g] += seen[g];
+          set[g][hl] = set[g][hl] || seen[g];
         }
       }
     }
@@ -350,15 +368,17 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       {
         const bool adjacent = have_prev && prev_bco + 120 == b.bco;
         Context ctx;
-        const auto itp = nhl_fphx.find(b.bco - 120);
+        // a strobe BCO below 120 (after the BCO went back to 0) has no strobe before
+        const auto itp = (b.bco >= 120) ? nhl_fphx.find(b.bco - 120) : nhl_fphx.end();
         const auto itc = nhl_fphx.find(b.bco);
         if (itp != nhl_fphx.end() && itc != nhl_fphx.end())
         {
           const std::array<bool, 128> seen = fphx_seen(b);
           for (int g = 0; g < 128; g++)
           {
-            ctx.prev[g] = itp->second[g];
-            ctx.cur[g] = itc->second[g] - (seen[g] ? 1 : 0);
+            ctx.prev[g] = itp->second[g].count();
+            ctx.prev2[g] = (g > 0) ? (itp->second[g] | itp->second[g - 1]).count() : ctx.prev[g];
+            ctx.cur[g] = itc->second[g].count() - (seen[g] ? 1 : 0);
           }
           ctx.valid = true;
         }
@@ -366,7 +386,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
         std::vector<uint32_t> stay;
         for (size_t k = 0; k < b.w.size(); k++)
         {
-          if (mv[k].kind == STAYS)
+          if (mv[k].kind == STAYS || b.bco < 120)
           {
             stay.push_back(b.w[k]);
             continue;
@@ -412,7 +432,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       }
       for (const auto &[bco, w] : bystrobe)
       {
-        if (bco <= m_pair_bco[hl])
+        if (!later(bco, m_pair_bco[hl]))
         {
           continue;
         }

@@ -41,6 +41,7 @@ class InttRepairReco : public SubsysReco
   bool m_do_step2{true};
   bool m_do_step3{true};
   bool m_learn{false};
+  bool m_nonode_warned{false};
   int m_nlearned{0};
   long m_nevent{0};  // repaired events
 
