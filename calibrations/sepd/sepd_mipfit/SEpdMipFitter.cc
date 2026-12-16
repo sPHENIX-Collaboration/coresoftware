@@ -15,43 +15,33 @@
 #include <phool/PHCompositeNode.h>
 #include <phool/phool.h>
 
-#include <TFile.h>
+#include <TBox.h>
+#include <TCanvas.h>
+#include <TColor.h>
 #include <TF1.h>
+#include <TFile.h>
+#include <TGraph.h>
 #include <TH1.h>
 #include <TH1F.h>
 #include <TH2F.h>
-#include <TMath.h>
-#include <TCanvas.h>
-#include <TLegend.h>
 #include <TLatex.h>
-#include <TPaveText.h>
-#include <TGraph.h>
+#include <TLegend.h>
 #include <TLine.h>
-#include <TBox.h>
-#include <TTree.h>
+#include <TMath.h>
+#include <TPaveText.h>
 #include <TStyle.h>
-#include <TColor.h>
+#include <TTree.h>
 
-#include <RooRealVar.h>
-#include <RooDataHist.h>
-#include <RooLandau.h>
-#include <RooGaussian.h>
-#include <RooExponential.h>
-#include <RooFFTConvPdf.h>
-#include <RooFitResult.h>
-#include <RooArgList.h>
-#include <RooPlot.h>
-#include <RooCurve.h>
-#include <RooAddPdf.h>
-
-#include <iostream>
-#include <sstream>
-#include <iomanip>
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <map>
 #include <numeric>
-#include <vector>
+#include <sstream>
 #include <utility>
+#include <vector>
 
 SEpdMipFitter::SEpdMipFitter(const std::string &name)
   : SubsysReco(name)
@@ -137,44 +127,59 @@ int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
 
   // Create diagnostic histograms for fit quality validation
   h_sigma_over_mpv = new TH1F("h_sigma_over_mpv",
-                               "#sigma/MPV Distribution;#sigma/MPV;Channels",
-                               100, 0, 0.5);
+                              "#sigma/MPV Distribution;#sigma/MPV;Channels",
+                              100, 0, 0.5);
 
   h_sigma_vs_mpv = new TH2F("h_sigma_vs_mpv",
-                             "#sigma/MPV vs MPV;MPV (ADC);#sigma/MPV",
-                             100, 0, 2000, 100, 0, 0.5);
+                            "#sigma/MPV vs MPV;MPV (ADC);#sigma/MPV",
+                            100, 0, 2000, 100, 0, 0.5);
 
   h_formula_vs_fit_sigma = new TH2F("h_formula_vs_fit_sigma",
-                                     "Formula #sigma vs Fitted #sigma;Formula #sigma (ADC);Fitted #sigma (ADC)",
-                                     100, 0, 100, 100, 0, 100);
+                                    "Formula #sigma vs Fitted #sigma;Formula #sigma (ADC);Fitted #sigma (ADC)",
+                                    100, 0, 100, 100, 0, 100);
 
   h_peak_centering = new TH1F("h_peak_centering",
-                               "Peak Centering: (MPV - peak)/sigma;(MPV - peak)/#sigma;Channels",
-                               100, -2, 5);
+                              "Peak Centering: (MPV - peak)/sigma;(MPV - peak)/#sigma;Channels",
+                              100, -2, 5);
 
   // Create TTree for per-channel fit results
   // Note: Branch addresses will be set in FitAllChannels() when filling
   m_fitResultsTree = new TTree("fit_results", "Per-channel fit parameters");
-  m_fitResultsTree->Branch("channel", (int*)nullptr, "channel/I");
-  m_fitResultsTree->Branch("mpv", (double*)nullptr, "mpv/D");
-  m_fitResultsTree->Branch("mpv_error", (double*)nullptr, "mpv_error/D");
-  m_fitResultsTree->Branch("landau_sigma", (double*)nullptr, "landau_sigma/D");
-  m_fitResultsTree->Branch("gauss_sigma", (double*)nullptr, "gauss_sigma/D");
-  m_fitResultsTree->Branch("chi2_ndf", (double*)nullptr, "chi2_ndf/D");
-  m_fitResultsTree->Branch("fit_status", (int*)nullptr, "fit_status/I");
-  m_fitResultsTree->Branch("peak_position", (double*)nullptr, "peak_position/D");
-  m_fitResultsTree->Branch("formula_sigma", (double*)nullptr, "formula_sigma/D");
-  m_fitResultsTree->Branch("peak_mode", (double*)nullptr, "peak_mode/D");
-  m_fitResultsTree->Branch("joint_code", (int*)nullptr, "joint_code/I");
-  m_fitResultsTree->Branch("joint_used", (int*)nullptr, "joint_used/I");
-  m_fitResultsTree->Branch("joint_max_mip", (int*)nullptr, "joint_max_mip/I");
-  m_fitResultsTree->Branch("joint_occupancy", (double*)nullptr, "joint_occupancy/D");
-  m_fitResultsTree->Branch("joint_amp_signal", (double*)nullptr, "joint_amp_signal/D");
-  m_fitResultsTree->Branch("joint_amp_background", (double*)nullptr, "joint_amp_background/D");
-  m_fitResultsTree->Branch("joint_slope", (double*)nullptr, "joint_slope/D");
-  m_fitResultsTree->Branch("mode_s1", (double*)nullptr, "mode_s1/D");
-  m_fitResultsTree->Branch("fit_lo", (double*)nullptr, "fit_lo/D");
-  m_fitResultsTree->Branch("fit_hi", (double*)nullptr, "fit_hi/D");
+  m_fitResultsTree->Branch("channel", (int *) nullptr, "channel/I");
+  m_fitResultsTree->Branch("mpv", (double *) nullptr, "mpv/D");
+  m_fitResultsTree->Branch("mpv_error", (double *) nullptr, "mpv_error/D");
+  m_fitResultsTree->Branch("landau_sigma", (double *) nullptr, "landau_sigma/D");
+  m_fitResultsTree->Branch("gauss_sigma", (double *) nullptr, "gauss_sigma/D");
+  m_fitResultsTree->Branch("chi2_ndf", (double *) nullptr, "chi2_ndf/D");
+  m_fitResultsTree->Branch("fit_status", (int *) nullptr, "fit_status/I");
+  m_fitResultsTree->Branch("peak_position", (double *) nullptr, "peak_position/D");
+  m_fitResultsTree->Branch("formula_sigma", (double *) nullptr, "formula_sigma/D");
+  m_fitResultsTree->Branch("peak_mode", (double *) nullptr, "peak_mode/D");
+  m_fitResultsTree->Branch("joint_code", (int *) nullptr, "joint_code/I");
+  m_fitResultsTree->Branch("joint_used", (int *) nullptr, "joint_used/I");
+  m_fitResultsTree->Branch("joint_max_mip", (int *) nullptr, "joint_max_mip/I");
+  m_fitResultsTree->Branch("joint_occupancy", (double *) nullptr, "joint_occupancy/D");
+  m_fitResultsTree->Branch("joint_amp_signal", (double *) nullptr, "joint_amp_signal/D");
+  m_fitResultsTree->Branch("joint_amp_background", (double *) nullptr, "joint_amp_background/D");
+  m_fitResultsTree->Branch("joint_slope", (double *) nullptr, "joint_slope/D");
+  m_fitResultsTree->Branch("fit_lo", (double *) nullptr, "fit_lo/D");
+  m_fitResultsTree->Branch("fit_hi", (double *) nullptr, "fit_hi/D");
+  // ring check (rreed1); -1 / RING_NOT_CHECKED when the check is off
+  m_fitResultsTree->Branch("ring_r", (double *) nullptr, "ring_r/D");
+  m_fitResultsTree->Branch("ring_r_first", (double *) nullptr, "ring_r_first/D");
+  m_fitResultsTree->Branch("ring_r0", (double *) nullptr, "ring_r0/D");
+  m_fitResultsTree->Branch("ring_flag", (int *) nullptr, "ring_flag/I");
+  m_fitResultsTree->Branch("ring_ncand", (int *) nullptr, "ring_ncand/I");
+  m_fitResultsTree->Branch("ring_cand_used", (int *) nullptr, "ring_cand_used/I");
+  m_fitResultsTree->Branch("first_mode", (double *) nullptr, "first_mode/D");
+  m_fitResultsTree->Branch("first_peak", (double *) nullptr, "first_peak/D");
+  m_fitResultsTree->Branch("first_status", (int *) nullptr, "first_status/I");
+  // k fallback (rreed1): code KFallbackCode, constant median k C (-1 none), half range, cut used, references
+  m_fitResultsTree->Branch("kf_code", (int *) nullptr, "kf_code/I");
+  m_fitResultsTree->Branch("kf_const", (double *) nullptr, "kf_const/D");
+  m_fitResultsTree->Branch("kf_err", (double *) nullptr, "kf_err/D");
+  m_fitResultsTree->Branch("kf_cut", (double *) nullptr, "kf_cut/D");
+  m_fitResultsTree->Branch("kf_nref", (int *) nullptr, "kf_nref/I");
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -230,15 +235,12 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
   std::cout << "SEpdMipFitter::End - Generating fit diagnostics" << std::endl;
 
   // Fill diagnostic histograms and calculate statistics
-  std::vector<double> sigma_over_mpv_values;
-
   for (int ich = 0; ich < m_nChannels; ich++)
   {
     // Only analyze good fits
     if (m_fit_status[ich] == FIT_GOOD && m_mpv[ich] > 0 && m_landau_sigma[ich] > 0)
     {
       double sigma_over_mpv = m_landau_sigma[ich] / m_mpv[ich];
-      sigma_over_mpv_values.push_back(sigma_over_mpv);
 
       h_sigma_over_mpv->Fill(sigma_over_mpv);
       h_sigma_vs_mpv->Fill(m_mpv[ich], sigma_over_mpv);
@@ -253,40 +255,19 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
     }
   }
 
-  // Calculate median σ/MPV ratio
-  if (!sigma_over_mpv_values.empty())
-  {
-    std::sort(sigma_over_mpv_values.begin(), sigma_over_mpv_values.end());
-    double median_ratio = sigma_over_mpv_values[sigma_over_mpv_values.size() / 2];
-    double mean_ratio = std::accumulate(sigma_over_mpv_values.begin(), sigma_over_mpv_values.end(), 0.0) / sigma_over_mpv_values.size();
+  std::cout << "SEpdMipFitter::End - Generating fit overlay plots" << std::endl;
+  GenerateFitOverlayPlots();
 
-    std::cout << "=== Fit Range Formula Validation ===" << std::endl;
-    std::cout << "Formula assumption: σ/MPV = 0.15 for MIP peaks" << std::endl;
-    std::cout << "Measured median σ/MPV: " << median_ratio << std::endl;
-    std::cout << "Measured mean σ/MPV: " << mean_ratio << std::endl;
-    std::cout << "Number of good fits: " << sigma_over_mpv_values.size() << std::endl;
+  std::cout << "SEpdMipFitter::End - Generating CDB file" << std::endl;
+  GenerateCDBFile();
 
-    double percent_diff = 100.0 * (median_ratio - 0.15) / 0.15;
-    std::cout << "Difference from 0.15: " << percent_diff << "%" << std::endl;
-
-    if (std::abs(percent_diff) > 20.0)
-    {
-      std::cout << "WARNING: Measured σ/MPV differs significantly from assumed 0.15!" << std::endl;
-      std::cout << "Consider adjusting formula in EstimateLandauParameters()" << std::endl;
-    }
-    else
-    {
-      std::cout << "Formula validation: OK (within 20%)" << std::endl;
-    }
-    std::cout << "=====================================" << std::endl;
-  }
-
-  // QA check: enough channels have usable fits
+  // QA check: enough channels have a constant, from the fit or recovered by the k fallback
+  // (m_calib_source 0 or 1, set in GenerateCDBFile)
   {
     int nUsable = 0;
     for (int ich = 0; ich < m_nChannels; ich++)
     {
-      if (m_fit_status[ich] == FIT_GOOD || m_fit_status[ich] == FIT_BOUNDARY_HIT)
+      if (m_calib_source[ich] == 0 || m_calib_source[ich] == 1)
       {
         nUsable++;
       }
@@ -304,12 +285,6 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
                 << m_minCalibFraction * 100 << "% required)" << std::endl;
     }
   }
-
-  std::cout << "SEpdMipFitter::End - Generating fit overlay plots" << std::endl;
-  GenerateFitOverlayPlots();
-
-  std::cout << "SEpdMipFitter::End - Generating CDB file" << std::endl;
-  GenerateCDBFile();
 
   std::cout << "SEpdMipFitter::End - Generating QA summary PDF" << std::endl;
   GenerateQASummaryPDF();
@@ -358,7 +333,8 @@ void SEpdMipFitter::FitAllChannels()
   if (m_logFile.is_open())
   {
     m_logFile << "sEPD MIP Calibration Fit Diagnostics" << std::endl;
-    m_logFile << "=====================================" << std::endl << std::endl;
+    m_logFile << "=====================================" << std::endl
+              << std::endl;
   }
 
   // Set up TTree branch addresses for filling
@@ -386,7 +362,6 @@ void SEpdMipFitter::FitAllChannels()
   double tree_joint_amp_signal = 0;
   double tree_joint_amp_background = 0;
   double tree_joint_slope = 0;
-  double tree_mode_s1 = -1;
   double tree_fit_lo = 0;
   double tree_fit_hi = 0;
   m_fitResultsTree->SetBranchAddress("joint_used", &tree_joint_used);
@@ -395,9 +370,26 @@ void SEpdMipFitter::FitAllChannels()
   m_fitResultsTree->SetBranchAddress("joint_amp_signal", &tree_joint_amp_signal);
   m_fitResultsTree->SetBranchAddress("joint_amp_background", &tree_joint_amp_background);
   m_fitResultsTree->SetBranchAddress("joint_slope", &tree_joint_slope);
-  m_fitResultsTree->SetBranchAddress("mode_s1", &tree_mode_s1);
   m_fitResultsTree->SetBranchAddress("fit_lo", &tree_fit_lo);
   m_fitResultsTree->SetBranchAddress("fit_hi", &tree_fit_hi);
+  double tree_ring_r = -1, tree_ring_r_first = -1, tree_ring_r0 = 1, tree_first_mode = -1, tree_first_peak = -1;
+  int tree_ring_flag = RING_NOT_CHECKED, tree_ring_ncand = 0, tree_ring_cand_used = 0, tree_first_status = FIT_FAILED;
+  m_fitResultsTree->SetBranchAddress("ring_r", &tree_ring_r);
+  m_fitResultsTree->SetBranchAddress("ring_r_first", &tree_ring_r_first);
+  m_fitResultsTree->SetBranchAddress("ring_r0", &tree_ring_r0);
+  m_fitResultsTree->SetBranchAddress("ring_flag", &tree_ring_flag);
+  m_fitResultsTree->SetBranchAddress("ring_ncand", &tree_ring_ncand);
+  m_fitResultsTree->SetBranchAddress("ring_cand_used", &tree_ring_cand_used);
+  m_fitResultsTree->SetBranchAddress("first_mode", &tree_first_mode);
+  m_fitResultsTree->SetBranchAddress("first_peak", &tree_first_peak);
+  m_fitResultsTree->SetBranchAddress("first_status", &tree_first_status);
+  int tree_kf_code = KF_NOT_RUN, tree_kf_nref = 0;
+  double tree_kf_const = -1, tree_kf_err = -1, tree_kf_cut = -1;
+  m_fitResultsTree->SetBranchAddress("kf_code", &tree_kf_code);
+  m_fitResultsTree->SetBranchAddress("kf_const", &tree_kf_const);
+  m_fitResultsTree->SetBranchAddress("kf_err", &tree_kf_err);
+  m_fitResultsTree->SetBranchAddress("kf_cut", &tree_kf_cut);
+  m_fitResultsTree->SetBranchAddress("kf_nref", &tree_kf_nref);
   auto setJointBranches = [&](int ch)
   {
     tree_joint_code = m_joint_code[ch];
@@ -406,7 +398,6 @@ void SEpdMipFitter::FitAllChannels()
     tree_joint_amp_signal = m_joint_amp_signal[ch];
     tree_joint_amp_background = m_joint_amp_background[ch];
     tree_joint_slope = m_joint_used[ch] ? m_background_slope[ch] : 0.0;
-    tree_mode_s1 = m_mode_s1[ch];
     tree_fit_lo = m_fit_lo[ch];
     tree_fit_hi = m_fit_hi[ch];
   };
@@ -427,7 +418,7 @@ void SEpdMipFitter::FitAllChannels()
       int stride = m_nChannels / m_testModeNChannels;
       if (stride < 1) stride = 1;
 
-      for (int i = 0; i < m_nChannels && (int)channelsToProcess.size() < m_testModeNChannels; i += stride)
+      for (int i = 0; i < m_nChannels && (int) channelsToProcess.size() < m_testModeNChannels; i += stride)
       {
         channelsToProcess.push_back(i);
       }
@@ -461,150 +452,127 @@ void SEpdMipFitter::FitAllChannels()
   m_processedChannels = channelsToProcess;
 
   // Main fitting loop - iterate over selected channels
+  // (rreed1 2026-11-05: split into fit -> optional ring check + retry -> tree fill; with the ring check
+  //  off the results and the tree are the same as before)
+  m_hists.assign(m_nChannels, nullptr);
   for (size_t idx = 0; idx < channelsToProcess.size(); idx++)
   {
     int ich = channelsToProcess[idx];
-    m_joint_code[ich] = -1;
-    m_joint_used[ich] = 0;
-    m_mode_s1[ich] = -1.0;
-    m_joint_occupancy[ich] = 0.0;
-    m_joint_amp_signal[ich] = 0.0;
-    m_joint_amp_background[ich] = 0.0;
-    m_background_slope[ich] = 0.0;
-    m_fit_lo[ich] = 0.0;
-    m_fit_hi[ich] = 0.0;
-    tree_joint_code = -1;
+    m_ring_flag[ich] = RING_NOT_CHECKED;
+    m_ring_r[ich] = -1;
+    m_ring_r_first[ich] = -1;
+    m_ring_r0[ich] = 1;
+    m_ring_ncand[ich] = 0;
+    m_ring_cand_used[ich] = 0;
+    m_peak_override_pos[ich] = -1;
+    m_kf_code[ich] = KF_NOT_RUN;
+    m_kf_const[ich] = -1;
+    m_kf_err[ich] = -1;
+    m_kf_cut[ich] = -1;
+    m_kf_nref[ich] = 0;
 
+    unsigned int epdkey0 = TowerInfoDefs::encode_epd(ich);
+    std::string hname = "h_tile_arm" + std::to_string(TowerInfoDefs::get_epd_arm(epdkey0)) + "_sec" +
+                        std::to_string(TowerInfoDefs::get_epd_sector(epdkey0)) + "_tile" + std::to_string(epdkey0 & 0x1F);
+    TH1 *hist = dynamic_cast<TH1 *>(m_inputFile->Get(hname.c_str()));
+    m_hists[ich] = hist;
+    if (!hist)
+    {
+      std::cout << "WARNING: Cannot find histogram " << hname << std::endl;
+      m_joint_code[ich] = -1;
+      m_joint_used[ich] = 0;
+      m_joint_occupancy[ich] = 0.0;
+      m_joint_amp_signal[ich] = 0.0;
+      m_joint_amp_background[ich] = 0.0;
+      m_background_slope[ich] = 0.0;
+      m_fit_lo[ich] = 0.0;
+      m_fit_hi[ich] = 0.0;
+      m_fit_status[ich] = FIT_FAILED;
+      m_fitOk[ich] = 0;
+      continue;
+    }
+    FitOneChannel(ich, hist);
+    m_first_mode[ich] = m_fitOk[ich] ? m_peak_mode[ich] : -1.0;
+    m_first_peak[ich] = m_peak_positions[ich];
+    m_first_status[ich] = m_fit_status[ich];
+  }
+
+  if (m_ringCheck)
+  {
+    RingCheckAndRetry();
+  }
+  if (m_kFallback)
+  {
+    KFallback();
+  }
+
+  // tree + maps, final values
+  for (size_t idx = 0; idx < channelsToProcess.size(); idx++)
+  {
+    int ich = channelsToProcess[idx];
     unsigned int epdkey = TowerInfoDefs::encode_epd(ich);
     int arm = TowerInfoDefs::get_epd_arm(epdkey);
     int sector = TowerInfoDefs::get_epd_sector(epdkey);
     int tile = epdkey & 0x1F;
+    int sector_map = sector + (arm == 1 ? 12 : 0);
+    tree_channel = ich;
+    tree_ring_r = m_ring_r[ich];
+    tree_ring_r_first = m_ring_r_first[ich];
+    tree_ring_r0 = m_ring_r0[ich];
+    tree_ring_flag = m_ring_flag[ich];
+    tree_ring_ncand = m_ring_ncand[ich];
+    tree_ring_cand_used = m_ring_cand_used[ich];
+    tree_first_mode = m_first_mode[ich];
+    tree_first_peak = m_first_peak[ich];
+    tree_first_status = m_first_status[ich];
+    tree_kf_code = m_kf_code[ich];
+    tree_kf_const = m_kf_const[ich];
+    tree_kf_err = m_kf_err[ich];
+    tree_kf_cut = m_kf_cut[ich];
+    tree_kf_nref = m_kf_nref[ich];
 
-    std::stringstream name;
-    name << "h_tile_arm" << arm << "_sec" << sector << "_tile" << tile;
-
-    TH1 *hist = dynamic_cast<TH1*>(m_inputFile->Get(name.str().c_str()));
-    if (!hist)
+    if (m_hists[ich] && m_fitOk[ich])
     {
-      std::cout << "WARNING: Cannot find histogram " << name.str() << std::endl;
-      m_fit_status[ich] = FIT_FAILED;
-
-      int sector_map = sector + (arm == 1 ? 12 : 0);
-      h_status_map->SetBinContent(sector_map + 1, tile + 1, FIT_FAILED);
-
-      tree_channel = ich;
-      tree_mpv = 0;
-      tree_mpv_error = 0;
-      tree_landau_sigma = 0;
-      tree_gauss_sigma = 0;
-      tree_chi2_ndf = -1;
-      tree_status = FIT_FAILED;
-      tree_peak_pos = -1;
-      tree_formula_sigma = 0;
-      tree_peak_mode = -1;
-      setJointBranches(ich);
-      m_fitResultsTree->Fill();
-
-      nBad++;
-      continue;
-    }
-
-    double mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf;
-    double background_slope, signal_frac;
-    int status;
-
-    // Find peak position for diagnostic tracking
-    double peak_width;
-    double peak_pos = FindHistogramPeak(hist, m_minADCThreshold, peak_width);
-    m_peak_positions[ich] = peak_pos;
-
-    // Calculate formula-based sigma estimate for comparison
-    bool is_mip_peak = ClassifyPeak(peak_pos);
-    double formula_sigma = is_mip_peak ? 0.15 * peak_pos : 0.08 * peak_pos;
-    formula_sigma = is_mip_peak ? std::max(8.0, std::min(formula_sigma, 30.0)) : std::max(3.0, std::min(formula_sigma, 10.0));
-    m_formula_sigma[ich] = formula_sigma;
-
-    // Always try full Stage 1 fitting first (via FitHistogramMultiStage)
-    // The m_useMultiStageFitting flag controls whether Stage 2 is attempted
-    bool success = FitHistogramMultiStage(hist, ich, mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf, status,
-                                          background_slope, signal_frac);
-    m_joint_used[ich] = (success && m_joint_code[ich] == kSEpdJointOk) ? 1 : 0;
-
-    // Fall back to simple fitting only if Stage 1 fails
-    if (!success && !(m_useMultiStageFitting && !m_seedJointFromStage1))
-    {
-      success = FitHistogramSimple(hist, ich, mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf, status);
-      if (success && status == FIT_GOOD)
-      {
-        status = FIT_FALLBACK_RECOVERY;  // Mark as recovered by fallback
-      }
-    }
-
-    if (success)
-    {
-      const double mode = sepd_langau_mode(mpv, landau_sigma, gauss_sigma, m_fit_lo[ich], m_fit_hi[ich]);
-      m_peak_mode[ich] = std::isfinite(mode) ? mode : -1.0;
-      if (status == FIT_GOOD && !std::isfinite(mode))
-      {
-        status = FIT_BOUNDARY_HIT;
-      }
-
-      m_mpv[ich] = mpv;
-      m_mpv_error[ich] = mpv_error;
-      m_landau_sigma[ich] = landau_sigma;
-      m_gauss_sigma[ich] = gauss_sigma;
-      m_chi2_ndf[ich] = chi2_ndf;
-      m_fit_status[ich] = status;
-      m_background_slope[ich] = background_slope;
-      m_signal_fraction[ich] = signal_frac;
-
-      int sector_map = sector + (arm == 1 ? 12 : 0);
-      h_mpv_map->SetBinContent(sector_map + 1, tile + 1, mpv);
-      h_mpv_distribution->Fill(mpv);
-      h_width_map->SetBinContent(sector_map + 1, tile + 1, landau_sigma);
-      h_chi2_map->SetBinContent(sector_map + 1, tile + 1, chi2_ndf);
+      const int status = m_fit_status[ich];
+      h_mpv_map->SetBinContent(sector_map + 1, tile + 1, m_mpv[ich]);
+      h_mpv_distribution->Fill(m_mpv[ich]);
+      h_width_map->SetBinContent(sector_map + 1, tile + 1, m_landau_sigma[ich]);
+      h_chi2_map->SetBinContent(sector_map + 1, tile + 1, m_chi2_ndf[ich]);
       h_status_map->SetBinContent(sector_map + 1, tile + 1, status);
 
-      // Fill TTree with fit results
-      tree_channel = ich;
-      tree_mpv = mpv;
-      tree_mpv_error = mpv_error;
-      tree_landau_sigma = landau_sigma;
-      tree_gauss_sigma = gauss_sigma;
-      tree_chi2_ndf = chi2_ndf;
+      tree_mpv = m_mpv[ich];
+      tree_mpv_error = m_mpv_error[ich];
+      tree_landau_sigma = m_landau_sigma[ich];
+      tree_gauss_sigma = m_gauss_sigma[ich];
+      tree_chi2_ndf = m_chi2_ndf[ich];
       tree_status = status;
-      tree_peak_pos = peak_pos;
-      tree_formula_sigma = formula_sigma;
+      tree_peak_pos = m_peak_positions[ich];
+      tree_formula_sigma = m_formula_sigma[ich];
       tree_peak_mode = m_peak_mode[ich];
       setJointBranches(ich);
       m_fitResultsTree->Fill();
 
-      if (status == FIT_GOOD) nGood++;
-      else if (status == FIT_BOUNDARY_HIT || status == FIT_FALLBACK_RECOVERY || status == FIT_EXTREME_RATIO) nBoundaryHit++;
-      else nBad++;  // Only DARK_CURRENT (3), FAILED (4), LOW_STATS (5)
+      if (status == FIT_GOOD)
+        nGood++;
+      else if (status == FIT_BOUNDARY_HIT || status == FIT_FALLBACK_RECOVERY || status == FIT_EXTREME_RATIO)
+        nBoundaryHit++;
+      else
+        nBad++;  // DARK_CURRENT (3), FAILED (4), LOW_STATS (5), RING_OUTLIER (8)
     }
     else
     {
-      m_fit_status[ich] = FIT_FAILED;
-
-      int sector_map = sector + (arm == 1 ? 12 : 0);
       h_status_map->SetBinContent(sector_map + 1, tile + 1, FIT_FAILED);
-
-      tree_channel = ich;
       tree_mpv = 0;
       tree_mpv_error = 0;
       tree_landau_sigma = 0;
       tree_gauss_sigma = 0;
       tree_chi2_ndf = -1;
       tree_status = FIT_FAILED;
-      tree_peak_pos = m_peak_positions[ich];
-      tree_formula_sigma = m_formula_sigma[ich];
+      tree_peak_pos = m_hists[ich] ? m_peak_positions[ich] : -1;
+      tree_formula_sigma = m_hists[ich] ? m_formula_sigma[ich] : 0;
       tree_peak_mode = -1;
-      m_peak_mode[ich] = -1.0;
-      m_joint_used[ich] = 0;
       setJointBranches(ich);
       m_fitResultsTree->Fill();
-
       nBad++;
     }
   }
@@ -618,14 +586,424 @@ void SEpdMipFitter::FitAllChannels()
   // Close diagnostic log file
   if (m_logFile.is_open())
   {
-    m_logFile << std::endl << "Fit Summary: " << nGood << " good, " << nBoundaryHit << " warning, " << nBad << " bad/failed" << std::endl;
+    m_logFile << std::endl
+              << "Fit Summary: " << nGood << " good, " << nBoundaryHit << " warning, " << nBad << " bad/failed" << std::endl;
     m_logFile.close();
     std::cout << "Diagnostic log written to: " << logFileName << std::endl;
   }
 }
 
+void SEpdMipFitter::FitOneChannel(int ich, TH1 *hist)
+{
+  m_currentChannel = ich;
+  m_joint_code[ich] = -1;
+  m_joint_used[ich] = 0;
+  m_joint_occupancy[ich] = 0.0;
+  m_joint_amp_signal[ich] = 0.0;
+  m_joint_amp_background[ich] = 0.0;
+  m_background_slope[ich] = 0.0;
+  m_fit_lo[ich] = 0.0;
+  m_fit_hi[ich] = 0.0;
+
+  double mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf;
+  double background_slope, signal_frac;
+  int status;
+
+  // Find peak position for diagnostic tracking
+  double peak_width;
+  double peak_pos = FindHistogramPeak(hist, m_minADCThreshold, peak_width);
+  m_peak_positions[ich] = peak_pos;
+
+  // Calculate formula-based sigma estimate for comparison
+  bool is_mip_peak = ClassifyPeak(peak_pos);
+  double formula_sigma = is_mip_peak ? 0.15 * peak_pos : 0.08 * peak_pos;
+  formula_sigma = is_mip_peak ? std::max(8.0, std::min(formula_sigma, 30.0)) : std::max(3.0, std::min(formula_sigma, 10.0));
+  m_formula_sigma[ich] = formula_sigma;
+
+  // Landau x Gauss joint fit (sepd_joint_fit)
+  bool success = FitHistogramMultiStage(hist, ich, mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf, status,
+                                        background_slope, signal_frac);
+  m_joint_used[ich] = (success && m_joint_code[ich] == kSEpdJointOk) ? 1 : 0;
+
+  if (success)
+  {
+    const double mode = sepd_langau_mode(mpv, landau_sigma, gauss_sigma, m_fit_lo[ich], m_fit_hi[ich]);
+    m_peak_mode[ich] = std::isfinite(mode) ? mode : -1.0;
+    if (status == FIT_GOOD && !std::isfinite(mode))
+    {
+      status = FIT_BOUNDARY_HIT;
+    }
+
+    m_mpv[ich] = mpv;
+    m_mpv_error[ich] = mpv_error;
+    m_landau_sigma[ich] = landau_sigma;
+    m_gauss_sigma[ich] = gauss_sigma;
+    m_chi2_ndf[ich] = chi2_ndf;
+    m_fit_status[ich] = status;
+    m_background_slope[ich] = background_slope;
+    m_signal_fraction[ich] = signal_frac;
+    m_fitOk[ich] = 1;
+  }
+  else
+  {
+    m_fit_status[ich] = FIT_FAILED;
+    m_peak_mode[ich] = -1.0;
+    m_joint_used[ich] = 0;
+    m_fitOk[ich] = 0;
+  }
+  m_currentChannel = -1;
+}
+
+double SEpdMipFitter::RingMetric(TH1 *hist, double C)
+{
+  // mean number of MIPs per entry-normalised event, up to a common factor: sum over A > 0.5 C of N(A) A / C
+  if (!hist || !(C > 0))
+  {
+    return -1;
+  }
+  double s = 0;
+  for (int b = hist->FindBin(0.5 * C) + 1; b <= hist->GetNbinsX(); b++)
+  {
+    s += hist->GetBinContent(b) * hist->GetXaxis()->GetBinCenter(b);
+  }
+  return s / C;
+}
+
+namespace
+{
+  int sepd_ring_key(int ich)
+  {
+    unsigned int key = TowerInfoDefs::encode_epd(ich);
+    return TowerInfoDefs::get_epd_arm(key) * 16 + TowerInfoDefs::get_epd_rbin(key);
+  }
+  double sepd_median(std::vector<double> v)
+  {
+    if (v.empty()) return -1;
+    std::sort(v.begin(), v.end());
+    const size_t n = v.size();
+    return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+  }
+}  // namespace
+
+void SEpdMipFitter::RingCheckAndRetry()
+{
+  // baseline r0 per channel (optional)
+  for (int ich = 0; ich < m_nChannels; ich++) m_ring_r0[ich] = 1.0;
+  if (!m_ringBaselineFile.empty())
+  {
+    std::ifstream f(m_ringBaselineFile);
+    if (!f.is_open())
+    {
+      std::cout << "SEpdMipFitter ring check: WARNING cannot open baseline " << m_ringBaselineFile << ", using r0 = 1" << std::endl;
+    }
+    std::string line;
+    int n = 0;
+    while (std::getline(f, line))
+    {
+      if (line.empty() || line[0] == '#') continue;
+      std::istringstream ss(line);
+      int ch;
+      double r0;
+      if ((ss >> ch >> r0) && ch >= 0 && ch < m_nChannels && r0 > 0)
+      {
+        m_ring_r0[ch] = r0;
+        n++;
+      }
+    }
+    std::cout << "SEpdMipFitter ring check: baseline r0 for " << n << " channels from " << m_ringBaselineFile << std::endl;
+  }
+
+  auto good = [&](int ich)
+  { return m_hists[ich] && m_fitOk[ich] && m_fit_status[ich] == FIT_GOOD && m_peak_mode[ich] > 0; };
+
+  // ring medians of m / r0 from the first fits (kept fixed for all decisions)
+  std::map<int, std::vector<double>> byRing;
+  std::vector<double> m(m_nChannels, -1);
+  for (int ich : m_processedChannels)
+  {
+    if (!good(ich)) continue;
+    m[ich] = RingMetric(m_hists[ich], m_peak_mode[ich]);
+    if (m[ich] > 0) byRing[sepd_ring_key(ich)].push_back(m[ich] / m_ring_r0[ich]);
+  }
+  std::map<int, double> med;
+  for (auto &g : byRing) med[g.first] = sepd_median(g.second);
+  auto ringR = [&](int ich, double C) -> double
+  {
+    auto it = med.find(sepd_ring_key(ich));
+    if (it == med.end() || !(it->second > 0)) return -1;
+    const double mm = RingMetric(m_hists[ich], C);
+    return mm > 0 ? mm / it->second / m_ring_r0[ich] : -1;
+  };
+  auto inBand = [&](double r)
+  { return r >= m_ringLo && r <= m_ringHi; };
+
+  // per-channel state, to put a channel back after a rejected retry
+  struct State
+  {
+    double mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf, background_slope, signal_fraction, peak_position,
+        formula_sigma, fit_lo, fit_hi, peak_mode, joint_occupancy, joint_amp_signal, joint_amp_background;
+    int fit_status, joint_code, joint_used, fitOk;
+  };
+  auto save = [&](int i) -> State
+  {
+    return {m_mpv[i], m_mpv_error[i], m_landau_sigma[i], m_gauss_sigma[i], m_chi2_ndf[i], m_background_slope[i],
+            m_signal_fraction[i], m_peak_positions[i], m_formula_sigma[i], m_fit_lo[i], m_fit_hi[i], m_peak_mode[i],
+            m_joint_occupancy[i], m_joint_amp_signal[i], m_joint_amp_background[i], m_fit_status[i],
+            m_joint_code[i], m_joint_used[i], m_fitOk[i]};
+  };
+  auto restore = [&](int i, const State &s)
+  {
+    m_mpv[i] = s.mpv;
+    m_mpv_error[i] = s.mpv_error;
+    m_landau_sigma[i] = s.landau_sigma;
+    m_gauss_sigma[i] = s.gauss_sigma;
+    m_chi2_ndf[i] = s.chi2_ndf;
+    m_background_slope[i] = s.background_slope;
+    m_signal_fraction[i] = s.signal_fraction;
+    m_peak_positions[i] = s.peak_position;
+    m_formula_sigma[i] = s.formula_sigma;
+    m_fit_lo[i] = s.fit_lo;
+    m_fit_hi[i] = s.fit_hi;
+    m_peak_mode[i] = s.peak_mode;
+    m_joint_occupancy[i] = s.joint_occupancy;
+    m_joint_amp_signal[i] = s.joint_amp_signal;
+    m_joint_amp_background[i] = s.joint_amp_background;
+    m_fit_status[i] = s.fit_status;
+    m_joint_code[i] = s.joint_code;
+    m_joint_used[i] = s.joint_used;
+    m_fitOk[i] = s.fitOk;
+  };
+
+  int nChecked = 0, nFlagged = 0, nResolved = 0, nUnresolved = 0;
+  for (int ich : m_processedChannels)
+  {
+    if (!good(ich)) continue;
+    const double r = ringR(ich, m_peak_mode[ich]);
+    if (r < 0) continue;
+    nChecked++;
+    m_ring_r_first[ich] = r;
+    std::vector<SEpdPeakCandidate> cand = sepd_valley_rise_candidates(
+        m_hists[ich], m_peakSearchLow, m_peakSearchHigh, m_peakSmoothHalfWidthADC, m_peakMinSignificance, m_ringMaxCandidates);
+    m_ring_ncand[ich] = cand.size();
+    if (inBand(r))
+    {
+      m_ring_flag[ich] = RING_OK;
+      continue;
+    }
+    nFlagged++;
+    if (m_logFile.is_open())
+    {
+      m_logFile << "Channel " << ich << " RING CHECK FAILED: mode=" << m_peak_mode[ich] << " r=" << r << " r0="
+                << m_ring_r0[ich] << " candidates:";
+      for (auto &c : cand) m_logFile << " " << c.position << "(sig " << c.significance << ")";
+      m_logFile << std::endl;
+    }
+
+    // other candidates, best predicted r first; only those predicted to be closer to 1 than the first fit
+    std::vector<std::pair<double, int>> order;
+    for (size_t k = 1; k < cand.size(); k++)
+    {
+      const double rp = ringR(ich, cand[k].position);
+      if (rp > 0 && std::abs(std::log(rp)) < std::abs(std::log(r))) order.emplace_back(std::abs(std::log(rp)), k);
+    }
+    std::sort(order.begin(), order.end());
+
+    const State first = save(ich);
+    bool accepted = false;
+    for (auto &o : order)
+    {
+      const int k = o.second;
+      m_peak_override_pos[ich] = cand[k].position;
+      m_peak_override_width[ich] = cand[k].width;
+      if (m_logFile.is_open()) m_logFile << "Channel " << ich << " RING RETRY with candidate " << k << " at " << cand[k].position << std::endl;
+      FitOneChannel(ich, m_hists[ich]);
+      m_peak_override_pos[ich] = -1;
+      const double rn = good(ich) ? ringR(ich, m_peak_mode[ich]) : -1;
+      if (m_logFile.is_open())
+        m_logFile << "Channel " << ich << " RING RETRY result: ok=" << m_fitOk[ich] << " status=" << m_fit_status[ich]
+                  << " mode=" << m_peak_mode[ich] << " r=" << rn << (inBand(rn) ? " ACCEPTED" : " rejected") << std::endl;
+      if (rn > 0 && inBand(rn))
+      {
+        accepted = true;
+        m_ring_cand_used[ich] = k;
+        break;
+      }
+      restore(ich, first);
+    }
+    if (accepted)
+    {
+      m_ring_flag[ich] = RING_RESOLVED;
+      nResolved++;
+    }
+    else
+    {
+      restore(ich, first);
+      m_ring_flag[ich] = RING_UNRESOLVED;
+      nUnresolved++;
+      if (m_ringRejectUnresolved) m_fit_status[ich] = FIT_RING_OUTLIER;
+    }
+    std::cout << "  ring check ch " << ich << ": first mode " << m_first_mode[ich] << " r " << r << " -> "
+              << (accepted ? "resolved, mode " : "unresolved, keeps mode ") << m_peak_mode[ich] << std::endl;
+  }
+
+  // final r with ring medians of the final fits
+  byRing.clear();
+  for (int ich : m_processedChannels)
+  {
+    if (!good(ich)) continue;
+    const double mm = RingMetric(m_hists[ich], m_peak_mode[ich]);
+    if (mm > 0) byRing[sepd_ring_key(ich)].push_back(mm / m_ring_r0[ich]);
+  }
+  med.clear();
+  for (auto &g : byRing) med[g.first] = sepd_median(g.second);
+  for (int ich : m_processedChannels)
+  {
+    if (m_hists[ich] && m_fitOk[ich] && m_peak_mode[ich] > 0) m_ring_r[ich] = ringR(ich, m_peak_mode[ich]);
+  }
+
+  std::cout << "Ring check: " << nChecked << " checked, " << nFlagged << " outside [" << m_ringLo << ", " << m_ringHi
+            << "], " << nResolved << " resolved by another candidate, " << nUnresolved << " unresolved"
+            << (m_ringRejectUnresolved ? " (set to RING_OUTLIER)" : " (first fit kept)") << std::endl;
+  if (m_logFile.is_open())
+    m_logFile << "Ring check: " << nChecked << " checked, " << nFlagged << " flagged, " << nResolved << " resolved, "
+              << nUnresolved << " unresolved" << std::endl;
+}
+
+namespace
+{
+  // counts with A > cut (linear inside the bin of the cut), overflow included
+  double sepd_above(TH1 *h, double cut)
+  {
+    const int b = h->FindBin(cut);
+    return h->Integral(b + 1, h->GetNbinsX() + 1) + h->GetBinContent(b) * (h->GetXaxis()->GetBinUpEdge(b) - cut);
+  }
+  // T with N(A > T) = n (linear inside the bin); -1 if h has fewer than n
+  double sepd_level(TH1 *h, double n)
+  {
+    double sum = h->GetBinContent(h->GetNbinsX() + 1);
+    for (int b = h->GetNbinsX(); b >= 1; b--)
+    {
+      const double c = h->GetBinContent(b);
+      if (sum + c >= n) return h->GetXaxis()->GetBinUpEdge(b) - (n - sum) / c * h->GetBinWidth(b);
+      sum += c;
+    }
+    return -1;
+  }
+}  // namespace
+
+bool SEpdMipFitter::IsGoodFit(int ich) const
+{
+  return m_hists[ich] && m_fitOk[ich] && m_fit_status[ich] == FIT_GOOD && m_peak_mode[ich] > 0;
+}
+
+void SEpdMipFitter::KFallback()
+{
+  // geometry: (arm, ring, phi) -> channel
+  std::map<std::vector<int>, int> at;
+  for (int c = 0; c < m_nChannels; c++)
+  {
+    const unsigned int key = TowerInfoDefs::encode_epd(c);
+    at[{(int) TowerInfoDefs::get_epd_arm(key), (int) TowerInfoDefs::get_epd_rbin(key), (int) TowerInfoDefs::get_epd_phibin(key)}] = c;
+  }
+  // a reference must have a good fit that the ring check did not leave unresolved
+  auto isRef = [&](int c)
+  { return IsGoodFit(c) && m_ring_flag[c] != RING_UNRESOLVED; };
+
+  int n[6] = {0, 0, 0, 0, 0, 0};
+  for (int ich : m_processedChannels)
+  {
+    m_kf_const[ich] = -1;
+    m_kf_err[ich] = -1;
+    m_kf_cut[ich] = -1;
+    m_kf_nref[ich] = 0;
+    TH1 *h = m_hists[ich];
+    const unsigned int key = TowerInfoDefs::encode_epd(ich);
+    const int arm = TowerInfoDefs::get_epd_arm(key), ring = TowerInfoDefs::get_epd_rbin(key), phi = TowerInfoDefs::get_epd_phibin(key);
+    const int nphi = ring == 0 ? 12 : 24;
+
+    std::vector<int> refs;
+    for (int d = 1; d <= m_kfNSide; d++)
+    {
+      for (int sgn : {-1, 1})
+      {
+        const int p = ((phi + sgn * d) % nphi + nphi) % nphi;
+        auto it = at.find({arm, ring, p});
+        if (it != at.end() && it->second != ich && isRef(it->second)) refs.push_back(it->second);
+      }
+    }
+
+    // k method, also for good fits (cross-check)
+    std::vector<double> pred;
+    std::string refText;
+    if (h && !refs.empty())
+    {
+      const double cu = sepd_above(h, m_kfCut) >= m_kfMinCounts ? m_kfCut : m_kfCutLow;
+      m_kf_cut[ich] = cu;
+      const double nt = sepd_above(h, cu);
+      for (int r : refs)
+      {
+        const double T = nt > 0 ? sepd_level(m_hists[r], nt) : -1;
+        if (T > 0)
+        {
+          pred.push_back(cu / T * m_peak_mode[r]);
+          refText += " " + std::to_string(r) + ":" + std::to_string(cu / T).substr(0, 5) + "*" + std::to_string((int) std::lround(m_peak_mode[r]));
+        }
+      }
+      m_kf_nref[ich] = pred.size();
+      if (!pred.empty())
+      {
+        m_kf_const[ich] = sepd_median(pred);
+        if (pred.size() >= 2) m_kf_err[ich] = 0.5 * (*std::max_element(pred.begin(), pred.end()) - *std::min_element(pred.begin(), pred.end()));
+      }
+    }
+
+    int code;
+    if (IsGoodFit(ich))
+    {
+      code = KF_FIT;
+    }
+    else if (!h)
+    {
+      code = KF_NO_HIST;
+    }
+    else
+    {
+      std::vector<double> nref;
+      for (int r : refs) nref.push_back(sepd_above(m_hists[r], m_kfDeadCut));
+      if (!nref.empty() && sepd_above(h, m_kfDeadCut) < m_kfDeadFrac * sepd_median(nref))
+        code = KF_DEAD;
+      else if (pred.empty())
+        code = KF_NO_REF;
+      else if (m_kf_const[ich] < m_kfMinConst)
+        code = KF_BELOW_NOISE;
+      else
+        code = KF_RECOVERED;
+    }
+    m_kf_code[ich] = code;
+    n[code]++;
+    m_calib_source[ich] = code == KF_FIT ? 0 : (code == KF_RECOVERED ? 1 : 2);
+    m_calib_value[ich] = code == KF_FIT ? m_peak_mode[ich] : (code == KF_RECOVERED ? m_kf_const[ich] : 0.0);
+
+    if (code != KF_FIT)
+    {
+      static const char *names[] = {"fit", "k fallback", "dead", "below noise", "no reference", "no spectrum"};
+      std::cout << "  k fallback ch " << ich << " (" << (arm ? "N" : "S") << " sec " << TowerInfoDefs::get_epd_sector(key)
+                << " ring " << ring << " phi " << phi << ", fit status " << m_fit_status[ich] << "): " << names[code];
+      if (code == KF_RECOVERED) std::cout << " " << m_kf_const[ich] << " +- " << m_kf_err[ich] << " (cut " << m_kf_cut[ich] << ")";
+      std::cout << " refs" << (refText.empty() ? " none" : refText) << std::endl;
+    }
+  }
+  std::cout << "K fallback: " << n[KF_FIT] << " fit, " << n[KF_RECOVERED] << " recovered, " << n[KF_DEAD] << " dead, "
+            << n[KF_BELOW_NOISE] << " below noise, " << n[KF_NO_REF] << " no reference, " << n[KF_NO_HIST] << " no spectrum" << std::endl;
+}
+
 double SEpdMipFitter::FindHistogramPeak(TH1 *hist, double /*min_adc*/, double &peak_width)
 {
+  if (m_currentChannel >= 0 && m_currentChannel < m_nChannels && m_peak_override_pos[m_currentChannel] > 0)
+  {
+    peak_width = m_peak_override_width[m_currentChannel];
+    return m_peak_override_pos[m_currentChannel];
+  }
   const SEpdPeakCandidate candidate = sepd_valley_rise_peak(hist, m_peakSearchLow, m_peakSearchHigh, m_peakSmoothHalfWidthADC);
   if (candidate.position < 0.0 || candidate.significance < m_peakMinSignificance)
   {
@@ -705,8 +1083,6 @@ void SEpdMipFitter::EstimateLandauParameters(double peak_pos, bool is_mip,
 
 void SEpdMipFitter::WriteFitConfig()
 {
-  int use_joint = m_useMultiStageFitting ? 1 : 0;
-  int seed_joint_from_stage1 = m_seedJointFromStage1 ? 1 : 0;
   double joint_floor_adc = m_jointFloorADC;
   int joint_min_entries = m_minStatistics;
   int joint_max_mip = m_jointMaxMip;
@@ -718,9 +1094,21 @@ void SEpdMipFitter::WriteFitConfig()
   double peak_search_high = m_peakSearchHigh;
   double peak_smooth_half_width = m_peakSmoothHalfWidthADC;
   double peak_min_significance = m_peakMinSignificance;
+  int ring_check = m_ringCheck ? 1 : 0;
+  double ring_lo = m_ringLo;
+  double ring_hi = m_ringHi;
+  int ring_max_candidates = m_ringMaxCandidates;
+  int ring_reject_unresolved = m_ringRejectUnresolved ? 1 : 0;
+  std::string ring_baseline_file = m_ringBaselineFile;
+  int k_fallback = m_kFallback ? 1 : 0;
+  double kf_cut = m_kfCut;
+  double kf_cut_low = m_kfCutLow;
+  double kf_min_counts = m_kfMinCounts;
+  int kf_nside = m_kfNSide;
+  double kf_dead_cut = m_kfDeadCut;
+  double kf_dead_frac = m_kfDeadFrac;
+  double kf_min_const = m_kfMinConst;
   TTree *config = new TTree("fit_config", "SEpdMipFitter configuration");
-  config->Branch("use_joint", &use_joint, "use_joint/I");
-  config->Branch("seed_joint_from_stage1", &seed_joint_from_stage1, "seed_joint_from_stage1/I");
   config->Branch("joint_floor_adc", &joint_floor_adc, "joint_floor_adc/D");
   config->Branch("joint_min_entries", &joint_min_entries, "joint_min_entries/I");
   config->Branch("joint_max_mip", &joint_max_mip, "joint_max_mip/I");
@@ -732,6 +1120,20 @@ void SEpdMipFitter::WriteFitConfig()
   config->Branch("peak_search_high", &peak_search_high, "peak_search_high/D");
   config->Branch("peak_smooth_half_width", &peak_smooth_half_width, "peak_smooth_half_width/D");
   config->Branch("peak_min_significance", &peak_min_significance, "peak_min_significance/D");
+  config->Branch("ring_check", &ring_check, "ring_check/I");
+  config->Branch("ring_lo", &ring_lo, "ring_lo/D");
+  config->Branch("ring_hi", &ring_hi, "ring_hi/D");
+  config->Branch("ring_max_candidates", &ring_max_candidates, "ring_max_candidates/I");
+  config->Branch("ring_reject_unresolved", &ring_reject_unresolved, "ring_reject_unresolved/I");
+  config->Branch("ring_baseline_file", &ring_baseline_file);
+  config->Branch("k_fallback", &k_fallback, "k_fallback/I");
+  config->Branch("kf_cut", &kf_cut, "kf_cut/D");
+  config->Branch("kf_cut_low", &kf_cut_low, "kf_cut_low/D");
+  config->Branch("kf_min_counts", &kf_min_counts, "kf_min_counts/D");
+  config->Branch("kf_nside", &kf_nside, "kf_nside/I");
+  config->Branch("kf_dead_cut", &kf_dead_cut, "kf_dead_cut/D");
+  config->Branch("kf_dead_frac", &kf_dead_frac, "kf_dead_frac/D");
+  config->Branch("kf_min_const", &kf_min_const, "kf_min_const/D");
   config->Fill();
   config->Write();
   config->ResetBranchAddresses();
@@ -739,81 +1141,8 @@ void SEpdMipFitter::WriteFitConfig()
 
 bool SEpdMipFitter::ValidateFitResults(double mpv, double landau_sigma)
 {
-  // Minimal sanity check. Detailed quality assessment happens in
-  // AssessFitQuality(); this function exists as a named hook for stricter
-  // validation if it is reintroduced in the future.
+  // Minimal sanity check of a fit result
   return mpv > 0 && landau_sigma > 0;
-}
-
-int SEpdMipFitter::AssessFitQuality(double mpv, double landau_sigma, double gauss_sigma,
-                                    double chi2_ndf, double peak_guess)
-{
-  double sigma_ratio = landau_sigma / mpv;
-
-  // Check for dark current collapse
-  if (mpv < 15.0)
-  {
-    return FIT_DARK_CURRENT;
-  }
-
-  if (mpv < m_darkCurrentLimit && peak_guess < 90.0)
-  {
-    return FIT_DARK_CURRENT;
-  }
-
-  // Check for boundary-constrained fits
-  if (std::abs(mpv - m_darkCurrentLimit) < 0.1)
-  {
-    return FIT_DARK_CURRENT;
-  }
-
-  // Check for extreme sigma/MPV ratios
-  // Relaxed from 0.40 to 0.55 to accommodate sEPD's broader peaks
-  // (grazing incidence, larger tiles, edge effects)
-  if (sigma_ratio > 0.55)
-  {
-    return FIT_EXTREME_RATIO;
-  }
-
-  // Relaxed from 0.20 to 0.30, then to 0.45 for low-MPV sEPD channels
-  // Exempt fits with good χ²/NDF (< 4.0) - these often have broader peaks due to edge effects
-  if (mpv < 120.0 && sigma_ratio > 0.45 && chi2_ndf > 4.0)
-  {
-    return FIT_EXTREME_RATIO;
-  }
-
-  bool boundary_hit = false;
-  if (std::abs(mpv - m_darkCurrentLimit) < 1.0 || std::abs(mpv - 2000.0) < 1.0)
-  {
-    boundary_hit = true;
-  }
-
-  if (std::abs(landau_sigma - 100.0) < 1.0)
-  {
-    boundary_hit = true;
-  }
-
-  // Check total width sanity
-  // Relaxed from 1.0 to 1.2 to accommodate broader sEPD distributions
-  double total_width = std::sqrt(landau_sigma * landau_sigma + gauss_sigma * gauss_sigma);
-  double width_ratio = total_width / mpv;
-  if (width_ratio > 1.2)
-  {
-    return FIT_EXTREME_RATIO;
-  }
-
-  if (boundary_hit)
-  {
-    return FIT_BOUNDARY_HIT;
-  }
-
-  // Mark as BOUNDARY if χ²/NDF exceeds threshold (default 3.0 for good fits)
-  if (chi2_ndf > m_chi2Cut)
-  {
-    return FIT_BOUNDARY_HIT;
-  }
-
-  return FIT_GOOD;
 }
 
 bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
@@ -839,16 +1168,12 @@ bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
     return false;
   }
 
-  // ============================================================================
-  // STAGE 1: Fit signal component only (Landau⊗Gauss) in peak region
-  // ============================================================================
-
-  // Determine fit range using configurable parameters (m_fitRangeAboveMIP, etc.)
+  // Initial fit range (kept for channels whose fit fails; replaced by the joint-fit range on success)
   bool is_mip = ClassifyPeak(peak_pos);
-  double fit_lo_stage1, fit_hi_stage1;
-  DetermineFitRange(hist, peak_pos, is_mip, fit_lo_stage1, fit_hi_stage1);
-  m_fit_lo[channel] = fit_lo_stage1;
-  m_fit_hi[channel] = fit_hi_stage1;
+  double fit_lo, fit_hi;
+  DetermineFitRange(hist, peak_pos, is_mip, fit_lo, fit_hi);
+  m_fit_lo[channel] = fit_lo;
+  m_fit_hi[channel] = fit_hi;
 
   // Estimate Landau parameters from measured width
   double sigma_guess = peak_width / 2.4;
@@ -856,317 +1181,45 @@ bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
   sigma_guess = std::min(sigma_guess, 50.0);
 
   double mpv_guess = peak_pos + 0.22278 * sigma_guess;
-  double mpv_min = std::max(static_cast<double>(m_darkCurrentLimit), peak_pos - 0.5 * peak_width);
-  double mpv_max = peak_pos + 1.5 * peak_width;
 
-  if (m_useMultiStageFitting && !m_seedJointFromStage1)
-  {
-    SEpdJointFitOptions seedOptions;
-    seedOptions.floorADC = m_jointFloorADC;
-    seedOptions.minEntries = m_minStatistics;
-    seedOptions.maxMip = m_jointMaxMip;
-    seedOptions.hiFraction = m_jointHiFraction;
-    seedOptions.loFraction = m_jointLoFraction;
-    seedOptions.background = m_jointBackground;
-    const SEpdJointFitResult seeded = sepd_joint_fit(hist, mpv_guess, sigma_guess, m_gaussSigmaFraction * mpv_guess, peak_pos, seedOptions);
-    m_joint_code[channel] = seeded.code;
-    m_mode_s1[channel] = -1.0;
-    if (m_logFile.is_open())
-    {
-      m_logFile << "Channel " << channel << " JOINT SEEDED FROM PEAK: peak=" << peak_pos << " width=" << peak_width
-                << " code=" << seeded.code << " attempts=" << seeded.attempts << " range=[" << seeded.lo << ", " << seeded.hi
-                << "] mode=" << seeded.mode << " chi2/NDF=" << seeded.chi2ndf << std::endl;
-    }
-    if (!seeded.ok)
-    {
-      status = FIT_FAILED;
-      return false;
-    }
-    mpv = seeded.mpv;
-    mpv_error = seeded.mpvError;
-    landau_sigma = seeded.sigmaL;
-    gauss_sigma = seeded.sigmaG;
-    chi2_ndf = seeded.chi2ndf;
-    background_slope = seeded.slope;
-    signal_frac = seeded.signalFraction;
-    m_fit_lo[channel] = seeded.lo;
-    m_fit_hi[channel] = seeded.hi;
-    m_joint_occupancy[channel] = seeded.occupancy;
-    m_joint_amp_signal[channel] = seeded.signalAmplitude;
-    m_joint_amp_background[channel] = seeded.backgroundAmplitude;
-    if (!ValidateFitResults(mpv, landau_sigma))
-    {
-      status = FIT_FAILED;
-      return false;
-    }
-    status = FIT_GOOD;
-    return true;
-  }
-
+  SEpdJointFitOptions seedOptions;
+  seedOptions.floorADC = m_jointFloorADC;
+  seedOptions.minEntries = m_minStatistics;
+  seedOptions.maxMip = m_jointMaxMip;
+  seedOptions.hiFraction = m_jointHiFraction;
+  seedOptions.loFraction = m_jointLoFraction;
+  seedOptions.background = m_jointBackground;
+  const SEpdJointFitResult seeded = sepd_joint_fit(hist, mpv_guess, sigma_guess, m_gaussSigmaFraction * mpv_guess, peak_pos, seedOptions);
+  m_joint_code[channel] = seeded.code;
   if (m_logFile.is_open())
   {
-    m_logFile << "Channel " << channel << " STAGE 1: Fit signal only" << std::endl;
-    m_logFile << "  Peak: " << peak_pos << " ADC (width: " << peak_width << " ADC)" << std::endl;
-    m_logFile << "  Fit range: [" << fit_lo_stage1 << ", " << fit_hi_stage1 << "] ADC" << std::endl;
-    m_logFile << "  Initial: MPV=" << mpv_guess << ", sigma=" << sigma_guess << std::endl;
+    m_logFile << "Channel " << channel << " JOINT SEEDED FROM PEAK: peak=" << peak_pos << " width=" << peak_width
+              << " code=" << seeded.code << " attempts=" << seeded.attempts << " range=[" << seeded.lo << ", " << seeded.hi
+              << "] mode=" << seeded.mode << " chi2/NDF=" << seeded.chi2ndf << std::endl;
   }
-
-  // Fit Stage 1: Landau⊗Gauss only
-  RooRealVar x_s1("x_s1", "ADC", fit_lo_stage1, fit_hi_stage1);
-  RooDataHist data_s1("data_s1", "data", RooArgList(x_s1), hist);
-
-  RooRealVar ml_s1("ml_s1", "Landau MPV", mpv_guess, mpv_min, mpv_max);
-  RooRealVar sl_s1("sl_s1", "Landau Sigma", sigma_guess, 3.0, std::min(0.4 * mpv_guess, 80.0));
-
-  // Allow Gaussian sigma to float with wide bounds (detector resolution)
-  // Bounds loosened from [3.0, 50.0] to [1.0, 60.0] to reduce boundary hits
-  double gauss_sigma_guess = m_gaussSigmaFraction * mpv_guess;
-  RooRealVar sg_s1("sg_s1", "Gauss Sigma", gauss_sigma_guess, 1.0, 60.0);
-  // NOT setting constant - allow it to float for accurate MPV determination
-
-  RooRealVar zero_s1("zero_s1", "zero", 0);
-
-  RooLandau landau_s1("landau_s1", "Landau", x_s1, ml_s1, sl_s1);
-  RooGaussian gauss_s1("gauss_s1", "Gauss", x_s1, zero_s1, sg_s1);
-
-  x_s1.setBins(m_roofitBins, "cache");
-  RooFFTConvPdf langau_s1("langau_s1", "Landau (X) Gauss", x_s1, landau_s1, gauss_s1);
-  langau_s1.setBufferFraction(m_roofitBufferFraction);
-
-  RooFitResult *result_s1 = langau_s1.fitTo(data_s1, RooFit::Save(), RooFit::PrintLevel(-1),
-                                             RooFit::Range(fit_lo_stage1, fit_hi_stage1));
-
-  if (!result_s1 || result_s1->status() != 0)
-  {
-    if (m_logFile.is_open())
-    {
-      m_logFile << "  STAGE 1 FAILED: RooFit status " << (result_s1 ? result_s1->status() : -999) << std::endl;
-    }
-    delete result_s1;
-    status = FIT_FAILED;
-    return false;
-  }
-
-  // Extract Stage 1 results
-  double mpv_s1 = ml_s1.getVal();
-  double mpv_error_s1 = ml_s1.getError();
-  double sigma_s1 = sl_s1.getVal();
-  double gauss_sigma_s1 = sg_s1.getVal();
-
-  // Calculate chi-squared/NDF using RooPlot
-  RooPlot* frame_s1 = x_s1.frame(RooFit::Range(fit_lo_stage1, fit_hi_stage1));
-  data_s1.plotOn(frame_s1);
-  langau_s1.plotOn(frame_s1);
-  int nparams_s1 = 3;  // MPV, Landau sigma, Gauss sigma (all floating)
-  double chi2_ndf_s1 = frame_s1->chiSquare(nparams_s1);
-  delete frame_s1;
-
-  if (m_logFile.is_open())
-  {
-    m_logFile << "  STAGE 1 RESULT: MPV=" << mpv_s1 << " ± " << mpv_error_s1
-              << ", sigma=" << sigma_s1 << ", χ²/NDF=" << chi2_ndf_s1 << std::endl;
-  }
-
-  delete result_s1;
-
-  // Check if multi-stage fitting is enabled
-  if (!m_useMultiStageFitting)
-  {
-    // Use Stage 1 results only (skip Stage 2)
-    if (m_logFile.is_open())
-    {
-      m_logFile << "  STAGE 2: Skipped (multi-stage fitting disabled)" << std::endl;
-    }
-
-    mpv = mpv_s1;
-    mpv_error = mpv_error_s1;
-    landau_sigma = sigma_s1;
-    gauss_sigma = gauss_sigma_s1;
-    chi2_ndf = chi2_ndf_s1;
-    background_slope = 0.0;
-    signal_frac = 1.0;
-
-    // Validate and assess fit quality
-    bool validation_passed = ValidateFitResults(mpv, landau_sigma);
-
-    if (!validation_passed)
-    {
-      status = FIT_FAILED;
-      return false;
-    }
-
-    status = AssessFitQuality(mpv, landau_sigma, gauss_sigma, chi2_ndf, peak_pos);
-
-    // Final log summary
-    if (m_logFile.is_open())
-    {
-      const char* status_names[] = {"GOOD", "BOUNDARY", "EXTREME_RATIO", "DARK_CURRENT", "FAILED", "LOW_STATS", "UNKNOWN", "FALLBACK"};
-      m_logFile << "  FINAL: MPV=" << mpv << " ± " << mpv_error
-                << ", Landau_sigma=" << landau_sigma
-                << ", Gauss_sigma=" << gauss_sigma << std::endl;
-      m_logFile << "  Background: slope=" << background_slope
-                << ", signal_frac=" << signal_frac << std::endl;
-      m_logFile << "  χ²/NDF=" << chi2_ndf << ", Status=" << status
-                << " (" << status_names[status] << ")" << std::endl << std::endl;
-    }
-
-    return true;
-  }
-
-  const double mode_s1 = sepd_langau_mode(mpv_s1, sigma_s1, gauss_sigma_s1, fit_lo_stage1, fit_hi_stage1);
-  SEpdJointFitOptions jointOptions;
-  jointOptions.floorADC = m_jointFloorADC;
-  jointOptions.minEntries = m_minStatistics;
-  jointOptions.maxMip = m_jointMaxMip;
-  jointOptions.hiFraction = m_jointHiFraction;
-  jointOptions.loFraction = m_jointLoFraction;
-  jointOptions.background = m_jointBackground;
-  const SEpdJointFitResult joint = sepd_joint_fit(hist, mpv_s1, sigma_s1, gauss_sigma_s1,
-                                                  std::isfinite(mode_s1) ? mode_s1 : peak_pos, jointOptions);
-  m_joint_code[channel] = joint.code;
-  m_mode_s1[channel] = std::isfinite(mode_s1) ? mode_s1 : -1.0;
-  if (m_logFile.is_open())
-  {
-    m_logFile << "  JOINT: code=" << joint.code << " attempts=" << joint.attempts
-              << " range=[" << joint.lo << ", " << joint.hi << "] mode=" << joint.mode
-              << " signal_frac=" << joint.signalFraction << " slope=" << joint.slope
-              << " chi2/NDF=" << joint.chi2ndf << std::endl;
-  }
-  if (joint.ok)
-  {
-    mpv = joint.mpv;
-    mpv_error = joint.mpvError;
-    landau_sigma = joint.sigmaL;
-    gauss_sigma = joint.sigmaG;
-    chi2_ndf = joint.chi2ndf;
-    background_slope = joint.slope;
-    signal_frac = joint.signalFraction;
-    m_fit_lo[channel] = joint.lo;
-    m_fit_hi[channel] = joint.hi;
-    m_joint_occupancy[channel] = joint.occupancy;
-    m_joint_amp_signal[channel] = joint.signalAmplitude;
-    m_joint_amp_background[channel] = joint.backgroundAmplitude;
-  }
-  else
-  {
-    mpv = mpv_s1;
-    mpv_error = mpv_error_s1;
-    landau_sigma = sigma_s1;
-    gauss_sigma = gauss_sigma_s1;
-    chi2_ndf = chi2_ndf_s1;
-    background_slope = 0.0;
-    signal_frac = 1.0;
-  }
-
-  // Validate and assess fit quality
-  bool validation_passed = ValidateFitResults(mpv, landau_sigma);
-
-  if (!validation_passed)
+  if (!seeded.ok)
   {
     status = FIT_FAILED;
     return false;
   }
-
-  status = AssessFitQuality(mpv, landau_sigma, gauss_sigma, chi2_ndf, peak_pos);
-  if (!joint.ok && status == FIT_GOOD)
+  mpv = seeded.mpv;
+  mpv_error = seeded.mpvError;
+  landau_sigma = seeded.sigmaL;
+  gauss_sigma = seeded.sigmaG;
+  chi2_ndf = seeded.chi2ndf;
+  background_slope = seeded.slope;
+  signal_frac = seeded.signalFraction;
+  m_fit_lo[channel] = seeded.lo;
+  m_fit_hi[channel] = seeded.hi;
+  m_joint_occupancy[channel] = seeded.occupancy;
+  m_joint_amp_signal[channel] = seeded.signalAmplitude;
+  m_joint_amp_background[channel] = seeded.backgroundAmplitude;
+  if (!ValidateFitResults(mpv, landau_sigma))
   {
-    status = FIT_BOUNDARY_HIT;
-  }
-
-  // Final log summary
-  if (m_logFile.is_open())
-  {
-    const char* status_names[] = {"GOOD", "BOUNDARY", "EXTREME_RATIO", "DARK_CURRENT", "FAILED", "LOW_STATS", "UNKNOWN", "FALLBACK"};
-    m_logFile << "  FINAL: MPV=" << mpv << " ± " << mpv_error
-              << ", Landau_sigma=" << landau_sigma
-              << ", Gauss_sigma=" << gauss_sigma << std::endl;
-    m_logFile << "  Background: slope=" << background_slope
-              << ", signal_frac=" << signal_frac << std::endl;
-    m_logFile << "  χ²/NDF=" << chi2_ndf << ", Status=" << status
-              << " (" << status_names[status] << ")" << std::endl << std::endl;
-  }
-
-  return true;
-}
-
-bool SEpdMipFitter::FitHistogramSimple(TH1 *hist, int channel,
-                                       double &mpv, double &mpv_error,
-                                       double &landau_sigma, double &gauss_sigma,
-                                       double &chi2_ndf, int &status)
-{
-  if (!hist || hist->GetEntries() < m_minStatistics)
-  {
-    status = FIT_LOW_STATISTICS;
-    return false;
-  }
-
-  double peak_width;  // Not used in simple fit, but required by function signature
-  double peak_pos = FindHistogramPeak(hist, m_minADCThreshold, peak_width);
-  bool is_mip = ClassifyPeak(peak_pos);
-
-  double fit_lo, fit_hi;
-  DetermineFitRange(hist, peak_pos, is_mip, fit_lo, fit_hi);
-  m_fit_lo[channel] = fit_lo;
-  m_fit_hi[channel] = fit_hi;
-
-  double mpv_guess, sigma_guess;
-  EstimateLandauParameters(peak_pos, is_mip, mpv_guess, sigma_guess);
-
-  // Create RooFit variables with very broad constraints
-  RooRealVar x("x", "ADC", fit_lo, fit_hi);
-  RooDataHist data("data", "data", RooArgList(x), hist);
-
-  RooRealVar ml("ml", "Landau MPV", mpv_guess, static_cast<double>(m_darkCurrentLimit), 2000.0);
-  RooRealVar sl("sl", "Landau Sigma", sigma_guess, 3.0, 100.0);
-  double gauss_sigma_val = m_gaussSigmaFraction * mpv_guess;
-  RooRealVar sg("sg", "Gauss Sigma", gauss_sigma_val, 0.001, 500.0);
-  sg.setConstant(true);
-
-  // Create zero mean variable (needs to be persistent)
-  RooRealVar zero("zero", "zero", 0);
-
-  RooLandau landau("landau", "Landau", x, ml, sl);
-  RooGaussian gauss("gauss", "Gauss", x, zero, sg);
-
-  x.setBins(m_roofitBins, "cache");
-  RooFFTConvPdf langau("langau", "Landau (X) Gauss", x, landau, gauss);
-  langau.setBufferFraction(m_roofitBufferFraction);
-
-  RooFitResult *result = langau.fitTo(data, RooFit::Save(), RooFit::PrintLevel(-1),
-                                      RooFit::Range(fit_lo, fit_hi));
-
-  if (!result || result->status() != 0)
-  {
-    delete result;
     status = FIT_FAILED;
     return false;
   }
-
-  mpv = ml.getVal();
-  mpv_error = ml.getError();
-  landau_sigma = sl.getVal();
-  gauss_sigma = sg.getVal();
-
-  // Calculate chi-squared/NDF using RooPlot
-  RooPlot* frame = x.frame(RooFit::Range(fit_lo, fit_hi));
-  data.plotOn(frame);
-  langau.plotOn(frame);
-  int nparams = 2;  // MPV and Landau sigma (Gauss sigma fixed)
-  chi2_ndf = frame->chiSquare(nparams);
-  delete frame;
-
-  bool validation_passed = ValidateFitResults(mpv, landau_sigma);
-
-  if (!validation_passed)
-  {
-    delete result;
-    status = FIT_FAILED;
-    return false;
-  }
-
-  status = AssessFitQuality(mpv, landau_sigma, gauss_sigma, chi2_ndf, peak_pos);
-
-  delete result;
+  status = FIT_GOOD;
   return true;
 }
 
@@ -1174,38 +1227,50 @@ void SEpdMipFitter::GenerateCDBFile()
 {
   CDBTTree *cdbttree = new CDBTTree(m_cdbFileName);
 
-#if 0
-  // Compute per-sector average MPV for fallback on failed channels
-  // Tiles in the same sector share SiPM board and readout, so gains are correlated
-  // 24 sectors: arm * 12 + sector (0-11 north, 12-23 south)
-  std::vector<double> sectorSum(24, 0.0);
-  std::vector<int> sectorCount(24, 0);
-
-  for (int ich = 0; ich < m_nChannels; ich++)
-  {
-    if (m_fit_status[ich] <= 1 && m_mpv[ich] > 0)
-    {
-      unsigned int skey = TowerInfoDefs::encode_epd(ich);
-      int arm = TowerInfoDefs::get_epd_arm(skey);
-      int sector = TowerInfoDefs::get_epd_sector(skey);
-      int sectorIdx = arm * 12 + sector;
-      sectorSum[sectorIdx] += m_mpv[ich];
-      sectorCount[sectorIdx]++;
-    }
-  }
-
-  std::vector<double> sectorAvg(24, 0.0);
-  for (int s = 0; s < 24; s++)
-  {
-    if (sectorCount[s] >= 3)
-    {
-      sectorAvg[s] = sectorSum[s] / sectorCount[s];
-    }
-  }
-#endif
-
   int nGoodChannels = 0;
   int nDeadChannels = 0;
+
+  if (m_kFallback)
+  {
+    // constants from KFallback(): fit, k fallback, or 0
+    int nRec = 0;
+    for (int ich = 0; ich < m_nChannels; ich++)
+    {
+      const bool processed = m_kf_code[ich] != KF_NOT_RUN;
+      if (!processed)
+      {
+        m_calib_source[ich] = 2;
+        m_calib_value[ich] = 0.0;
+      }
+      cdbttree->SetFloatValue(ich, "sepd_calib", static_cast<float>(m_calib_value[ich]));
+      if (m_calib_source[ich] == 0)
+        nGoodChannels++;
+      else if (m_calib_source[ich] == 1)
+        nRec++;
+      else
+        nDeadChannels++;
+    }
+    cdbttree->Commit();
+    cdbttree->WriteCDBTTree();
+    delete cdbttree;
+    std::cout << "CDB file written: " << m_cdbFileName << " (fit " << nGoodChannels << ", k fallback " << nRec
+              << ", no constant " << nDeadChannels << ")" << std::endl;
+
+    if (!m_badChannelFileName.empty())
+    {
+      CDBTTree bad(m_badChannelFileName);
+      for (int ich = 0; ich < m_nChannels; ich++)
+      {
+        const int key = static_cast<int>(TowerInfoDefs::encode_epd(ich));
+        bad.SetIntValue(key, "isNoCalib", m_calib_value[ich] > 0 ? 0 : 1);
+        bad.SetIntValue(key, "isRecovered", m_calib_source[ich] == 1 ? 1 : 0);
+      }
+      bad.Commit();
+      bad.WriteCDBTTree();
+      std::cout << "Bad channel file written: " << m_badChannelFileName << std::endl;
+    }
+    return;
+  }
 
   for (int ich = 0; ich < m_nChannels; ich++)
   {
@@ -1230,8 +1295,7 @@ void SEpdMipFitter::GenerateCDBFile()
 
   std::cout << "CDB file written: " << m_cdbFileName << std::endl;
   std::cout << "Good channels: " << nGoodChannels
-            << ", Dead (slope-rescue candidates): " << nDeadChannels
-            << " [final values written by Pass 2 / slope_rescue.C]" << std::endl;
+            << ", no constant: " << nDeadChannels << std::endl;
 
   delete cdbttree;
 }
@@ -1255,9 +1319,12 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   int mpvCount = 0;
   for (int ich = 0; ich < m_nChannels; ich++)
   {
-    if (m_fit_status[ich] == FIT_GOOD) nGood++;
-    else if (m_fit_status[ich] == FIT_BOUNDARY_HIT || m_fit_status[ich] == FIT_FALLBACK_RECOVERY || m_fit_status[ich] == FIT_EXTREME_RATIO) nWarning++;
-    else nBad++;
+    if (m_fit_status[ich] == FIT_GOOD)
+      nGood++;
+    else if (m_fit_status[ich] == FIT_BOUNDARY_HIT || m_fit_status[ich] == FIT_FALLBACK_RECOVERY || m_fit_status[ich] == FIT_EXTREME_RATIO)
+      nWarning++;
+    else
+      nBad++;
 
     if (m_fit_status[ich] <= 1 && m_mpv[ich] > 0)
     {
@@ -1271,7 +1338,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   float successFrac = static_cast<float>(nGood + nWarning) / m_nChannels;
 
   // Collect representative channels by category
-  std::vector<std::pair<double, int>> goodChi2;    // chi2, channel
+  std::vector<std::pair<double, int>> goodChi2;  // chi2, channel
   std::vector<int> boundaryCh;
   std::vector<int> failedCh;
 
@@ -1345,7 +1412,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   c1->Print((pdfFileName + "(").c_str());
 
   // === Page 2: Representative Fit Overlays ===
-  int nExamples = std::min((int)exampleChannels.size(), 8);
+  int nExamples = std::min((int) exampleChannels.size(), 8);
   if (nExamples > 0)
   {
     TCanvas *c2 = new TCanvas("c_qa2", "QA Summary Page 2", 1600, 800);
@@ -1366,7 +1433,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
 
       std::stringstream hname;
       hname << "h_tile_arm" << arm << "_sec" << sector << "_tile" << tile;
-      TH1 *hist = dynamic_cast<TH1*>(m_inputFile->Get(hname.str().c_str()));
+      TH1 *hist = dynamic_cast<TH1 *>(m_inputFile->Get(hname.str().c_str()));
       if (hist)
       {
         hist->GetXaxis()->SetRangeUser(-100, 1000);
@@ -1445,7 +1512,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   // --- Calibration Source: South (top left) ---
   c3->cd(1);
   {
-    // Custom 3-color palette: green(fitted), yellow(sector-avg), red(default)
+    // Custom 3-color palette: green (fit), orange (k fallback), red (no constant)
     const Int_t nSrcColors = 3;
     Int_t srcColors[nSrcColors] = {kGreen + 1, kOrange, kRed + 1};
     gStyle->SetPalette(nSrcColors, srcColors);
@@ -1498,8 +1565,14 @@ void SEpdMipFitter::GenerateQASummaryPDF()
 
   c3->Print((pdfFileName + ")").c_str());
 
-  delete h_src_S; delete h_src_N; delete h_src_S0; delete h_src_N0;
-  delete h_val_S; delete h_val_N; delete h_val_S0; delete h_val_N0;
+  delete h_src_S;
+  delete h_src_N;
+  delete h_src_S0;
+  delete h_src_N0;
+  delete h_val_S;
+  delete h_val_N;
+  delete h_val_S0;
+  delete h_val_N0;
   delete c3;
   delete stats;
   delete c1;
@@ -1512,17 +1585,27 @@ namespace
   {
     switch (status)
     {
-    case FIT_GOOD: return "GOOD";
-    case FIT_BOUNDARY_HIT: return "BOUNDARY";
-    case FIT_EXTREME_RATIO: return "EXTREME_RATIO";
-    case FIT_DARK_CURRENT: return "DARK_CURRENT";
-    case FIT_FAILED: return "FAILED";
-    case FIT_LOW_STATISTICS: return "LOW_STATS";
-    case FIT_FALLBACK_RECOVERY: return "FALLBACK";
-    default: return std::to_string(status);
+    case FIT_GOOD:
+      return "GOOD";
+    case FIT_BOUNDARY_HIT:
+      return "BOUNDARY";
+    case FIT_EXTREME_RATIO:
+      return "EXTREME_RATIO";
+    case FIT_DARK_CURRENT:
+      return "DARK_CURRENT";
+    case FIT_FAILED:
+      return "FAILED";
+    case FIT_LOW_STATISTICS:
+      return "LOW_STATS";
+    case FIT_FALLBACK_RECOVERY:
+      return "FALLBACK";
+    case FIT_RING_OUTLIER:
+      return "RING_OUTLIER";
+    default:
+      return std::to_string(status);
     }
   }
-}
+}  // namespace
 
 void SEpdMipFitter::GenerateFitOverlayPlots()
 {
@@ -1565,7 +1648,6 @@ void SEpdMipFitter::GenerateFitOverlayPlots()
     page.hi = m_fit_hi[ich];
     page.chi2ndf = m_chi2_ndf[ich];
     page.peak = m_peak_mode[ich];
-    page.stage1Peak = m_mode_s1[ich];
     if (page.joint)
     {
       page.occupancy = m_joint_occupancy[ich];

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 struct SEpdPeakCandidate
@@ -87,6 +88,44 @@ inline SEpdPeakCandidate sepd_valley_rise_peak(TH1 *hist, double searchLow, doub
   c.width = std::clamp((right - left) * bin_width, 20.0, 80.0);
   c.position = hist->GetXaxis()->GetBinCenter(first_bin + best_index);
   return c;
+}
+
+// Several peak candidates (rreed1, 2026-11-05). The first is exactly what sepd_valley_rise_peak gives on the
+// full range. Then the range is split around each accepted candidate and searched again on both sides:
+// [lo, pos - width] and [pos + width/2, hi], so a small bump above the noise edge and the MIP peak
+// above it both appear. Only candidates with significance >= minSignificance are kept, at most maxN,
+// in the order they were found (first = the original candidate).
+inline std::vector<SEpdPeakCandidate> sepd_valley_rise_candidates(TH1 *hist, double searchLow, double searchHigh,
+                                                                  double smoothHalfWidthADC, double minSignificance,
+                                                                  int maxN)
+{
+  std::vector<SEpdPeakCandidate> out;
+  std::vector<std::pair<double, double>> todo{{searchLow, searchHigh}};
+  const double minLength = 4.0 * smoothHalfWidthADC;
+  for (size_t k = 0; k < todo.size() && static_cast<int>(out.size()) < maxN; ++k)
+  {
+    const double lo = todo[k].first;
+    const double hi = todo[k].second;
+    if (hi - lo < minLength)
+    {
+      continue;
+    }
+    const SEpdPeakCandidate c = sepd_valley_rise_peak(hist, lo, hi, smoothHalfWidthADC);
+    if (c.position < 0.0 || c.significance < minSignificance)
+    {
+      continue;
+    }
+    // still rising at the end of a sub-range = the leading edge of a peak further up, not a peak
+    // (the full range is searched first, so the original candidate is never dropped by this)
+    if (k > 0 && c.position > hi - smoothHalfWidthADC)
+    {
+      continue;
+    }
+    out.push_back(c);
+    todo.emplace_back(lo, c.position - c.width);
+    todo.emplace_back(c.position + 0.5 * c.width, hi);
+  }
+  return out;
 }
 
 #endif

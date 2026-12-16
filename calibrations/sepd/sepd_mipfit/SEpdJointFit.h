@@ -28,8 +28,6 @@ struct SEpdJointFitResult
   bool ok = false;
   int code = kSEpdJointFitFailed;
   int attempts = 0;
-  int minimizerStatus = -1;
-  int limitParameter = -1;
   double mpv = std::numeric_limits<double>::quiet_NaN();
   double mpvError = std::numeric_limits<double>::quiet_NaN();
   double sigmaL = std::numeric_limits<double>::quiet_NaN();
@@ -43,7 +41,6 @@ struct SEpdJointFitResult
   double occupancy = std::numeric_limits<double>::quiet_NaN();
   double signalAmplitude = std::numeric_limits<double>::quiet_NaN();
   double backgroundAmplitude = std::numeric_limits<double>::quiet_NaN();
-  double visibleMode = std::numeric_limits<double>::quiet_NaN();
 };
 
 struct SEpdJointFitOptions
@@ -158,12 +155,12 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
   TF1 f("sepd_joint_fit", model, r.lo, r.hi, npar);
   const double edge = hist->GetBinContent(bLo) / model.binWidth;
   const double limits[npar][2] = {{0.0, 2.0 * inRange},
-                               {0.6 * mpvStart, 2.0 * mpvStart},
-                               {0.03 * modeStart, 0.4 * modeStart},
-                               {0.2, 0.5 * modeStart},
-                               {0.0, 10.0 * std::max(1.0, hist->GetMaximum()) / model.binWidth},
-                               {0.0, 0.5},
-                               {0.0, 3.0}};
+                                  {0.6 * mpvStart, 2.0 * mpvStart},
+                                  {0.03 * modeStart, 0.4 * modeStart},
+                                  {0.2, 0.5 * modeStart},
+                                  {0.0, 10.0 * std::max(1.0, hist->GetMaximum()) / model.binWidth},
+                                  {0.0, 0.5},
+                                  {0.0, 3.0}};
   const bool checkLower[npar] = {false, true, true, false, false, false, false};
   const bool checkUpper[npar] = {false, true, true, true, false, false, opt.maxMip > 1};
   const double steps[npar] = {0.05 * inRange, 0.02 * mpvStart, 0.01 * modeStart, 0.01 * modeStart, 0.05 * std::max(1.0, edge), 0.002, 0.02};
@@ -204,7 +201,6 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
     fitter.Config().MinimizerOptions().SetPrintLevel(ROOT::Math::MinimizerOptions::DefaultPrintLevel());
     const bool fitted = fitter.LeastSquareFit(data);
     const ROOT::Fit::FitResult &fr = fitter.Result();
-    r.minimizerStatus = fr.Status();
     if (!fitted || !fr.IsValid() || fr.Status() > 1)
     {
       r.code = kSEpdJointFitFailed;
@@ -218,7 +214,6 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
       if ((checkLower[i] && f.GetParameter(i) <= limits[i][0] + margin) || (checkUpper[i] && f.GetParameter(i) >= limits[i][1] - margin))
       {
         atLimit = true;
-        r.limitParameter = i;
       }
     }
     if (atLimit)
@@ -247,7 +242,6 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
     r.sigmaL = f.GetParameter(2);
     r.sigmaG = f.GetParameter(3);
     r.mode = mode;
-    r.visibleMode = visible;
     r.occupancy = opt.maxMip > 1 ? f.GetParameter(6) : 0.0;
     r.signalFraction = total > 0.0 ? signal / total : 0.0;
     r.slope = f.GetParameter(5);

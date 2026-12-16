@@ -1,9 +1,10 @@
-#ifndef SEPDMIPCALIB_SEPDFITPAGE_H
-#define SEPDMIPCALIB_SEPDFITPAGE_H
+#ifndef SEPDMIPFIT_SEPDFITPAGE_H
+#define SEPDMIPFIT_SEPDFITPAGE_H
 
 #include "SEpdJointFit.h"
 #include "SEpdLangauMode.h"
-#include "SEpdRingModel.h"
+
+#include <calobase/TowerInfoDefs.h>
 
 #include <TCanvas.h>
 #include <TColor.h>
@@ -39,7 +40,6 @@ struct SEpdFitPage
   double hi = 0.0;
   double chi2ndf = -1.0;
   double peak = -1.0;
-  double stage1Peak = -1.0;
   double direct = -1.0;
   double payload = -1.0;
   std::string payloadLabel;
@@ -177,7 +177,6 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
 
   const int termColor[4] = {kGreen + 2, kOrange + 7, kAzure + 1, kViolet + 1};
   const int colTotal = kBlue + 2;
-  const int colStage1 = kRed + 1;
   const int colDirect = kGray + 2;
   const int colPeak = kGreen + 3;
   const int colPayload = kMagenta + 1;
@@ -186,11 +185,10 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   const int side = p.channel / 372;
   const int sector = (p.channel % 372) / 31;
   const int tile = (p.channel % 372) % 31;
-  const int ring = sepd_ring_of_channel(p.channel);
+  const int ring = static_cast<int>(TowerInfoDefs::get_epd_rbin(TowerInfoDefs::encode_epd(p.channel)));
   const bool fitted = sepd_fit_page_has_fit(p);
   const bool multi = fitted && p.joint && p.maxMip > 1;
   const bool hasBg = fitted && p.joint && p.backgroundAmplitude > 0.0;
-  const bool showStage1 = p.joint && p.stage1Peak > 0.0;
   const bool showPayload = p.payload > 0.0 && !(p.peak > 0.0 && std::fabs(p.payload / p.peak - 1.0) < 1e-3);
 
   c->cd();
@@ -220,10 +218,6 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   legDir->SetLineColor(colDirect);
   legDir->SetLineStyle(3);
   legDir->SetLineWidth(3);
-  TLine *legS1 = own(new TLine());
-  legS1->SetLineColor(colStage1);
-  legS1->SetLineStyle(7);
-  legS1->SetLineWidth(2);
   TLine *legPay = own(new TLine());
   legPay->SetLineColor(colPayload);
   legPay->SetLineStyle(1);
@@ -261,10 +255,6 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   if (p.direct > 0.0)
   {
     leg->AddEntry(legDir, "direct peak", "l");
-  }
-  if (showStage1)
-  {
-    leg->AddEntry(legS1, "stage-1 peak", "l");
   }
   if (showPayload)
   {
@@ -364,7 +354,7 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   }
 
   double xLines = -1e9;
-  for (double xl : {p.peak, p.direct, p.payload, showStage1 ? p.stage1Peak : -1.0})
+  for (double xl : {p.peak, p.direct, p.payload})
   {
     xLines = std::max(xLines, xl);
   }
@@ -417,10 +407,6 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
     l->SetLineWidth(wid);
     l->Draw();
   };
-  if (showStage1)
-  {
-    vline(p.stage1Peak, colStage1, 7, 2);
-  }
   if (p.direct > 0.0)
   {
     vline(p.direct, colDirect, 3, 3);
@@ -472,10 +458,6 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   if (p.direct > 0.0)
   {
     line(Form("#color[%d]{direct peak %.1f ADC}", colDirect, p.direct));
-  }
-  if (showStage1)
-  {
-    line(Form("#color[%d]{stage-1 peak %.1f ADC}", colStage1, p.stage1Peak));
   }
   yt -= 0.02;
   if (fitted)
