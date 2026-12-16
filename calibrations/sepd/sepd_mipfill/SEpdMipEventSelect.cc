@@ -34,6 +34,9 @@ SEpdMipEventSelect::~SEpdMipEventSelect()
 
 int SEpdMipEventSelect::Init(PHCompositeNode * /*topNode*/)
 {
+  delete hNev;
+  delete hCent;
+  delete hCentCheck;
   hNev = new TH1D("hNev", "events;0 read, 1 trigger, 2 centrality, 3 MBD t0, 4 vertex (selected);events", 5, 0, 5);
   hNev->SetDirectory(nullptr);
   hCent = new TH1D("hCent", "selected events;centile (%);events", 101, -0.5, 100.5);
