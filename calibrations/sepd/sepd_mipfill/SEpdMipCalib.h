@@ -44,7 +44,7 @@ class SEpdMipCalib : public SubsysReco
   void SetVertexZCut(float zcut) { m_vertexZCut = zcut; }
   void SetTriggerSelection(int triggerBit);
   void SetTriggerSelection(const std::vector<int> &triggerBits);
-  void SetCentralityRange(float min, float max);
+  void SetCentralityRange(float min, float max);  // percent (0-100)
   void SetRequireCentrality(bool require);
   void SetMbdTimingCut(float cut);
   void SetInputNodeName(const std::string &name) { m_inputNodeName = name; }

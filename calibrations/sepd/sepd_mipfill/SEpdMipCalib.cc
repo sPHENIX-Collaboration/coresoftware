@@ -6,6 +6,8 @@
 #include <calobase/TowerInfo.h>
 #include <calobase/TowerInfoContainer.h>
 #include <calobase/TowerInfoDefs.h>
+#include <calobase/TowerInfov2.h>
+#include <calobase/TowerInfov4.h>
 
 #include <centrality/CentralityInfo.h>
 
@@ -137,25 +139,29 @@ int SEpdMipCalib::InitRun(PHCompositeNode *topNode)
 {
   std::cout << "SEpdMipCalib::InitRun - Getting node pointers" << std::endl;
 
+  // input must be raw ADC towers (CaloTowerBuilder output), not calibrated towers
   m_towerContainer = findNode::getClass<TowerInfoContainer>(topNode, m_inputNodeName);
   if (!m_towerContainer)
   {
-    std::cout << PHWHERE << "ERROR: Cannot find " << m_inputNodeName << " node" << std::endl;
-    std::cout << "Trying TOWERINFO_CALIB_SEPD instead..." << std::endl;
-    m_towerContainer = findNode::getClass<TowerInfoContainer>(topNode, "TOWERINFO_CALIB_SEPD");
+    std::cout << PHWHERE << "ERROR: Cannot find sEPD tower container " << m_inputNodeName << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
-  if (!m_towerContainer)
+  // the isZS / isNotInstr rejection needs status bits: TowerInfov2 (and v3) or TowerInfov4,
+  // e.g. CaloTowerBuilder with set_builder_type(CaloTowerDefs::kPRDFTowerv4)
+  TowerInfo *first = m_towerContainer->get_tower_at_channel(0);
+  if (!dynamic_cast<TowerInfov2 *>(first) && !dynamic_cast<TowerInfov4 *>(first))
   {
-    std::cout << PHWHERE << "ERROR: Cannot find sEPD tower container" << std::endl;
-    return Fun4AllReturnCodes::ABORTEVENT;
+    std::cout << PHWHERE << "ERROR: " << m_inputNodeName << " has towers without status bits (zero-suppressed"
+              << " towers cannot be rejected). Use a CaloTowerBuilder type that keeps them, e.g. kPRDFTowerv4" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
   m_mbdOut = findNode::getClass<MbdOut>(topNode, "MbdOut");
   if (!m_mbdOut && m_requireMbdTiming)
   {
     std::cout << PHWHERE << "ERROR: MBD timing cut enabled but cannot find MbdOut node" << std::endl;
-    return Fun4AllReturnCodes::ABORTEVENT;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
@@ -605,7 +611,9 @@ bool SEpdMipCalib::PassEventSelection(PHCompositeNode *topNode)
       return false;
     }
 
-    if (centrality < m_centralityMin || centrality > m_centralityMax)
+    // centile is stored as a fraction (0.75 = 75%), the range is in percent
+    const float centralityPercent = 100.F * centrality;
+    if (centralityPercent < m_centralityMin || centralityPercent > m_centralityMax)
     {
       m_centralityFailedEvents++;
       return false;
@@ -622,8 +630,9 @@ bool SEpdMipCalib::PassEventSelection(PHCompositeNode *topNode)
       return false;
     }
 
+    // t0 is NaN when an MBD arm has no hit: written as !(<=) so NaN fails the cut
     float mbd_t0 = m_mbdOut->get_t0();
-    if (std::abs(mbd_t0) > m_mbdTimingCut)
+    if (!(std::abs(mbd_t0) <= m_mbdTimingCut))
     {
       m_mbdTimingFailedEvents++;
       return false;
@@ -657,7 +666,7 @@ bool SEpdMipCalib::PassEventSelection(PHCompositeNode *topNode)
     float vz = vtx->get_z();
     h_vertex_z->Fill(vz);
 
-    if (std::abs(vz) > m_vertexZCut)
+    if (!(std::abs(vz) <= m_vertexZCut))  // NaN fails
     {
       m_vertexFailedEvents++;
       return false;
