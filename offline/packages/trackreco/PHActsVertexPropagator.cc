@@ -40,7 +40,7 @@ int PHActsVertexPropagator::InitRun(PHCompositeNode* topNode)
 }
 int PHActsVertexPropagator::process_event(PHCompositeNode* /*unused*/)
 {
-  ActsPropagator propagator(m_tGeometry);
+  ActsPropagator propagator;
   for (const auto& [trackKey, svtxTrack] : *m_trackMap)
   {
     if (!svtxTrack)
@@ -155,9 +155,12 @@ void PHActsVertexPropagator::updateSvtxTrack(SvtxTrack* track,
     auto rotatedCov = rotater.rotateActsCovToSvtxTrack(params);
 
     /// Update covariance
-    for (int i = 0, j = 0; i < 6 && j < 6; i++, j++)
+    for (int i = 0; i < 6; i++)
     {
-      track->set_error(i, j, rotatedCov(i, j));
+      for (int j = 0; j < 6; j++)
+      {
+        track->set_error(i, j, rotatedCov(i, j));
+      }
     }
   }
 }
