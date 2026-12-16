@@ -14,8 +14,6 @@
 #include <map>
 #include <vector>
 
-using namespace inttrepair;
-
 namespace
 {
   const int NSERVER = 8;
@@ -62,7 +60,7 @@ namespace
     std::vector<uint32_t> w;
     std::vector<uint64_t> bco;
     std::vector<char> lost;  // repeated old chip/channel part
-    std::vector<Hit> after1;  // after step 1
+    std::vector<inttrepair::Hit> after1;  // after step 1
     int state{9};
   };
 
@@ -82,7 +80,7 @@ namespace
   }
 
   // step 3: give the hit words (before step 1) of each strobe not given before
-  void count_words(RepeatedFphx &r, uint64_t &last, const Stream &t)
+  void count_words(inttrepair::RepeatedFphx &r, uint64_t &last, const Stream &t)
   {
     size_t j = 0;
     while (j < t.w.size())
@@ -109,7 +107,7 @@ namespace
     {
       if (!b.hot[k])
       {
-        seen[fphx(b.w[k])] = true;
+        seen[inttrepair::fphx(b.w[k])] = true;
       }
     }
     return seen;
@@ -131,7 +129,7 @@ void InttRepairReco::SetLearnOnly(const bool b)
     // The events are read again from the start, and the state is followed again from there.
     for (int hl = 0; hl < NHL; hl++)
     {
-      m_tracker[hl] = StateTracker();
+      m_tracker[hl] = inttrepair::StateTracker();
       if (m_first[hl] != 9)
       {
         m_tracker[hl].set_state(m_first[hl]);
@@ -216,7 +214,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     m_nlearned++;
     for (int hl = 0; hl < NHL; hl++)
     {
-      for (const Pair &p : find_pairs(streams[hl].w))
+      for (const inttrepair::Pair &p : inttrepair::find_pairs(streams[hl].w))
       {
         m_tracker[hl].add(p);
         if (m_first[hl] == 9 && m_tracker[hl].known())
@@ -240,7 +238,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     {
       m_hot[hl].add(x);
     }
-    for (const Pair &p : find_pairs(t.w))
+    for (const inttrepair::Pair &p : inttrepair::find_pairs(t.w))
     {
       m_tracker[hl].add(p);
     }
@@ -291,21 +289,21 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       }
       continue;
     }
-    t.after1 = step1(t.w, t.state, t.lost);
+    t.after1 = inttrepair::step1(t.w, t.state, t.lost);
     for (size_t j = 0; j < t.after1.size(); j++)
     {
       HitData &d = hits[s][t.idx[j]];
-      const Hit &h = t.after1[j];
-      if (h.flag != HIT_OK)
+      const inttrepair::Hit &h = t.after1[j];
+      if (h.flag != inttrepair::HIT_OK)
       {
         d.keep = false;
-        (h.flag == HIT_LOST ? m_nlost : m_nedge)++;
+        (h.flag == inttrepair::HIT_LOST ? m_nlost : m_nedge)++;
         continue;
       }
       const uint64_t bco = t.bco[h.strobe];
       if (h.w != t.w[j] || bco != d.bco)
       {
-        m_nretimed += (fphx(h.w) != fphx(t.w[j]) || bco != d.bco);
+        m_nretimed += (inttrepair::fphx(h.w) != inttrepair::fphx(t.w[j]) || bco != d.bco);
         set_timing(d, h.w);
         d.bco = bco;
       }
@@ -367,7 +365,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       for (const Strobe &b : strobes[hl])
       {
         const bool adjacent = have_prev && prev_bco + 120 == b.bco;
-        Context ctx;
+        inttrepair::Context ctx;
         // a strobe BCO below 120 (after the BCO went back to 0) has no strobe before
         const auto itp = (b.bco >= 120) ? nhl_fphx.find(b.bco - 120) : nhl_fphx.end();
         const auto itc = nhl_fphx.find(b.bco);
@@ -382,20 +380,20 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
           }
           ctx.valid = true;
         }
-        const std::vector<Moved> mv = step2(adjacent ? prev_stay : none, b.w, ctx, b.hot);
+        const std::vector<inttrepair::Moved> mv = inttrepair::step2(adjacent ? prev_stay : none, b.w, ctx, b.hot);
         std::vector<uint32_t> stay;
         for (size_t k = 0; k < b.w.size(); k++)
         {
-          if (mv[k].kind == STAYS || b.bco < 120)
+          if (mv[k].kind == inttrepair::STAYS || b.bco < 120)
           {
             stay.push_back(b.w[k]);
             continue;
           }
           HitData &d = hits[s][b.hit[k]];
           d.bco = b.bco - 120;
-          d.fphx = fphx(mv[k].w);
+          d.fphx = inttrepair::fphx(mv[k].w);
           m_nmoved++;
-          m_nrestored += (mv[k].kind == MOVED_RESTORED);
+          m_nrestored += (mv[k].kind == inttrepair::MOVED_RESTORED);
           m_nrule[mv[k].rule]++;
         }
         prev_stay = stay;
@@ -410,7 +408,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
   {
     for (int hl = 0; hl < NHL; hl++)
     {
-      RepeatedFphx &r = m_rfphx[hl];
+      inttrepair::RepeatedFphx &r = m_rfphx[hl];
       const int v = r.value();
       if (v < 0)
       {
@@ -439,9 +437,9 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
         m_pair_bco[hl] = bco;
         for (size_t j = 0; j + 1 < w.size(); j++)
         {
-          if (neighbours(w[j], w[j + 1]))
+          if (inttrepair::neighbours(w[j], w[j + 1]))
           {
-            r.add_pair(fphx(w[j]) == fphx(w[j + 1]));
+            r.add_pair(inttrepair::fphx(w[j]) == inttrepair::fphx(w[j + 1]));
           }
         }
       }
