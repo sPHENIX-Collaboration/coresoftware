@@ -1,0 +1,229 @@
+#include "TrackDcaAnalysis.h"
+
+#include <globalvertex/SvtxVertex.h>
+#include <globalvertex/SvtxVertexMap.h>
+
+#include <trackbase/TrkrDefs.h>
+
+#include <trackbase_historic/SvtxTrack.h>
+#include <trackbase_historic/SvtxTrackMap.h>
+#include <trackbase_historic/TrackAnalysisUtils.h>
+#include <trackbase_historic/TrackSeed.h>
+#include <trackbase_historic/TrackSeedContainer.h>
+
+#include <fun4all/Fun4AllReturnCodes.h>
+
+#include <phool/PHCompositeNode.h>
+#include <phool/getClass.h>
+#include <phool/phool.h>
+
+#include <TFile.h>
+#include <TTree.h>
+
+#include <climits>
+#include <cmath>
+#include <iostream>
+
+//____________________________________________________________________________
+TrackDcaAnalysis::TrackDcaAnalysis(const std::string &name)
+  : SubsysReco(name)
+{
+}
+
+//____________________________________________________________________________
+int TrackDcaAnalysis::InitRun(PHCompositeNode *topNode)
+{
+  m_track_map = findNode::getClass<SvtxTrackMap>(topNode, m_track_map_name);
+  if (!m_track_map)
+  {
+    std::cout << PHWHERE << " Can't find track map " << m_track_map_name << ", quit." << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
+  m_vertex_map = findNode::getClass<SvtxVertexMap>(topNode, m_vertex_map_name);
+  if (!m_vertex_map)
+  {
+    std::cout << PHWHERE << " Can't find vertex map " << m_vertex_map_name << ", quit." << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
+  // seed containers are needed for SvtxTrack_v5 and later, which store seed ids instead of seed pointers
+  m_silicon_seeds = findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");
+  m_tpc_seeds = findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
+  if (!m_silicon_seeds || !m_tpc_seeds)
+  {
+    std::cout << PHWHERE << " Warning: SiliconTrackSeedContainer or TpcTrackSeedContainer not found."
+              << " Tracks that store seed ids (SvtxTrack_v5 and later) will fail the cluster cuts." << std::endl;
+  }
+
+  m_file = new TFile(m_output_file.c_str(), "RECREATE");
+  m_tree = new TTree("dca", "track DCA to associated vertex");
+  m_tree->Branch("dca_xy", &m_dca_xy, "dca_xy/F");
+  m_tree->Branch("dca_z", &m_dca_z, "dca_z/F");
+  m_tree->Branch("dca_xy_err", &m_dca_xy_err, "dca_xy_err/F");
+  m_tree->Branch("dca_z_err", &m_dca_z_err, "dca_z_err/F");
+  m_tree->Branch("quality", &m_quality, "quality/F");
+  m_tree->Branch("p", &m_p, "p/F");
+  m_tree->Branch("pt", &m_pt, "pt/F");
+  m_tree->Branch("eta", &m_eta, "eta/F");
+  m_tree->Branch("phi", &m_phi, "phi/F");
+
+  std::cout << PHWHERE << " track map " << m_track_map_name
+            << ", vertex map " << m_vertex_map_name
+            << ", cuts: nmvtx >= " << m_min_mvtx
+            << " nintt >= " << m_min_intt
+            << " ntpc > " << m_min_tpc
+            << " quality < " << m_max_quality
+            << ", output " << m_output_file << std::endl;
+
+  return Fun4AllReturnCodes::EVENT_OK;
+}
+
+//____________________________________________________________________________
+TrackSeed *TrackDcaAnalysis::get_silicon_seed(SvtxTrack *track) const
+{
+  TrackSeed *seed = track->get_silicon_seed();  // v4 and earlier
+  if (!seed && m_silicon_seeds)
+  {
+    const auto id = track->get_silicon_seed_id();  // v5
+    if (id != USHRT_MAX)
+    {
+      seed = m_silicon_seeds->get(id);
+    }
+  }
+  return seed;
+}
+
+//____________________________________________________________________________
+TrackSeed *TrackDcaAnalysis::get_tpc_seed(SvtxTrack *track) const
+{
+  TrackSeed *seed = track->get_tpc_seed();  // v4 and earlier
+  if (!seed && m_tpc_seeds)
+  {
+    const auto id = track->get_tpc_seed_id();  // v5
+    if (id != USHRT_MAX)
+    {
+      seed = m_tpc_seeds->get(id);
+    }
+  }
+  return seed;
+}
+
+//____________________________________________________________________________
+int TrackDcaAnalysis::process_event(PHCompositeNode * /*topNode*/)
+{
+  for (const auto &[key, track] : *m_track_map)
+  {
+    if (!track)
+    {
+      continue;
+    }
+
+    // quality cut
+    if (!(track->get_quality() < m_max_quality))
+    {
+      continue;
+    }
+
+    // count clusters by detector from the silicon and tpc seeds
+    unsigned int nmvtx = 0;
+    unsigned int nintt = 0;
+    unsigned int ntpc = 0;
+    for (const TrackSeed *seed : {static_cast<const TrackSeed *>(get_silicon_seed(track)), static_cast<const TrackSeed *>(get_tpc_seed(track))})
+    {
+      if (!seed)
+      {
+        continue;
+      }
+      for (const auto &ckey : TrackAnalysisUtils::get_cluster_keys(seed))
+      {
+        switch (TrkrDefs::getTrkrId(ckey))
+        {
+        case TrkrDefs::mvtxId:
+          ++nmvtx;
+          break;
+        case TrkrDefs::inttId:
+          ++nintt;
+          break;
+        case TrkrDefs::tpcId:
+          ++ntpc;
+          break;
+        default:
+          break;
+        }
+      }
+    }
+
+    if (nmvtx < m_min_mvtx || nintt < m_min_intt || ntpc <= m_min_tpc)
+    {
+      continue;
+    }
+
+    // vertex associated with this track, reject the track if there is none
+    const SvtxVertex *vertex = m_vertex_map->get(track->get_vertex_id());
+    if (!vertex)
+    {
+      continue;
+    }
+
+    Acts::Vector3 vpos(vertex->get_x(), vertex->get_y(), vertex->get_z());
+    const auto dca = TrackAnalysisUtils::get_dca(track, vpos);
+
+    m_dca_xy = dca.first.first;
+    m_dca_z = dca.second.first;
+
+    // uncertainties: track and vertex covariances combined, rotated into the DCA frame
+    // (same calculation as TrackAnalysisUtils::get_dca for a GlobalVertex)
+    Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
+    const auto rot = TrackAnalysisUtils::rotationMatrixToLocal(mom);
+    Acts::ActsSquareMatrix<3> cov;
+    for (int i = 0; i < 3; ++i)
+    {
+      for (int j = 0; j < 3; ++j)
+      {
+        cov(i, j) = track->get_error(i, j) + vertex->get_error(i, j);
+      }
+    }
+    const Acts::ActsSquareMatrix<3> rotCov = rot * cov * rot.transpose();
+    m_dca_xy_err = std::sqrt(rotCov(0, 0));
+    m_dca_z_err = std::sqrt(rotCov(2, 2));
+
+    // fall back to the track-only uncertainties if the vertex covariance is not available
+    if (!std::isfinite(m_dca_xy_err) || !std::isfinite(m_dca_z_err))
+    {
+      m_dca_xy_err = dca.first.second;
+      m_dca_z_err = dca.second.second;
+    }
+    m_quality = track->get_quality();
+    m_p = track->get_p();
+    m_pt = track->get_pt();
+    m_eta = track->get_eta();
+    m_phi = track->get_phi();
+    m_tree->Fill();
+
+    if (Verbosity() > 1)
+    {
+      std::cout << " track " << key << " nmvtx " << nmvtx << " nintt " << nintt << " ntpc " << ntpc
+                << " quality " << m_quality << " pt " << m_pt
+                << " dca_xy " << m_dca_xy << " +/- " << m_dca_xy_err
+                << " dca_z " << m_dca_z << " +/- " << m_dca_z_err << std::endl;
+    }
+  }
+
+  return Fun4AllReturnCodes::EVENT_OK;
+}
+
+//____________________________________________________________________________
+int TrackDcaAnalysis::End(PHCompositeNode * /*topNode*/)
+{
+  if (m_file)
+  {
+    m_file->cd();
+    m_tree->Write();
+    m_file->Close();
+    delete m_file;
+    m_file = nullptr;
+    m_tree = nullptr;
+  }
+  return Fun4AllReturnCodes::EVENT_OK;
+}
