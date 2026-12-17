@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <memory>
 #include <string>
 #include <vector>
@@ -78,9 +79,9 @@ inline double sepd_fit_page_term(const SEpdFitPage &p, double x, int n)
   {
     return 0.0;
   }
-  const double rn = static_cast<double>(n);
+  const double nMip = static_cast<double>(n);
   return p.signalAmplitude * wn / norm *
-         sepd_langau_value(x, sepd_nmip_landau_location(p.mpv, p.sigmaL, n), rn * p.sigmaL, std::sqrt(rn) * p.sigmaG, 100);
+         sepd_langau_value(x, sepd_nmip_landau_location(p.mpv, p.sigmaL, n), nMip * p.sigmaL, std::sqrt(nMip) * p.sigmaG, 100);
 }
 
 inline double sepd_fit_page_background(const SEpdFitPage &p, double x)
@@ -241,7 +242,7 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
       TGraph *g = own(new TGraph());
       g->SetLineColor(termColor[(n - 1) % 4]);
       g->SetLineWidth(2);
-      leg->AddEntry(g, Form("%d MIP", n), "l");
+      leg->AddEntry(g, std::format("{} MIP", n).c_str(), "l");
     }
   }
   if (hasBg)
@@ -273,8 +274,8 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   tx.SetNDC();
   tx.SetTextAlign(13);
   const double xt = 0.72;
-  const std::string where = Form("%s, sector %d, tile %d", side == 0 ? "south" : "north", sector, tile);
-  const std::string where2 = Form("ring %d, channel %d", ring, p.channel);
+  const std::string where = std::format("{}, sector {}, tile {}", side == 0 ? "south" : "north", sector, tile);
+  const std::string where2 = std::format("ring {}, channel {}", ring, p.channel);
 
   if (!hist)
   {
@@ -311,7 +312,7 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   h->SetMaximum(8.0 * ymax);
   h->SetMinimum(std::max(0.5, 2e-3 * ymax));
   h->SetStats(false);
-  h->SetTitle(Form(";ADC;counts / %g ADC", bw));
+  h->SetTitle(std::format(";ADC;counts / {:g} ADC", bw).c_str());
   h->GetXaxis()->SetTitleSize(0.045);
   h->GetXaxis()->SetLabelSize(0.04);
   h->GetYaxis()->SetTitleSize(0.045);
@@ -384,7 +385,7 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
         const bool first = n == 1;
         const double xlab = first ? std::max(xpk, xLines) + 0.02 * (xhi - xlo) : xpk;
         const double ylab = first ? 0.5 * bw * sepd_fit_page_term(p, xlab, 1) : 0.35 * ypk;
-        TLatex *lab = own(new TLatex(xlab, ylab, Form("%d MIP", n)));
+        TLatex *lab = own(new TLatex(xlab, ylab, std::format("{} MIP", n).c_str()));
         lab->SetTextAlign(first ? 13 : 21);
         lab->SetTextSize(0.035);
         lab->SetTextColor(termColor[(n - 1) % 4]);
@@ -445,37 +446,37 @@ inline void sepd_print_fit_page(TCanvas *c, const TH1 *hist, const SEpdFitPage &
   if (p.jointCode > 0)
   {
     const char *why[5] = {"", "low statistics", "did not converge", "at parameter limit", "no mode"};
-    line(Form("joint fit: %s", p.jointCode < 5 ? why[p.jointCode] : "failed"));
+    line(std::string("joint fit: ") + (p.jointCode < 5 ? why[p.jointCode] : "failed"));
   }
   if (p.peak > 0.0)
   {
-    line(Form("#color[%d]{1-MIP peak %.1f ADC}", colPeak, p.peak));
+    line(std::format("#color[{}]{{1-MIP peak {:.1f} ADC}}", colPeak, p.peak));
   }
   if (showPayload)
   {
-    line(Form("#color[%d]{payload %.1f ADC}", colPayload, p.payload));
+    line(std::format("#color[{}]{{payload {:.1f} ADC}}", colPayload, p.payload));
   }
   if (p.direct > 0.0)
   {
-    line(Form("#color[%d]{direct peak %.1f ADC}", colDirect, p.direct));
+    line(std::format("#color[{}]{{direct peak {:.1f} ADC}}", colDirect, p.direct));
   }
   yt -= 0.02;
   if (fitted)
   {
-    line(Form("MPV %.1f ADC", p.mpv));
-    line(Form("#sigma_{L} %.1f, #sigma_{G} %.1f ADC", p.sigmaL, p.sigmaG));
+    line(std::format("MPV {:.1f} ADC", p.mpv));
+    line(std::format("#sigma_{{L}} {:.1f}, #sigma_{{G}} {:.1f} ADC", p.sigmaL, p.sigmaG));
     if (multi)
     {
-      line(Form("occupancy #mu = %.2f", p.occupancy));
+      line(std::format("occupancy #mu = {:.2f}", p.occupancy));
     }
-    line(Form("#chi^{2}/ndf = %.2f", p.chi2ndf));
-    line(Form("fit range [%.0f, %.0f] ADC", p.lo, p.hi));
+    line(std::format("#chi^{{2}}/ndf = {:.2f}", p.chi2ndf));
+    line(std::format("fit range [{:.0f}, {:.0f}] ADC", p.lo, p.hi));
   }
   else
   {
     line("no fit");
   }
-  line(Form("entries %.0f", hist->GetEntries()));
+  line(std::format("entries {:.0f}", hist->GetEntries()));
 
   c->Print(target.c_str());
   c->Clear();

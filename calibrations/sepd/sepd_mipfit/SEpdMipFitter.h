@@ -52,8 +52,13 @@ enum KFallbackCode
 class SEpdMipFitter : public SubsysReco
 {
  public:
-  SEpdMipFitter(const std::string &name = "SEpdMipFitter");
+  explicit SEpdMipFitter(const std::string &name = "SEpdMipFitter");
   ~SEpdMipFitter() override;
+  // owns the input and output TFiles: no copies or moves
+  SEpdMipFitter(const SEpdMipFitter &) = delete;
+  SEpdMipFitter &operator=(const SEpdMipFitter &) = delete;
+  SEpdMipFitter(SEpdMipFitter &&) = delete;
+  SEpdMipFitter &operator=(SEpdMipFitter &&) = delete;
 
   int Init(PHCompositeNode *topNode) override;
   int process_event(PHCompositeNode *topNode) override;
@@ -140,7 +145,7 @@ class SEpdMipFitter : public SubsysReco
                               double &background_slope, double &signal_frac);
 
   double FindHistogramPeak(TH1 *hist, double min_adc, double &peak_width);
-  bool ClassifyPeak(double peak_pos);
+  bool ClassifyPeak(double peak_pos) const;
   void WriteFitConfig();
   void DetermineFitRange(TH1 *hist, double peak_pos, bool is_mip,
                          double &fit_lo, double &fit_hi);

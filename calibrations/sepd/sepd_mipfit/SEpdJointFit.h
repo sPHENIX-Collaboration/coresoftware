@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 
 constexpr int kSEpdJointOk = 0;
 constexpr int kSEpdJointLowStatistics = 1;
@@ -116,15 +117,25 @@ inline double sepd_multimip_maximum(double mpv, double sigmaL, double sigmaG, do
   return 0.5 * (a + b);
 }
 
-struct SEpdJointModel
+class SEpdJointModel
 {
-  double lo = 0.0;
-  double binWidth = 1.0;
-  int maxMip = 1;
+ public:
+  SEpdJointModel(double lo, double binWidth, int maxMip)
+    : m_lo(lo)
+    , m_binWidth(binWidth)
+    , m_maxMip(maxMip)
+  {
+  }
   double operator()(const double *x, const double *p) const
   {
-    return binWidth * (p[0] * sepd_multimip_value(x[0], p[1], p[2], p[3], p[6], maxMip) + p[4] * std::exp(-p[5] * (x[0] - lo)));
+    return m_binWidth * (p[0] * sepd_multimip_value(x[0], p[1], p[2], p[3], p[6], m_maxMip) + p[4] * std::exp(-p[5] * (x[0] - m_lo)));
   }
+  double binWidth() const { return m_binWidth; }
+
+ private:
+  double m_lo;
+  double m_binWidth;
+  int m_maxMip;
 };
 
 inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigmaLStart, double sigmaGStart,
@@ -147,18 +158,15 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
     return r;
   }
 
-  SEpdJointModel model;
-  model.lo = r.lo;
-  model.binWidth = hist->GetBinWidth(bLo);
-  model.maxMip = opt.maxMip;
+  const SEpdJointModel model(r.lo, hist->GetBinWidth(bLo), opt.maxMip);
   constexpr int npar = 7;
   TF1 f("sepd_joint_fit", model, r.lo, r.hi, npar);
-  const double edge = hist->GetBinContent(bLo) / model.binWidth;
+  const double edge = hist->GetBinContent(bLo) / model.binWidth();
   const double limits[npar][2] = {{0.0, 2.0 * inRange},
                                   {0.6 * mpvStart, 2.0 * mpvStart},
                                   {0.03 * modeStart, 0.4 * modeStart},
                                   {0.2, 0.5 * modeStart},
-                                  {0.0, 10.0 * std::max(1.0, hist->GetMaximum()) / model.binWidth},
+                                  {0.0, 10.0 * std::max(1.0, hist->GetMaximum()) / model.binWidth()},
                                   {0.0, 0.5},
                                   {0.0, 3.0}};
   const bool checkLower[npar] = {false, true, true, false, false, false, false};
@@ -182,7 +190,7 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
     fitter.SetFunction(wrapped, false);
     for (int i = 0; i < npar; ++i)
     {
-      fitter.Config().ParSettings(i).Set(Form("p%d", i), start[i], steps[i], limits[i][0], limits[i][1]);
+      fitter.Config().ParSettings(i).Set("p" + std::to_string(i), start[i], steps[i], limits[i][0], limits[i][1]);
     }
     if (opt.maxMip <= 1)
     {
@@ -233,7 +241,7 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
     for (int b = bLo; b <= bHi; ++b)
     {
       const double xc = hist->GetBinCenter(b);
-      const double s = model.binWidth * f.GetParameter(0) * sepd_multimip_value(xc, f.GetParameter(1), f.GetParameter(2), f.GetParameter(3), f.GetParameter(6), opt.maxMip);
+      const double s = model.binWidth() * f.GetParameter(0) * sepd_multimip_value(xc, f.GetParameter(1), f.GetParameter(2), f.GetParameter(3), f.GetParameter(6), opt.maxMip);
       signal += s;
       total += f.Eval(xc);
     }

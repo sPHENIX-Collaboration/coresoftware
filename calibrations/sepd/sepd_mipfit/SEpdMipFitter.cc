@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -80,14 +81,9 @@ SEpdMipFitter::SEpdMipFitter(const std::string &name)
 
 SEpdMipFitter::~SEpdMipFitter()
 {
-  if (m_inputFile)
-  {
-    delete m_inputFile;
-  }
-  if (m_outputFile)
-  {
-    delete m_outputFile;
-  }
+  delete m_inputFile;
+
+  delete m_outputFile;
 }
 
 int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
@@ -231,7 +227,7 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
       unsigned int epdkey = TowerInfoDefs::encode_epd(ich);
       int arm = TowerInfoDefs::get_epd_arm(epdkey);
       int sector = TowerInfoDefs::get_epd_sector(epdkey);
-      int tile = epdkey & 0x1F;
+      int tile = epdkey & 0x1FU;
 
       std::stringstream hname;
       hname << "h_tile_arm" << arm << "_sec" << sector << "_tile" << tile;
@@ -294,9 +290,9 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
   // (m_calib_source 0 or 1, set in GenerateCDBFile)
   {
     int nUsable = 0;
-    for (int ich = 0; ich < m_nChannels; ich++)
+    for (int source : m_calib_source)
     {
-      if (m_calib_source[ich] == 0 || m_calib_source[ich] == 1)
+      if (source == 0 || source == 1)
       {
         nUsable++;
       }
@@ -323,21 +319,54 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
   if (m_outputFile)
   {
     m_outputFile->cd();
-    if (h_mpv_map) h_mpv_map->Write();
-    if (h_mpv_distribution) h_mpv_distribution->Write();
-    if (h_width_map) h_width_map->Write();
-    if (h_chi2_map) h_chi2_map->Write();
-    if (h_status_map) h_status_map->Write();
-    if (h_fit_quality) h_fit_quality->Write();
+    if (h_mpv_map)
+    {
+      h_mpv_map->Write();
+    }
+    if (h_mpv_distribution)
+    {
+      h_mpv_distribution->Write();
+    }
+    if (h_width_map)
+    {
+      h_width_map->Write();
+    }
+    if (h_chi2_map)
+    {
+      h_chi2_map->Write();
+    }
+    if (h_status_map)
+    {
+      h_status_map->Write();
+    }
+    if (h_fit_quality)
+    {
+      h_fit_quality->Write();
+    }
 
     // Write diagnostic histograms
-    if (h_sigma_over_mpv) h_sigma_over_mpv->Write();
-    if (h_sigma_vs_mpv) h_sigma_vs_mpv->Write();
-    if (h_formula_vs_fit_sigma) h_formula_vs_fit_sigma->Write();
-    if (h_peak_centering) h_peak_centering->Write();
+    if (h_sigma_over_mpv)
+    {
+      h_sigma_over_mpv->Write();
+    }
+    if (h_sigma_vs_mpv)
+    {
+      h_sigma_vs_mpv->Write();
+    }
+    if (h_formula_vs_fit_sigma)
+    {
+      h_formula_vs_fit_sigma->Write();
+    }
+    if (h_peak_centering)
+    {
+      h_peak_centering->Write();
+    }
 
     // Write TTree with per-channel fit results
-    if (m_fitResultsTree) m_fitResultsTree->Write();
+    if (m_fitResultsTree)
+    {
+      m_fitResultsTree->Write();
+    }
     WriteFitConfig();
 
     m_outputFile->Close();
@@ -368,8 +397,13 @@ void SEpdMipFitter::FitAllChannels()
 
   // Set up TTree branch addresses for filling
   int tree_channel;
-  double tree_mpv, tree_mpv_error, tree_landau_sigma, tree_gauss_sigma;
-  double tree_chi2_ndf, tree_peak_pos, tree_formula_sigma;
+  double tree_mpv;
+  double tree_mpv_error;
+  double tree_landau_sigma;
+  double tree_gauss_sigma;
+  double tree_chi2_ndf;
+  double tree_peak_pos;
+  double tree_formula_sigma;
   double tree_peak_mode = -1;
   int tree_status;
   int tree_joint_code = -1;
@@ -401,8 +435,15 @@ void SEpdMipFitter::FitAllChannels()
   m_fitResultsTree->SetBranchAddress("joint_slope", &tree_joint_slope);
   m_fitResultsTree->SetBranchAddress("fit_lo", &tree_fit_lo);
   m_fitResultsTree->SetBranchAddress("fit_hi", &tree_fit_hi);
-  double tree_ring_r = -1, tree_ring_r_first = -1, tree_ring_r0 = 1, tree_first_mode = -1, tree_first_peak = -1;
-  int tree_ring_flag = RING_NOT_CHECKED, tree_ring_ncand = 0, tree_ring_cand_used = 0, tree_first_status = FIT_FAILED;
+  double tree_ring_r = -1;
+  double tree_ring_r_first = -1;
+  double tree_ring_r0 = 1;
+  double tree_first_mode = -1;
+  double tree_first_peak = -1;
+  int tree_ring_flag = RING_NOT_CHECKED;
+  int tree_ring_ncand = 0;
+  int tree_ring_cand_used = 0;
+  int tree_first_status = FIT_FAILED;
   m_fitResultsTree->SetBranchAddress("ring_r", &tree_ring_r);
   m_fitResultsTree->SetBranchAddress("ring_r_first", &tree_ring_r_first);
   m_fitResultsTree->SetBranchAddress("ring_r0", &tree_ring_r0);
@@ -412,8 +453,11 @@ void SEpdMipFitter::FitAllChannels()
   m_fitResultsTree->SetBranchAddress("first_mode", &tree_first_mode);
   m_fitResultsTree->SetBranchAddress("first_peak", &tree_first_peak);
   m_fitResultsTree->SetBranchAddress("first_status", &tree_first_status);
-  int tree_kf_code = KF_NOT_RUN, tree_kf_nref = 0;
-  double tree_kf_const = -1, tree_kf_err = -1, tree_kf_cut = -1;
+  int tree_kf_code = KF_NOT_RUN;
+  int tree_kf_nref = 0;
+  double tree_kf_const = -1;
+  double tree_kf_err = -1;
+  double tree_kf_cut = -1;
   m_fitResultsTree->SetBranchAddress("kf_code", &tree_kf_code);
   m_fitResultsTree->SetBranchAddress("kf_const", &tree_kf_const);
   m_fitResultsTree->SetBranchAddress("kf_err", &tree_kf_err);
@@ -444,8 +488,7 @@ void SEpdMipFitter::FitAllChannels()
     if (m_testModeDistributed)
     {
       // Evenly distribute test channels across all 744
-      int stride = m_nChannels / m_testModeNChannels;
-      if (stride < 1) stride = 1;
+      int stride = std::max(m_nChannels / m_testModeNChannels, 1);
 
       for (int i = 0; i < m_nChannels && (int) channelsToProcess.size() < m_testModeNChannels; i += stride)
       {
@@ -485,13 +528,12 @@ void SEpdMipFitter::FitAllChannels()
   //  off the results and the tree are the same as before)
   m_hists.assign(m_nChannels, nullptr);
   // channels not processed (test mode) must not count as fitted: KF_NOT_RUN -> no constant in GenerateCDBFile
-  for (int ich = 0; ich < m_nChannels; ich++)
+  for (int &code : m_kf_code)
   {
-    m_kf_code[ich] = KF_NOT_RUN;
+    code = KF_NOT_RUN;
   }
-  for (size_t idx = 0; idx < channelsToProcess.size(); idx++)
+  for (int ich : channelsToProcess)
   {
-    int ich = channelsToProcess[idx];
     m_ring_flag[ich] = RING_NOT_CHECKED;
     m_ring_r[ich] = -1;
     m_ring_r_first[ich] = -1;
@@ -507,7 +549,7 @@ void SEpdMipFitter::FitAllChannels()
 
     unsigned int epdkey0 = TowerInfoDefs::encode_epd(ich);
     std::string hname = "h_tile_arm" + std::to_string(TowerInfoDefs::get_epd_arm(epdkey0)) + "_sec" +
-                        std::to_string(TowerInfoDefs::get_epd_sector(epdkey0)) + "_tile" + std::to_string(epdkey0 & 0x1F);
+                        std::to_string(TowerInfoDefs::get_epd_sector(epdkey0)) + "_tile" + std::to_string(epdkey0 & 0x1FU);
     TH1 *hist = dynamic_cast<TH1 *>(m_inputFile->Get(hname.c_str()));
     m_hists[ich] = hist;
     if (!hist)
@@ -541,13 +583,12 @@ void SEpdMipFitter::FitAllChannels()
   }
 
   // tree + maps, final values
-  for (size_t idx = 0; idx < channelsToProcess.size(); idx++)
+  for (int ich : channelsToProcess)
   {
-    int ich = channelsToProcess[idx];
     unsigned int epdkey = TowerInfoDefs::encode_epd(ich);
     int arm = TowerInfoDefs::get_epd_arm(epdkey);
     int sector = TowerInfoDefs::get_epd_sector(epdkey);
-    int tile = epdkey & 0x1F;
+    int tile = epdkey & 0x1FU;
     int sector_map = sector + (arm == 1 ? 12 : 0);
     tree_channel = ich;
     tree_ring_r = m_ring_r[ich];
@@ -587,11 +628,17 @@ void SEpdMipFitter::FitAllChannels()
       m_fitResultsTree->Fill();
 
       if (status == FIT_GOOD)
+      {
         nGood++;
+      }
       else if (status == FIT_BOUNDARY_HIT || status == FIT_FALLBACK_RECOVERY || status == FIT_EXTREME_RATIO)
+      {
         nBoundaryHit++;
+      }
       else
+      {
         nBad++;  // DARK_CURRENT (3), FAILED (4), LOW_STATS (5), RING_OUTLIER (8)
+      }
     }
     else
     {
@@ -639,8 +686,13 @@ void SEpdMipFitter::FitOneChannel(int ich, TH1 *hist)
   m_fit_lo[ich] = 0.0;
   m_fit_hi[ich] = 0.0;
 
-  double mpv, mpv_error, landau_sigma, gauss_sigma, chi2_ndf;
-  double background_slope, signal_frac;
+  double mpv;
+  double mpv_error;
+  double landau_sigma;
+  double gauss_sigma;
+  double chi2_ndf;
+  double background_slope;
+  double signal_frac;
   int status;
 
   // Find peak position for diagnostic tracking
@@ -712,7 +764,10 @@ namespace
   }
   double sepd_median(std::vector<double> v)
   {
-    if (v.empty()) return -1;
+    if (v.empty())
+    {
+      return -1;
+    }
     std::sort(v.begin(), v.end());
     const size_t n = v.size();
     return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
@@ -722,7 +777,10 @@ namespace
 void SEpdMipFitter::RingCheckAndRetry()
 {
   // baseline r0 per channel (optional)
-  for (int ich = 0; ich < m_nChannels; ich++) m_ring_r0[ich] = 1.0;
+  for (double &r0 : m_ring_r0)
+  {
+    r0 = 1.0;
+  }
   if (!m_ringBaselineFile.empty())
   {
     std::ifstream f(m_ringBaselineFile);
@@ -734,7 +792,10 @@ void SEpdMipFitter::RingCheckAndRetry()
     int n = 0;
     while (std::getline(f, line))
     {
-      if (line.empty() || line[0] == '#') continue;
+      if (line.empty() || line[0] == '#')
+      {
+        continue;
+      }
       std::istringstream ss(line);
       int ch;
       double r0;
@@ -755,16 +816,28 @@ void SEpdMipFitter::RingCheckAndRetry()
   std::vector<double> m(m_nChannels, -1);
   for (int ich : m_processedChannels)
   {
-    if (!good(ich)) continue;
+    if (!good(ich))
+    {
+      continue;
+    }
     m[ich] = RingMetric(m_hists[ich], m_peak_mode[ich]);
-    if (m[ich] > 0) byRing[sepd_ring_key(ich)].push_back(m[ich] / m_ring_r0[ich]);
+    if (m[ich] > 0)
+    {
+      byRing[sepd_ring_key(ich)].push_back(m[ich] / m_ring_r0[ich]);
+    }
   }
   std::map<int, double> med;
-  for (auto &g : byRing) med[g.first] = sepd_median(g.second);
+  for (auto &g : byRing)
+  {
+    med[g.first] = sepd_median(g.second);
+  }
   auto ringR = [&](int ich, double C) -> double
   {
     auto it = med.find(sepd_ring_key(ich));
-    if (it == med.end() || !(it->second > 0)) return -1;
+    if (it == med.end() || !(it->second > 0))
+    {
+      return -1;
+    }
     const double mm = RingMetric(m_hists[ich], C);
     return mm > 0 ? mm / it->second / m_ring_r0[ich] : -1;
   };
@@ -808,12 +881,21 @@ void SEpdMipFitter::RingCheckAndRetry()
     m_fitOk[i] = s.fitOk;
   };
 
-  int nChecked = 0, nFlagged = 0, nResolved = 0, nUnresolved = 0;
+  int nChecked = 0;
+  int nFlagged = 0;
+  int nResolved = 0;
+  int nUnresolved = 0;
   for (int ich : m_processedChannels)
   {
-    if (!good(ich)) continue;
+    if (!good(ich))
+    {
+      continue;
+    }
     const double r = ringR(ich, m_peak_mode[ich]);
-    if (r < 0) continue;
+    if (r < 0)
+    {
+      continue;
+    }
     nChecked++;
     m_ring_r_first[ich] = r;
     std::vector<SEpdPeakCandidate> cand = sepd_valley_rise_candidates(
@@ -829,7 +911,10 @@ void SEpdMipFitter::RingCheckAndRetry()
     {
       m_logFile << "Channel " << ich << " RING CHECK FAILED: mode=" << m_peak_mode[ich] << " r=" << r << " r0="
                 << m_ring_r0[ich] << " candidates:";
-      for (auto &c : cand) m_logFile << " " << c.position << "(sig " << c.significance << ")";
+      for (auto &c : cand)
+      {
+        m_logFile << " " << c.position << "(sig " << c.significance << ")";
+      }
       m_logFile << std::endl;
     }
 
@@ -838,7 +923,10 @@ void SEpdMipFitter::RingCheckAndRetry()
     for (size_t k = 1; k < cand.size(); k++)
     {
       const double rp = ringR(ich, cand[k].position);
-      if (rp > 0 && std::abs(std::log(rp)) < std::abs(std::log(r))) order.emplace_back(std::abs(std::log(rp)), k);
+      if (rp > 0 && std::abs(std::log(rp)) < std::abs(std::log(r)))
+      {
+        order.emplace_back(std::abs(std::log(rp)), k);
+      }
     }
     std::sort(order.begin(), order.end());
 
@@ -849,14 +937,19 @@ void SEpdMipFitter::RingCheckAndRetry()
       const int k = o.second;
       m_peak_override_pos[ich] = cand[k].position;
       m_peak_override_width[ich] = cand[k].width;
-      if (m_logFile.is_open()) m_logFile << "Channel " << ich << " RING RETRY with candidate " << k << " at " << cand[k].position << std::endl;
+      if (m_logFile.is_open())
+      {
+        m_logFile << "Channel " << ich << " RING RETRY with candidate " << k << " at " << cand[k].position << std::endl;
+      }
       FitOneChannel(ich, m_hists[ich]);
       m_peak_override_pos[ich] = -1;
-      const double rn = good(ich) ? ringR(ich, m_peak_mode[ich]) : -1;
+      const double rNew = good(ich) ? ringR(ich, m_peak_mode[ich]) : -1;
       if (m_logFile.is_open())
+      {
         m_logFile << "Channel " << ich << " RING RETRY result: ok=" << m_fitOk[ich] << " status=" << m_fit_status[ich]
-                  << " mode=" << m_peak_mode[ich] << " r=" << rn << (inBand(rn) ? " ACCEPTED" : " rejected") << std::endl;
-      if (rn > 0 && inBand(rn))
+                  << " mode=" << m_peak_mode[ich] << " r=" << rNew << (inBand(rNew) ? " ACCEPTED" : " rejected") << std::endl;
+      }
+      if (rNew > 0 && inBand(rNew))
       {
         accepted = true;
         m_ring_cand_used[ich] = k;
@@ -874,7 +967,10 @@ void SEpdMipFitter::RingCheckAndRetry()
       restore(ich, first);
       m_ring_flag[ich] = RING_UNRESOLVED;
       nUnresolved++;
-      if (m_ringRejectUnresolved) m_fit_status[ich] = FIT_RING_OUTLIER;
+      if (m_ringRejectUnresolved)
+      {
+        m_fit_status[ich] = FIT_RING_OUTLIER;
+      }
     }
     std::cout << "  ring check ch " << ich << ": first mode " << m_first_mode[ich] << " r " << r << " -> "
               << (accepted ? "resolved, mode " : "unresolved, keeps mode ") << m_peak_mode[ich] << std::endl;
@@ -884,23 +980,37 @@ void SEpdMipFitter::RingCheckAndRetry()
   byRing.clear();
   for (int ich : m_processedChannels)
   {
-    if (!good(ich)) continue;
+    if (!good(ich))
+    {
+      continue;
+    }
     const double mm = RingMetric(m_hists[ich], m_peak_mode[ich]);
-    if (mm > 0) byRing[sepd_ring_key(ich)].push_back(mm / m_ring_r0[ich]);
+    if (mm > 0)
+    {
+      byRing[sepd_ring_key(ich)].push_back(mm / m_ring_r0[ich]);
+    }
   }
   med.clear();
-  for (auto &g : byRing) med[g.first] = sepd_median(g.second);
+  for (auto &g : byRing)
+  {
+    med[g.first] = sepd_median(g.second);
+  }
   for (int ich : m_processedChannels)
   {
-    if (m_hists[ich] && m_fitOk[ich] && m_peak_mode[ich] > 0) m_ring_r[ich] = ringR(ich, m_peak_mode[ich]);
+    if (m_hists[ich] && m_fitOk[ich] && m_peak_mode[ich] > 0)
+    {
+      m_ring_r[ich] = ringR(ich, m_peak_mode[ich]);
+    }
   }
 
   std::cout << "Ring check: " << nChecked << " checked, " << nFlagged << " outside [" << m_ringLo << ", " << m_ringHi
             << "], " << nResolved << " resolved by another candidate, " << nUnresolved << " unresolved"
             << (m_ringRejectUnresolved ? " (set to RING_OUTLIER)" : " (first fit kept)") << std::endl;
   if (m_logFile.is_open())
+  {
     m_logFile << "Ring check: " << nChecked << " checked, " << nFlagged << " flagged, " << nResolved << " resolved, "
               << nUnresolved << " unresolved" << std::endl;
+  }
 }
 
 namespace
@@ -917,12 +1027,21 @@ namespace
   {
     const int nb = h->GetNbinsX();
     double sum = h->GetBinContent(nb + 1);
-    if (sum > n) return -1;                                // more than n entries in the overflow alone
-    if (sum == n) return h->GetXaxis()->GetBinUpEdge(nb);  // exactly at the upper edge
+    if (sum > n)
+    {
+      return -1;  // more than n entries in the overflow alone
+    }
+    if (sum == n)
+    {
+      return h->GetXaxis()->GetBinUpEdge(nb);  // exactly at the upper edge
+    }
     for (int b = nb; b >= 1; b--)
     {
       const double c = h->GetBinContent(b);
-      if (c > 0 && sum + c >= n) return h->GetXaxis()->GetBinUpEdge(b) - (n - sum) / c * h->GetBinWidth(b);
+      if (c > 0 && sum + c >= n)
+      {
+        return h->GetXaxis()->GetBinUpEdge(b) - (n - sum) / c * h->GetBinWidth(b);
+      }
       sum += c;
     }
     return -1;
@@ -956,7 +1075,9 @@ void SEpdMipFitter::KFallback()
     m_kf_nref[ich] = 0;
     TH1 *h = m_hists[ich];
     const unsigned int key = TowerInfoDefs::encode_epd(ich);
-    const int arm = TowerInfoDefs::get_epd_arm(key), ring = TowerInfoDefs::get_epd_rbin(key), phi = TowerInfoDefs::get_epd_phibin(key);
+    const int arm = TowerInfoDefs::get_epd_arm(key);
+    const int ring = TowerInfoDefs::get_epd_rbin(key);
+    const int phi = TowerInfoDefs::get_epd_phibin(key);
     const int nphi = ring == 0 ? 12 : 24;
 
     std::vector<int> refs;
@@ -966,7 +1087,10 @@ void SEpdMipFitter::KFallback()
       {
         const int p = ((phi + sgn * d) % nphi + nphi) % nphi;
         auto it = at.find({arm, ring, p});
-        if (it != at.end() && it->second != ich && isRef(it->second)) refs.push_back(it->second);
+        if (it != at.end() && it->second != ich && isRef(it->second))
+        {
+          refs.push_back(it->second);
+        }
       }
     }
 
@@ -991,7 +1115,10 @@ void SEpdMipFitter::KFallback()
       if (!pred.empty())
       {
         m_kf_const[ich] = sepd_median(pred);
-        if (pred.size() >= 2) m_kf_err[ich] = 0.5 * (*std::max_element(pred.begin(), pred.end()) - *std::min_element(pred.begin(), pred.end()));
+        if (pred.size() >= 2)
+        {
+          m_kf_err[ich] = 0.5 * (*std::max_element(pred.begin(), pred.end()) - *std::min_element(pred.begin(), pred.end()));
+        }
       }
     }
 
@@ -1007,27 +1134,56 @@ void SEpdMipFitter::KFallback()
     else
     {
       std::vector<double> nref;
-      for (int r : refs) nref.push_back(sepd_above(m_hists[r], m_kfDeadCut));
+      nref.reserve(refs.size());
+      for (int r : refs)
+      {
+        nref.push_back(sepd_above(m_hists[r], m_kfDeadCut));
+      }
       if (!nref.empty() && sepd_above(h, m_kfDeadCut) < m_kfDeadFrac * sepd_median(nref))
+      {
         code = KF_DEAD;
+      }
       else if (pred.empty())
+      {
         code = KF_NO_REF;
+      }
       else if (m_kf_const[ich] < m_kfMinConst)
+      {
         code = KF_BELOW_NOISE;
+      }
       else
+      {
         code = KF_RECOVERED;
+      }
     }
     m_kf_code[ich] = code;
     n[code]++;
-    m_calib_source[ich] = code == KF_FIT ? 0 : (code == KF_RECOVERED ? 1 : 2);
-    m_calib_value[ich] = code == KF_FIT ? m_peak_mode[ich] : (code == KF_RECOVERED ? m_kf_const[ich] : 0.0);
+    // calib source: 0 fit, 1 k fallback, 2 no constant
+    if (code == KF_FIT)
+    {
+      m_calib_source[ich] = 0;
+      m_calib_value[ich] = m_peak_mode[ich];
+    }
+    else if (code == KF_RECOVERED)
+    {
+      m_calib_source[ich] = 1;
+      m_calib_value[ich] = m_kf_const[ich];
+    }
+    else
+    {
+      m_calib_source[ich] = 2;
+      m_calib_value[ich] = 0.0;
+    }
 
     if (code != KF_FIT)
     {
       static const char *names[] = {"fit", "k fallback", "dead", "below noise", "no reference", "no spectrum"};
       std::cout << "  k fallback ch " << ich << " (" << (arm ? "N" : "S") << " sec " << TowerInfoDefs::get_epd_sector(key)
                 << " ring " << ring << " phi " << phi << ", fit status " << m_fit_status[ich] << "): " << names[code];
-      if (code == KF_RECOVERED) std::cout << " " << m_kf_const[ich] << " +- " << m_kf_err[ich] << " (cut " << m_kf_cut[ich] << ")";
+      if (code == KF_RECOVERED)
+      {
+        std::cout << " " << m_kf_const[ich] << " +- " << m_kf_err[ich] << " (cut " << m_kf_cut[ich] << ")";
+      }
       std::cout << " refs" << (refText.empty() ? " none" : refText) << std::endl;
     }
   }
@@ -1052,7 +1208,7 @@ double SEpdMipFitter::FindHistogramPeak(TH1 *hist, double /*min_adc*/, double &p
   return candidate.position;
 }
 
-bool SEpdMipFitter::ClassifyPeak(double peak_pos)
+bool SEpdMipFitter::ClassifyPeak(double peak_pos) const
 {
   return (peak_pos >= m_mipThreshold);
 }
@@ -1060,7 +1216,8 @@ bool SEpdMipFitter::ClassifyPeak(double peak_pos)
 void SEpdMipFitter::DetermineFitRange(TH1 *hist, double peak_pos, bool is_mip,
                                       double &fit_lo, double &fit_hi)
 {
-  double mpv_estimate, sigma_estimate;
+  double mpv_estimate;
+  double sigma_estimate;
   EstimateLandauParameters(peak_pos, is_mip, mpv_estimate, sigma_estimate);
 
   double range_below_mpv = is_mip ? m_fitRangeBelowMIP : m_fitRangeBelowPed;
@@ -1077,10 +1234,7 @@ void SEpdMipFitter::DetermineFitRange(TH1 *hist, double peak_pos, bool is_mip,
   fit_hi = mpv_estimate + range_above_mpv;
 
   // Apply physics constraints
-  if (fit_lo < m_darkCurrentLimit)
-  {
-    fit_lo = m_darkCurrentLimit;
-  }
+  fit_lo = std::max<double>(fit_lo, m_darkCurrentLimit);
 
   double h_min = hist->GetXaxis()->GetXmin();
   double h_max = hist->GetXaxis()->GetXmax();
@@ -1208,7 +1362,8 @@ bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
 
   // Initial fit range (kept for channels whose fit fails; replaced by the joint-fit range on success)
   bool is_mip = ClassifyPeak(peak_pos);
-  double fit_lo, fit_hi;
+  double fit_lo;
+  double fit_hi;
   DetermineFitRange(hist, peak_pos, is_mip, fit_lo, fit_hi);
   m_fit_lo[channel] = fit_lo;
   m_fit_hi[channel] = fit_hi;
@@ -1283,11 +1438,17 @@ bool SEpdMipFitter::GenerateCDBFile()
       }
       cdbttree->SetFloatValue(ich, "sepd_calib", static_cast<float>(m_calib_value[ich]));
       if (m_calib_source[ich] == 0)
+      {
         nGoodChannels++;
+      }
       else if (m_calib_source[ich] == 1)
+      {
         nRec++;
+      }
       else
+      {
         nDeadChannels++;
+      }
     }
     cdbttree->Commit();
     cdbttree->WriteCDBTTree();
@@ -1338,7 +1499,7 @@ bool SEpdMipFitter::GenerateCDBFile()
     }
     else
     {
-      cdbttree->SetFloatValue(ich, "sepd_calib", 0.0f);
+      cdbttree->SetFloatValue(ich, "sepd_calib", 0.0F);
       m_calib_source[ich] = 2;
       m_calib_value[ich] = 0.0;
       nDeadChannels++;
@@ -1374,17 +1535,26 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   }
 
   // Compute summary stats
-  int nGood = 0, nWarning = 0, nBad = 0;
-  double mpvSum = 0, mpvSqSum = 0;
+  int nGood = 0;
+  int nWarning = 0;
+  int nBad = 0;
+  double mpvSum = 0;
+  double mpvSqSum = 0;
   int mpvCount = 0;
   for (int ich = 0; ich < m_nChannels; ich++)
   {
     if (m_fit_status[ich] == FIT_GOOD)
+    {
       nGood++;
+    }
     else if (m_fit_status[ich] == FIT_BOUNDARY_HIT || m_fit_status[ich] == FIT_FALLBACK_RECOVERY || m_fit_status[ich] == FIT_EXTREME_RATIO)
+    {
       nWarning++;
+    }
     else
+    {
       nBad++;
+    }
 
     if (m_fit_status[ich] <= 1 && m_mpv[ich] > 0)
     {
@@ -1405,11 +1575,17 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   for (int ich = 0; ich < m_nChannels; ich++)
   {
     if (m_fit_status[ich] == FIT_GOOD && m_chi2_ndf[ich] > 0)
-      goodChi2.push_back({m_chi2_ndf[ich], ich});
+    {
+      goodChi2.emplace_back(m_chi2_ndf[ich], ich);
+    }
     else if (m_fit_status[ich] == FIT_BOUNDARY_HIT)
+    {
       boundaryCh.push_back(ich);
+    }
     else if (m_fit_status[ich] >= 3)
+    {
       failedCh.push_back(ich);
+    }
   }
   std::sort(goodChi2.begin(), goodChi2.end());
 
@@ -1424,9 +1600,13 @@ void SEpdMipFitter::GenerateQASummaryPDF()
     exampleChannels.push_back(goodChi2[mid + 1].second);
   }
   for (size_t i = 0; i < 2 && i < boundaryCh.size(); i++)
+  {
     exampleChannels.push_back(boundaryCh[i]);
+  }
   for (size_t i = 0; i < 2 && i < failedCh.size(); i++)
+  {
     exampleChannels.push_back(failedCh[i]);
+  }
 
   // === Page 1: Maps and Stats ===
   TCanvas *c1 = new TCanvas("c_qa1", "QA Summary Page 1", 1200, 900);
@@ -1461,12 +1641,12 @@ void SEpdMipFitter::GenerateQASummaryPDF()
   stats->SetTextAlign(12);
   stats->SetTextSize(0.06);
   stats->SetFillColor(kWhite);
-  stats->AddText(Form("Run %d", m_runNumber));
-  stats->AddText(Form("Success: %.1f%% (%d/%d)", successFrac * 100, nGood + nWarning, m_nChannels));
-  stats->AddText(Form("Good: %d  Warning: %d  Failed: %d", nGood, nWarning, nBad));
-  stats->AddText(Form("Mean MPV: %.1f ADC", meanMPV));
-  stats->AddText(Form("MPV RMS: %.1f ADC", rmsMPV));
-  stats->AddText(Form("QA: %s", m_qaPass ? "PASS" : "FAIL"));
+  stats->AddText(std::format("Run {}", m_runNumber).c_str());
+  stats->AddText(std::format("Success: {:.1f}% ({}/{})", successFrac * 100, nGood + nWarning, m_nChannels).c_str());
+  stats->AddText(std::format("Good: {}  Warning: {}  Failed: {}", nGood, nWarning, nBad).c_str());
+  stats->AddText(std::format("Mean MPV: {:.1f} ADC", meanMPV).c_str());
+  stats->AddText(std::format("MPV RMS: {:.1f} ADC", rmsMPV).c_str());
+  stats->AddText(m_qaPass ? "QA: PASS" : "QA: FAIL");
   stats->Draw();
 
   c1->Print((pdfFileName + "(").c_str());
@@ -1489,7 +1669,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
       unsigned int exkey = TowerInfoDefs::encode_epd(ich);
       int arm = TowerInfoDefs::get_epd_arm(exkey);
       int sector = TowerInfoDefs::get_epd_sector(exkey);
-      int tile = exkey & 0x1F;
+      int tile = exkey & 0x1FU;
 
       std::stringstream hname;
       hname << "h_tile_arm" << arm << "_sec" << sector << "_tile" << tile;
@@ -1497,8 +1677,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
       if (hist)
       {
         hist->GetXaxis()->SetRangeUser(-100, 1000);
-        hist->SetTitle(Form("%s: ch%d (a%ds%dt%d) MPV=%.0f",
-                            labels[i], ich, arm, sector, tile, m_mpv[ich]));
+        hist->SetTitle(std::format("{}: ch{} (a{}s{}t{}) MPV={:.0f}", labels[i], ich, arm, sector, tile, m_mpv[ich]).c_str());
         hist->DrawCopy();
       }
     }
@@ -1529,7 +1708,7 @@ void SEpdMipFitter::GenerateQASummaryPDF()
     unsigned int wkey = TowerInfoDefs::encode_epd(ich);
     int arm = TowerInfoDefs::get_epd_arm(wkey);
     int sector = TowerInfoDefs::get_epd_sector(wkey);
-    int tile = wkey & 0x1F;
+    int tile = wkey & 0x1FU;
     // azimuth bin from the detector mapping (the north arm is flipped, so not 2*sector + odd/even tile)
     int phibin = static_cast<int>(TowerInfoDefs::get_epd_phibin(wkey));
 

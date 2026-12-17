@@ -6,6 +6,7 @@
 #include <TString.h>
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace sepd_direct_peak
@@ -82,7 +83,10 @@ namespace sepd_direct_peak
   {
     orig.resize(n);
     bg.resize(n);
-    for (int i = 0; i < n; ++i) orig[i] = bg[i] = h->GetBinContent(bLo + i);
+    for (int i = 0; i < n; ++i)
+    {
+      orig[i] = bg[i] = h->GetBinContent(bLo + i);
+    }
     TSpectrum sp;
     sp.Background(bg.data(), n, config.iterations, config.direction,
                   config.filter_order, config.smoothing, config.smooth_window,
@@ -97,7 +101,10 @@ namespace sepd_direct_peak
     const int n = static_cast<int>(orig.size());
     res.resize(n);
     sm.resize(n);
-    for (int i = 0; i < n; ++i) res[i] = orig[i] - bg[i];
+    for (int i = 0; i < n; ++i)
+    {
+      res[i] = orig[i] - bg[i];
+    }
     for (int i = 0; i < n; ++i)
     {
       double sum = 0.0;
@@ -138,11 +145,16 @@ namespace sepd_direct_peak
 
   inline TH1 *ff_background_histogram(TH1 *h, int bLo, const std::vector<double> &bg)
   {
-    TH1 *out = static_cast<TH1 *>(h->Clone(Form("%s_snipbg", h->GetName())));
+    TH1 *out = static_cast<TH1 *>(h->Clone((std::string(h->GetName()) + "_snipbg").c_str()));
     out->SetDirectory(nullptr);
-    for (int b = 1; b <= out->GetNbinsX(); ++b) out->SetBinContent(b, 0.0);
+    for (int b = 1; b <= out->GetNbinsX(); ++b)
+    {
+      out->SetBinContent(b, 0.0);
+    }
     for (int i = 0; i < static_cast<int>(bg.size()); ++i)
+    {
       out->SetBinContent(bLo + i, bg[i]);
+    }
     return out;
   }
 
@@ -156,16 +168,24 @@ namespace sepd_direct_peak
     for (int i = 1; i < static_cast<int>(sm.size()) - 1; ++i)
     {
       const double x = h->GetBinCenter(bLo + i);
-      if (x < floorADC || x > 400.0) continue;
+      if (x < floorADC || x > 400.0)
+      {
+        continue;
+      }
       if (sm[i] > bestValue)
       {
         bestValue = sm[i];
         c.best = i;
       }
     }
-    if (c.best < 1) return c;
+    if (c.best < 1)
+    {
+      return c;
+    }
 
-    const double y0 = sm[c.best - 1], y1 = sm[c.best], y2 = sm[c.best + 1];
+    const double y0 = sm[c.best - 1];
+    const double y1 = sm[c.best];
+    const double y2 = sm[c.best + 1];
     const double denominator = y0 - 2.0 * y1 + y2;
     const double center = h->GetBinCenter(bLo + c.best);
     const double width = h->GetBinWidth(bLo + c.best);
@@ -174,17 +194,27 @@ namespace sepd_direct_peak
     c.significance = y1 > 0.0 && orig[c.best] > 0.0 ? y1 / TMath::Sqrt(orig[c.best]) : 0.0;
 
     c.left = c.right = c.best;
-    while (c.left > 0 && sm[c.left] > y1 / 2.0) --c.left;
-    while (c.right < static_cast<int>(sm.size()) - 1 && sm[c.right] > y1 / 2.0) ++c.right;
+    while (c.left > 0 && sm[c.left] > y1 / 2.0)
+    {
+      --c.left;
+    }
+    while (c.right < static_cast<int>(sm.size()) - 1 && sm[c.right] > y1 / 2.0)
+    {
+      ++c.right;
+    }
     c.fwhm = (c.right - c.left) * width;
     c.fwhm_lo = h->GetBinCenter(bLo + c.left);
     c.fwhm_hi = h->GetBinCenter(bLo + c.right);
 
-    double numerator = 0.0, denominatorWeight = 0.0;
+    double numerator = 0.0;
+    double denominatorWeight = 0.0;
     for (int i = c.left; i <= c.right; ++i)
     {
       const double x = h->GetBinCenter(bLo + i);
-      if (x < floorADC) continue;
+      if (x < floorADC)
+      {
+        continue;
+      }
       const double weight = sm[i] > 0.0 ? sm[i] : 0.0;
       numerator += weight * x;
       denominatorWeight += weight;
@@ -207,16 +237,24 @@ namespace sepd_direct_peak
     double bestValue = -1e30;
     for (int i = searchStart; i <= searchEnd; ++i)
     {
-      if (sm[i] < sm[i - 1] || sm[i] < sm[i + 1]) continue;
+      if (sm[i] < sm[i - 1] || sm[i] < sm[i + 1])
+      {
+        continue;
+      }
       if (sm[i] > bestValue)
       {
         bestValue = sm[i];
         c.best = i;
       }
     }
-    if (c.best < 1) return c;
+    if (c.best < 1)
+    {
+      return c;
+    }
 
-    const double y0 = sm[c.best - 1], y1 = sm[c.best], y2 = sm[c.best + 1];
+    const double y0 = sm[c.best - 1];
+    const double y1 = sm[c.best];
+    const double y2 = sm[c.best + 1];
     const double denominator = y0 - 2.0 * y1 + y2;
     const double center = h->GetBinCenter(bLo + c.best);
     const double width = h->GetBinWidth(bLo + c.best);
@@ -224,20 +262,37 @@ namespace sepd_direct_peak
     c.amplitude = y1;
     c.significance = y1 > 0.0 && orig[c.best] > 0.0 ? y1 / TMath::Sqrt(orig[c.best]) : 0.0;
 
-    double leftBase = y1, rightBase = y1;
-    for (int i = searchStart; i <= c.best; ++i) leftBase = std::min(leftBase, sm[i]);
-    for (int i = c.best; i <= searchEnd; ++i) rightBase = std::min(rightBase, sm[i]);
+    double leftBase = y1;
+    double rightBase = y1;
+    for (int i = searchStart; i <= c.best; ++i)
+    {
+      leftBase = std::min(leftBase, sm[i]);
+    }
+    for (int i = c.best; i <= searchEnd; ++i)
+    {
+      rightBase = std::min(rightBase, sm[i]);
+    }
     const double base = std::max(leftBase, rightBase);
-    if (!(y1 > base)) return FFCandidate{};
+    if (!(y1 > base))
+    {
+      return FFCandidate{};
+    }
     const double halfHeight = base + 0.5 * (y1 - base);
     c.left = c.right = c.best;
-    while (c.left > searchStart && sm[c.left] > halfHeight) --c.left;
-    while (c.right < searchEnd && sm[c.right] > halfHeight) ++c.right;
+    while (c.left > searchStart && sm[c.left] > halfHeight)
+    {
+      --c.left;
+    }
+    while (c.right < searchEnd && sm[c.right] > halfHeight)
+    {
+      ++c.right;
+    }
     c.fwhm = (c.right - c.left) * width;
     c.fwhm_lo = h->GetBinCenter(bLo + c.left);
     c.fwhm_hi = h->GetBinCenter(bLo + c.right);
 
-    double numerator = 0.0, denominatorWeight = 0.0;
+    double numerator = 0.0;
+    double denominatorWeight = 0.0;
     for (int i = c.left; i <= c.right; ++i)
     {
       const double x = h->GetBinCenter(bLo + i);
@@ -254,7 +309,7 @@ namespace sepd_direct_peak
   inline FFResult ff_extract(TH1 *h, double floorADC, double snipLo,
                              bool adaptiveSnipLo, const FFSnipConfig &config)
   {
-    FFResult r;
+    FFResult r{};
     r.mode = r.centroid = -1;
     r.signif = r.fwhm = r.sigcounts = 0;
     r.primary_mode = r.primary_centroid = -1;
@@ -279,7 +334,9 @@ namespace sepd_direct_peak
     const int b400 = h->FindBin(400.0);
     const double lowRangeCounts = h->Integral(b40, b400 - 1);
     if (lowRangeCounts > 0)
+    {
       r.low_adc_fraction = h->Integral(b40, b80 - 1) / lowRangeCounts;
+    }
 
     if (adaptiveSnipLo && snipLo <= 40.0 &&
         r.low_adc_fraction < FF_LOW_ADC_FRACTION_CUT && lowRangeCounts > 0)
@@ -301,7 +358,7 @@ namespace sepd_direct_peak
           }
         }
         turnOnSmooth[b - b40] = count > 0 ? sum / count : 0.0;
-        if (turnOnSmooth[b - b40] > maximum) maximum = turnOnSmooth[b - b40];
+        maximum = std::max(maximum, turnOnSmooth[b - b40]);
       }
       if (maximum > 0)
       {
@@ -317,11 +374,18 @@ namespace sepd_direct_peak
       }
     }
 
-    if (r.occ < 500) return r;
-    int bLo = h->FindBin(r.effective_snip_lo), b700 = h->FindBin(700.0), n = b700 - bLo + 1;
-    std::vector<double> orig(n), bg(n);
+    if (r.occ < 500)
+    {
+      return r;
+    }
+    int bLo = h->FindBin(r.effective_snip_lo);
+    int b700 = h->FindBin(700.0);
+    int n = b700 - bLo + 1;
+    std::vector<double> orig(n);
+    std::vector<double> bg(n);
     ff_snip_background(h, bLo, n, config, orig, bg);
-    std::vector<double> res(n), sm(n);
+    std::vector<double> res(n);
+    std::vector<double> sm(n);
     ff_residual_smooth(orig, bg, res, sm);
 
     FFCandidate primary = ff_primary_candidate(h, bLo, orig, sm, floorADC);
@@ -351,7 +415,12 @@ namespace sepd_direct_peak
         {
           valley = searchLo;
           for (int i = searchLo + 1; i <= searchHi; ++i)
-            if (rawSmooth[i] < rawSmooth[valley]) valley = i;
+          {
+            if (rawSmooth[i] < rawSmooth[valley])
+            {
+              valley = i;
+            }
+          }
         }
         if (valley >= 1)
         {
@@ -361,7 +430,8 @@ namespace sepd_direct_peak
                                                        static_cast<int>(std::lround(0.5 * valley))));
           lowConfig.smoothing = true;
           lowConfig.smooth_window = TSpectrum::kBackSmoothing15;
-          std::vector<double> lowOrig, lowBg;
+          std::vector<double> lowOrig;
+          std::vector<double> lowBg;
           ff_snip_background(h, bLo, n, lowConfig, lowOrig, lowBg);
           std::vector<double> hybridBg = bg;
           const double valleyX = h->GetBinCenter(bLo + valley);
@@ -372,7 +442,8 @@ namespace sepd_direct_peak
             const double raised = bg[i] + weight * std::max(0.0, lowBg[i] - bg[i]);
             hybridBg[i] = std::min(rawSmooth[i], raised);
           }
-          std::vector<double> hybridRes, hybridSm;
+          std::vector<double> hybridRes;
+          std::vector<double> hybridSm;
           ff_residual_smooth(orig, hybridBg, hybridRes, hybridSm);
           const FFCandidate hybridPrimary = ff_primary_candidate(h, bLo, orig, hybridSm, floorADC);
           const bool modeGuard = hybridPrimary.best >= 1 && hybridPrimary.significance >= 3.0 &&
@@ -397,7 +468,12 @@ namespace sepd_direct_peak
     }
 
     for (int i = 0; i < n; ++i)
-      if (res[i] > 0) r.sigcounts += res[i];
+    {
+      if (res[i] > 0)
+      {
+        r.sigcounts += res[i];
+      }
+    }
 
     r.bg = ff_background_histogram(h, bLo, bg);
     r.primary_mode = primary.mode;
@@ -448,11 +524,17 @@ namespace sepd_direct_peak
     }
 
     if (primary.significance < 3.0 || primary.amplitude <= 0.0)
+    {
       r.status = 2;
+    }
     else if (primary.mode < floorADC + 6.0)
+    {
       r.status = 1;
+    }
     else
+    {
       r.status = 0;
+    }
     return r;
   }
 
