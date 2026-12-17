@@ -20,15 +20,7 @@ pkginclude_HEADERS = \
   SEpdLangauMode.h \
   SEpdPeakFind.h
 
-ROOTDICTS = \
-  sepdmipfit_Dict.cc
-
-pcmdir = $(libdir)
-nobase_dist_pcm_DATA = \
-  sepdmipfit_Dict_rdict.pcm
-
 libsepdmipfit_la_SOURCES = \
-  $(ROOTDICTS) \
   SEpdMipFitter.cc
 
 libsepdmipfit_la_LDFLAGS = \
@@ -63,14 +55,5 @@ testexternals.cc:
 	echo "  return 0;" >> $@
 	echo "}" >> $@
 
-################################################
-# Rule for generating ROOT dictionary
-
-sepdmipfit_Dict.cc: SEpdMipFitter.h SEpdMipFitLinkDef.h
-	rootcint -f $@ $(DEFAULT_INCLUDES) $(AM_CPPFLAGS) $^
-
-#just to get the dependency
-sepdmipfit_Dict_rdict.pcm: sepdmipfit_Dict.cc ;
-
 clean-local:
-	rm -f *Dict* $(BUILT_SOURCES) *.pcm
+	rm -f $(BUILT_SOURCES)
