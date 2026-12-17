@@ -639,9 +639,9 @@ bool SEpdMipCalib::PassEventSelection(PHCompositeNode *topNode)
       return false;
     }
 
-    // centile is stored as a fraction (0.75 = 75%), the range is in percent
-    const float centralityPercent = 100.F * centrality;
-    if (centralityPercent < m_centralityMin || centralityPercent > m_centralityMax)
+    // centile is stored as a fraction, k/100.F; the range is in percent. Compare as fractions:
+    // 100 * (k/100.F) is not always exactly k in float (53 -> 52.999996), k/100.F is.
+    if (centrality < m_centralityMin / 100.F || centrality > m_centralityMax / 100.F)
     {
       m_centralityFailedEvents++;
       return false;
