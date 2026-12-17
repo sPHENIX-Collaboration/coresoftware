@@ -16,15 +16,7 @@ pkginclude_HEADERS = \
   SEpdMipCalib.h \
   SEpdMipEventSelect.h
 
-ROOTDICTS = \
-  sepdmipfill_Dict.cc
-
-pcmdir = $(libdir)
-nobase_dist_pcm_DATA = \
-  sepdmipfill_Dict_rdict.pcm
-
 libsepdmipfill_la_SOURCES = \
-  $(ROOTDICTS) \
   SEpdMipCalib.cc \
   SEpdMipEventSelect.cc
 
@@ -63,14 +55,5 @@ testexternals.cc:
 	echo "  return 0;" >> $@
 	echo "}" >> $@
 
-################################################
-# Rule for generating ROOT dictionary
-
-sepdmipfill_Dict.cc: SEpdMipCalib.h SEpdMipEventSelect.h SEpdMipFillLinkDef.h
-	rootcint -f $@ $(DEFAULT_INCLUDES) $(AM_CPPFLAGS) $^
-
-#just to get the dependency
-sepdmipfill_Dict_rdict.pcm: sepdmipfill_Dict.cc ;
-
 clean-local:
-	rm -f *Dict* $(BUILT_SOURCES) *.pcm
+	rm -f $(BUILT_SOURCES)
