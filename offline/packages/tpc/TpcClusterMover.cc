@@ -6,7 +6,6 @@
 
 #include "TpcClusterMover.h"
 
-#include <fun4all/Fun4AllReturnCodes.h>
 #include <trackbase/TpcDefs.h>
 #include <trackbase/TrackFitUtils.h>
 #include <trackbase/TrkrCluster.h>
@@ -154,17 +153,9 @@ TpcClusterMover::processTrack(
     TrkrDefs::cluskey cluskey = tpc_cluskey_vec[i];
     Acts::Vector3 global = tpc_global_vec[i];
         
-    // get target surface radius in global coordinates
+    // the cluster and its surface were already validated in the first loop
     auto* cluster = cluster_map->findCluster(cluskey);
-    if (!cluster)
-    {
-      continue;
-    }
-    auto surface = surfMaps.getSurface(cluskey, cluster);
-    if (!surface)
-    {
-      continue;
-    }
+    const Surface& surface = tpc_surface_vec[i];
 
     // Find the intersection of the helix fitted to the global cluster positions with
     // the surface associated with this cluster key
@@ -172,8 +163,8 @@ TpcClusterMover::processTrack(
     Acts::Vector3 global_new = global;
     TrkrDefs::subsurfkey new_subsurfkey = sskey;
     Surface new_surface = surface;
-    
-    bool ret = get_moved_position(cluskey, cluster, fitpars, global, global_new, new_subsurfkey, new_surface);
+
+    bool ret = get_moved_position(cluskey, surface, fitpars, global, global_new, new_subsurfkey, new_surface);
 
     // handle failures
     if (!ret)
@@ -186,29 +177,39 @@ TpcClusterMover::processTrack(
       continue;
     }
 
-    // sskey changed, check that the new assignment is stable 
-    if(new_subsurfkey != sskey)
+    // the moved position may belong to a different subsurface than the one used for the intersection
+    // if so, redo the intersection with the new surface so that the returned position lies on its plane
+    if (new_subsurfkey != sskey)
+    {
+      const TrkrDefs::subsurfkey first_subsurfkey = new_subsurfkey;
+      Acts::Vector3 global_new2 = global;
+      TrkrDefs::subsurfkey new_subsurfkey2 = new_subsurfkey;
+      Surface new_surface2 = new_surface;
+      if (get_moved_position(cluskey, new_surface, fitpars, global, global_new2, new_subsurfkey2, new_surface2))
       {
-	TrkrDefs::subsurfkey check_subsurfkey = new_subsurfkey;
-	TrkrDefs::hitsetkey hkey = TrkrDefs::getHitSetKeyFromClusKey(cluskey);
-	auto check_surf = _tGeometry->get_tpc_surface_from_coords(hkey, global_new, check_subsurfkey);
-	if(check_subsurfkey != new_subsurfkey)
-	  {
-	    std::cout << "Warning - subsurface key check is inconsistent: original sskey " << sskey
-		      << " new_sskey " << new_subsurfkey
-		      << " check_sskey " << check_subsurfkey << std::endl;
-	  }
+        if (new_subsurfkey2 != first_subsurfkey && _verbosity > 0)
+        {
+          std::cout << PHWHERE << " Warning - subsurface key not stable: original sskey " << sskey
+                    << " first pass " << first_subsurfkey
+                    << " second pass " << new_subsurfkey2 << std::endl;
+        }
+        global_new = global_new2;
+        new_subsurfkey = new_subsurfkey2;
+        new_surface = new_surface2;
       }
+      else if (_verbosity > 1)
+      {
+        std::cout << PHWHERE << " Warning - second pass on new subsurface failed, keep first pass result" << std::endl;
+      }
+    }
 
     global_moved.emplace_back(cluskey, std::make_pair(new_surface, global_new));    
   }
   return global_moved;
 }
 
-bool TpcClusterMover::get_moved_position(TrkrDefs::cluskey cluskey, TrkrCluster* cluster, std::vector<float>& fitpars, Acts::Vector3& global, Acts::Vector3& global_new, TrkrDefs::subsurfkey& new_subsurfkey, Surface& new_surface) const
+bool TpcClusterMover::get_moved_position(TrkrDefs::cluskey cluskey, const Surface& surface, std::vector<float>& fitpars, Acts::Vector3& global, Acts::Vector3& global_new, TrkrDefs::subsurfkey& new_subsurfkey, Surface& new_surface) const
 {
-  const auto& surfMaps = _tGeometry->maps();
-  auto surface = surfMaps.getSurface(cluskey, cluster);
   if (!surface)
   {
     return false;
@@ -216,26 +217,16 @@ bool TpcClusterMover::get_moved_position(TrkrDefs::cluskey cluskey, TrkrCluster*
 
   const Acts::Vector3 surf_intercept = TrackFitUtils::get_helix_surface_intersection(surface, fitpars, global, _tGeometry);
 
-  // get circle position at cluster radius
-  double cluster_radius = sqrt(global[0] * global[0] + global[1] * global[1]);
-  double R = fitpars[0];
-  double X0 = fitpars[1];
-  double Y0 = fitpars[2];
-  double x_start = 0.0;
-  double y_start = 0.0;
-  int ret = get_circle_circle_intersection(cluster_radius, R, X0, Y0, global[0], global[1], x_start, y_start);
-  if (ret == Fun4AllReturnCodes::ABORTEVENT)
+  // start point on the helix: the PCA of the helix to the cluster
+  // this is the same point the tangent line used for surf_intercept passes through,
+  // so the displacement below is purely along the helix (local straight line approximation)
+  const Acts::Vector3 start_point = TrackFitUtils::get_helix_pca(fitpars, global);
+  if (!start_point.allFinite() || !surf_intercept.allFinite())
   {
     return false;  // skip to next cluster
   }
-  // z projection is unique
-  double A = fitpars[3];
-  double B = fitpars[4];
-  double z_start = B + A * cluster_radius;
 
-  Acts::Vector3 start_point(x_start, y_start, z_start);
-
-  // calculate dx, dy, dz along circle trajectory from cluster radius to surface radius
+  // calculate dx, dy, dz along the helix from the PCA to the surface
   double xnew = global[0] - (start_point.x() - surf_intercept.x());
   double ynew = global[1] - (start_point.y() - surf_intercept.y());
   double znew = global[2] - (start_point.z() - surf_intercept.z());
@@ -246,39 +237,15 @@ bool TpcClusterMover::get_moved_position(TrkrDefs::cluskey cluskey, TrkrCluster*
 
   // get the new subsurface key, moved global position, and return them, along with the surface 
   TrkrDefs::hitsetkey hkey = TrkrDefs::getHitSetKeyFromClusKey(cluskey);
-  new_surface = _tGeometry->get_tpc_surface_from_coords(hkey, global_new, new_subsurfkey);
+  TrkrDefs::subsurfkey found_subsurfkey = new_subsurfkey;
+  Surface found_surface = _tGeometry->get_tpc_surface_from_coords(hkey, global_new, found_subsurfkey);
+  if (!found_surface)
+  {
+    // no subsurface found for the moved position, let the caller fall back to the input position
+    return false;
+  }
+  new_subsurfkey = found_subsurfkey;
+  new_surface = found_surface;
 
   return true;
-}
-
-int TpcClusterMover::get_circle_circle_intersection(double target_radius, double R, double X0, double Y0, double xclus, double yclus, double& x, double& y) const
-{
-  // finds the intersection of the fitted circle with the cylinder having radius = target_radius
-  const auto [xplus, yplus, xminus, yminus] = TrackFitUtils::circle_circle_intersection(target_radius, R, X0, Y0);
-
-  // We only need to check xplus for failure, skip this TPC cluster in that case
-  if (std::isnan(xplus))
-  {
-    {
-      if (_verbosity > 1)
-      {
-        std::cout << " circle/circle intersection calculation failed, skip this cluster" << std::endl;
-        std::cout << " target_radius " << target_radius << " fitted R " << R << " fitted X0 " << X0 << " fitted Y0 " << Y0 << std::endl;
-      }
-    }
-    return Fun4AllReturnCodes::ABORTEVENT;  // skip to next cluster
-  }
-
-  // we can figure out which solution is correct based on the cluster position in the TPC
-  if (fabs(xclus - xplus) < 5.0 && fabs(yclus - yplus) < 5.0)  // 5 cm, large and arbitrary
-  {
-    x = xplus;
-    y = yplus;
-  }
-  else
-  {
-    x = xminus;
-    y = yminus;
-  }
-  return Fun4AllReturnCodes::EVENT_OK;
 }
