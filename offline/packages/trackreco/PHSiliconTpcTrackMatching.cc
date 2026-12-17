@@ -835,8 +835,8 @@ std::vector<short int>  PHSiliconTpcTrackMatching::getBestCrossing(unsigned int 
     }
   else 
     {
-      short int inttdiff = intt_crossing - geom_crossing;
-      short int tpcdiff = tpc_crossing - geom_crossing;
+      const int inttdiff = intt_crossing - geom_crossing;
+      const int tpcdiff = tpc_crossing - geom_crossing;
       if( std::abs(inttdiff) < _max_crossing_diff || std::abs(tpcdiff) < _max_crossing_diff )
 	{
 	  crossing = ( std::abs(inttdiff) < std::abs(tpcdiff) ) ? (intt_crossing) : (tpc_crossing);
