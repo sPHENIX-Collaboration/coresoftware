@@ -85,6 +85,14 @@ class KFParticle_candidateSelection
   std::tuple<KFParticle, bool> getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle &vertex,
                                               bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode);
 
+  /// The part of getCombination that does not depend on the primary vertex: the mother built from the daughters and its mass, pT,
+  /// charge, vertex volume and bunch crossing selection. A caller with several PVs can build it once and then call passesVertexConstraint for each PV
+  std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode);
+
+  /// The part of getCombination that depends on the primary vertex: the track-vertex bunch crossing match and the PV constraint selection.
+  /// True without checks unless the decay is constrained to the PV and the candidate is not an intermediate
+  bool passesVertexConstraint(const KFParticle &candidate, KFParticle vDaughters[], int nTracks, const KFParticle &vertex, bool isIntermediate) const;
+
   /// Loads the dE/dx bands for the PID cut; false if the file can't be opened or a band is missing
   bool init_dEdx_fits();
 
@@ -102,13 +110,22 @@ class KFParticle_candidateSelection
                                             const std::vector<std::vector<int>> &goodTracksThatMeet,
                                             int nRequiredTracks, unsigned int nProngs, const std::vector<KFParticle> &primaryVertices) const;
 
-  std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode);
-
   bool constrainToVertex(const KFParticle &particle, const KFParticle &vertex) const;
 
   double get_dEdx_fitValue(float momentum, int PID) const;
 
   bool checkTrackAndVertexMatch(KFParticle vDaughters[], int nTracks, const KFParticle &vertex) const;
+
+  /// The bunch crossing of a primary vertex as found in the DST vertex maps. It depends only on the vertex and the event, so it is looked up once per event
+  struct VertexCrossing
+  {
+    bool valid{false};  // false: the vertex has no entry in the maps, so no track can match it
+    int crossing{0};
+  };
+  VertexCrossing findVertexCrossing(const KFParticle &vertex) const;
+
+  /// True if every crossing in the list is the crossing of the vertex (see checkTrackAndVertexMatch)
+  bool crossingsMatchVertex(const std::vector<int> &crossings, const KFParticle &vertex) const;
 
   std::vector<int> getParticleCrossings(const KFParticle &particle) const;
 
@@ -121,6 +138,7 @@ class KFParticle_candidateSelection
   EventNodes m_nodes;
   std::map<int, std::vector<int>> m_intermediate_crossings;  // each accepted intermediate (ids -2, -3, ...): its daughters' crossings
   int m_next_intermediate_id{-2};
+  mutable std::map<std::tuple<int, float, float, float>, VertexCrossing> m_vertexCrossingCache;  // by (id, x, y, z) of the PV, emptied by startEvent
 
   // dE/dx fit bands, loaded by init_dEdx_fits (usePID)
   TF1 *f_pion_plus{nullptr};
