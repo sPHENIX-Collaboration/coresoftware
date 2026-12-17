@@ -129,7 +129,7 @@ class SEpdMipFitter : public SubsysReco
   void SetMinTotalEntries(int entries) { m_minTotalEntries = entries; }
 
   void FitAllChannels();
-  void GenerateCDBFile();
+  bool GenerateCDBFile();  // false if a payload file was not written correctly
   void GenerateFitOverlayPlots();
   void GenerateQASummaryPDF();
 

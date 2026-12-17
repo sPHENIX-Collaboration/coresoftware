@@ -30,6 +30,7 @@
 #include <TMath.h>
 #include <TPaveText.h>
 #include <TStyle.h>
+#include <TSystem.h>
 #include <TTree.h>
 
 #include <algorithm>
@@ -42,6 +43,24 @@
 #include <sstream>
 #include <utility>
 #include <vector>
+
+namespace
+{
+  // the directory of a payload file exists and is writable (CDBTTree::WriteCDBTTree does not check)
+  bool sepd_dir_writable(const std::string &file)
+  {
+    const TString dir = gSystem->GetDirName(file.c_str());
+    return !gSystem->AccessPathName(dir, kWritePermission);
+  }
+  // a written payload file can be opened and has content
+  bool sepd_payload_ok(const std::string &file)
+  {
+    TFile *f = TFile::Open(file.c_str(), "READ");
+    const bool ok = f && !f->IsZombie() && f->GetNkeys() > 0;
+    delete f;
+    return ok;
+  }
+}  // namespace
 
 SEpdMipFitter::SEpdMipFitter(const std::string &name)
   : SubsysReco(name)
@@ -73,6 +92,16 @@ SEpdMipFitter::~SEpdMipFitter()
 
 int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
 {
+  // fail now rather than after the fit, and before any file is created: payload directories must exist and be writable
+  for (const std::string &f : {m_cdbFileName, m_badChannelFileName})
+  {
+    if (!f.empty() && !sepd_dir_writable(f))
+    {
+      std::cout << PHWHERE << "ERROR: Cannot write payload " << f << " (directory missing or not writable)" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+  }
+
   std::cout << "SEpdMipFitter::Init - Opening input file " << m_inputFileName << std::endl;
 
   m_inputFile = new TFile(m_inputFileName.c_str(), "READ");
@@ -259,7 +288,7 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
   GenerateFitOverlayPlots();
 
   std::cout << "SEpdMipFitter::End - Generating CDB file" << std::endl;
-  GenerateCDBFile();
+  const bool payloadOk = GenerateCDBFile();
 
   // QA check: enough channels have a constant, from the fit or recovered by the k fallback
   // (m_calib_source 0 or 1, set in GenerateCDBFile)
@@ -314,7 +343,7 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
     m_outputFile->Close();
   }
 
-  return m_qaPass ? Fun4AllReturnCodes::EVENT_OK : Fun4AllReturnCodes::ABORTRUN;
+  return (m_qaPass && payloadOk) ? Fun4AllReturnCodes::EVENT_OK : Fun4AllReturnCodes::ABORTRUN;
 }
 
 void SEpdMipFitter::FitAllChannels()
@@ -455,6 +484,11 @@ void SEpdMipFitter::FitAllChannels()
   // (rreed1 2026-11-05: split into fit -> optional ring check + retry -> tree fill; with the ring check
   //  off the results and the tree are the same as before)
   m_hists.assign(m_nChannels, nullptr);
+  // channels not processed (test mode) must not count as fitted: KF_NOT_RUN -> no constant in GenerateCDBFile
+  for (int ich = 0; ich < m_nChannels; ich++)
+  {
+    m_kf_code[ich] = KF_NOT_RUN;
+  }
   for (size_t idx = 0; idx < channelsToProcess.size(); idx++)
   {
     int ich = channelsToProcess[idx];
@@ -871,20 +905,24 @@ void SEpdMipFitter::RingCheckAndRetry()
 
 namespace
 {
-  // counts with A > cut (linear inside the bin of the cut), overflow included
+  // counts with A > cut (linear inside the bin of the cut, any bin width), overflow included
   double sepd_above(TH1 *h, double cut)
   {
     const int b = h->FindBin(cut);
-    return h->Integral(b + 1, h->GetNbinsX() + 1) + h->GetBinContent(b) * (h->GetXaxis()->GetBinUpEdge(b) - cut);
+    const double frac = (h->GetXaxis()->GetBinUpEdge(b) - cut) / h->GetBinWidth(b);
+    return h->Integral(b + 1, h->GetNbinsX() + 1) + h->GetBinContent(b) * frac;
   }
-  // T with N(A > T) = n (linear inside the bin); -1 if h has fewer than n
+  // T with N(A > T) = n (linear inside the bin); -1 if h has fewer than n, or if T would be in the overflow
   double sepd_level(TH1 *h, double n)
   {
-    double sum = h->GetBinContent(h->GetNbinsX() + 1);
-    for (int b = h->GetNbinsX(); b >= 1; b--)
+    const int nb = h->GetNbinsX();
+    double sum = h->GetBinContent(nb + 1);
+    if (sum > n) return -1;                                // more than n entries in the overflow alone
+    if (sum == n) return h->GetXaxis()->GetBinUpEdge(nb);  // exactly at the upper edge
+    for (int b = nb; b >= 1; b--)
     {
       const double c = h->GetBinContent(b);
-      if (sum + c >= n) return h->GetXaxis()->GetBinUpEdge(b) - (n - sum) / c * h->GetBinWidth(b);
+      if (c > 0 && sum + c >= n) return h->GetXaxis()->GetBinUpEdge(b) - (n - sum) / c * h->GetBinWidth(b);
       sum += c;
     }
     return -1;
@@ -1223,8 +1261,9 @@ bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
   return true;
 }
 
-void SEpdMipFitter::GenerateCDBFile()
+bool SEpdMipFitter::GenerateCDBFile()
 {
+  bool writeOk = true;
   CDBTTree *cdbttree = new CDBTTree(m_cdbFileName);
 
   int nGoodChannels = 0;
@@ -1253,8 +1292,16 @@ void SEpdMipFitter::GenerateCDBFile()
     cdbttree->Commit();
     cdbttree->WriteCDBTTree();
     delete cdbttree;
-    std::cout << "CDB file written: " << m_cdbFileName << " (fit " << nGoodChannels << ", k fallback " << nRec
-              << ", no constant " << nDeadChannels << ")" << std::endl;
+    if (sepd_payload_ok(m_cdbFileName))
+    {
+      std::cout << "CDB file written: " << m_cdbFileName << " (fit " << nGoodChannels << ", k fallback " << nRec
+                << ", no constant " << nDeadChannels << ")" << std::endl;
+    }
+    else
+    {
+      std::cout << PHWHERE << "ERROR: CDB file " << m_cdbFileName << " was not written correctly" << std::endl;
+      writeOk = false;
+    }
 
     if (!m_badChannelFileName.empty())
     {
@@ -1267,9 +1314,17 @@ void SEpdMipFitter::GenerateCDBFile()
       }
       bad.Commit();
       bad.WriteCDBTTree();
-      std::cout << "Bad channel file written: " << m_badChannelFileName << std::endl;
+      if (sepd_payload_ok(m_badChannelFileName))
+      {
+        std::cout << "Bad channel file written: " << m_badChannelFileName << std::endl;
+      }
+      else
+      {
+        std::cout << PHWHERE << "ERROR: bad channel file " << m_badChannelFileName << " was not written correctly" << std::endl;
+        writeOk = false;
+      }
     }
-    return;
+    return writeOk;
   }
 
   for (int ich = 0; ich < m_nChannels; ich++)
@@ -1292,12 +1347,17 @@ void SEpdMipFitter::GenerateCDBFile()
 
   cdbttree->Commit();
   cdbttree->WriteCDBTTree();
+  delete cdbttree;
 
+  if (!sepd_payload_ok(m_cdbFileName))
+  {
+    std::cout << PHWHERE << "ERROR: CDB file " << m_cdbFileName << " was not written correctly" << std::endl;
+    return false;
+  }
   std::cout << "CDB file written: " << m_cdbFileName << std::endl;
   std::cout << "Good channels: " << nGoodChannels
             << ", no constant: " << nDeadChannels << std::endl;
-
-  delete cdbttree;
+  return writeOk;
 }
 
 void SEpdMipFitter::GenerateQASummaryPDF()
@@ -1470,7 +1530,8 @@ void SEpdMipFitter::GenerateQASummaryPDF()
     int arm = TowerInfoDefs::get_epd_arm(wkey);
     int sector = TowerInfoDefs::get_epd_sector(wkey);
     int tile = wkey & 0x1F;
-    int odd = (tile + 1) % 2;
+    // azimuth bin from the detector mapping (the north arm is flipped, so not 2*sector + odd/even tile)
+    int phibin = static_cast<int>(TowerInfoDefs::get_epd_phibin(wkey));
 
     double srcVal = m_calib_source[ich] + 1;
     double mpvVal = m_calib_value[ich];
@@ -1484,8 +1545,8 @@ void SEpdMipFitter::GenerateQASummaryPDF()
       }
       else
       {
-        h_src_S->SetBinContent(sector * 2 + 1 + odd, (tile + 1) / 2 + 1, srcVal);
-        h_val_S->SetBinContent(sector * 2 + 1 + odd, (tile + 1) / 2 + 1, mpvVal);
+        h_src_S->SetBinContent(phibin + 1, (tile + 1) / 2 + 1, srcVal);
+        h_val_S->SetBinContent(phibin + 1, (tile + 1) / 2 + 1, mpvVal);
       }
     }
     else
@@ -1497,8 +1558,8 @@ void SEpdMipFitter::GenerateQASummaryPDF()
       }
       else
       {
-        h_src_N->SetBinContent(sector * 2 + 1 + odd, (tile + 1) / 2 + 1, srcVal);
-        h_val_N->SetBinContent(sector * 2 + 1 + odd, (tile + 1) / 2 + 1, mpvVal);
+        h_src_N->SetBinContent(phibin + 1, (tile + 1) / 2 + 1, srcVal);
+        h_val_N->SetBinContent(phibin + 1, (tile + 1) / 2 + 1, mpvVal);
       }
     }
   }
