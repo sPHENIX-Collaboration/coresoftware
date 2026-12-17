@@ -73,6 +73,10 @@ class TrackDcaAnalysis : public SubsysReco
   float m_pt{0};
   float m_eta{0};
   float m_phi{0};
+  int m_nmvtx{0};
+  int m_nintt{0};
+  int m_ntpc{0};
+  int m_vtx_ntracks{0};  // number of tracks associated with the vertex
 };
 
 #endif  // TRACKINGDIAGNOSTICS_TRACKDCAANALYSIS_H

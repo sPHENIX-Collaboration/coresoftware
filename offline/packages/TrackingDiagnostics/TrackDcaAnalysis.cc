@@ -67,6 +67,10 @@ int TrackDcaAnalysis::InitRun(PHCompositeNode *topNode)
   m_tree->Branch("pt", &m_pt, "pt/F");
   m_tree->Branch("eta", &m_eta, "eta/F");
   m_tree->Branch("phi", &m_phi, "phi/F");
+  m_tree->Branch("nmvtx", &m_nmvtx, "nmvtx/I");
+  m_tree->Branch("nintt", &m_nintt, "nintt/I");
+  m_tree->Branch("ntpc", &m_ntpc, "ntpc/I");
+  m_tree->Branch("vtx_ntracks", &m_vtx_ntracks, "vtx_ntracks/I");
 
   std::cout << PHWHERE << " track map " << m_track_map_name
             << ", vertex map " << m_vertex_map_name
@@ -199,11 +203,15 @@ int TrackDcaAnalysis::process_event(PHCompositeNode * /*topNode*/)
     m_pt = track->get_pt();
     m_eta = track->get_eta();
     m_phi = track->get_phi();
+    m_nmvtx = nmvtx;
+    m_nintt = nintt;
+    m_ntpc = ntpc;
+    m_vtx_ntracks = vertex->size_tracks();
     m_tree->Fill();
 
     if (Verbosity() > 1)
     {
-      std::cout << " track " << key << " nmvtx " << nmvtx << " nintt " << nintt << " ntpc " << ntpc
+      std::cout << " track " << key << " nmvtx " << nmvtx << " nintt " << nintt << " ntpc " << ntpc << " vtx_ntracks " << m_vtx_ntracks
                 << " quality " << m_quality << " pt " << m_pt
                 << " dca_xy " << m_dca_xy << " +/- " << m_dca_xy_err
                 << " dca_z " << m_dca_z << " +/- " << m_dca_z_err << std::endl;
