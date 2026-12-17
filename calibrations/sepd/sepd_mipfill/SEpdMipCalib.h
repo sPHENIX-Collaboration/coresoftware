@@ -22,9 +22,11 @@ class SEpdMipCalib : public SubsysReco
  public:
   explicit SEpdMipCalib(const std::string &name = "SEpdMipCalib");
   ~SEpdMipCalib() override;
-  // owns the output TFile: no copies
+  // owns the output TFile: no copies or moves
   SEpdMipCalib(const SEpdMipCalib &) = delete;
   SEpdMipCalib &operator=(const SEpdMipCalib &) = delete;
+  SEpdMipCalib(SEpdMipCalib &&) = delete;
+  SEpdMipCalib &operator=(SEpdMipCalib &&) = delete;
 
   int Init(PHCompositeNode *topNode) override;
   int InitRun(PHCompositeNode *topNode) override;

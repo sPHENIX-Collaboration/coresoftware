@@ -47,10 +47,7 @@ SEpdMipCalib::SEpdMipCalib(const std::string &name)
 
 SEpdMipCalib::~SEpdMipCalib()
 {
-  if (m_outputFile)
-  {
-    delete m_outputFile;
-  }
+  delete m_outputFile;
 }
 
 int SEpdMipCalib::Init(PHCompositeNode * /*topNode*/)
@@ -69,9 +66,10 @@ int SEpdMipCalib::Init(PHCompositeNode * /*topNode*/)
     unsigned int key = TowerInfoDefs::encode_epd(ich);
     int arm = TowerInfoDefs::get_epd_arm(key);
     int sector = TowerInfoDefs::get_epd_sector(key);
-    int tile = key & 0x1F;
+    int tile = key & 0x1FU;
 
-    std::stringstream name, title;
+    std::stringstream name;
+    std::stringstream title;
     name << "h_tile_arm" << arm << "_sec" << sector << "_tile" << tile;
     title << "MIP Spectrum Arm " << arm << " Sector " << sector << " Tile " << tile;
 
@@ -188,7 +186,7 @@ int SEpdMipCalib::process_event(PHCompositeNode *topNode)
         bool anyBitFired = false;
         for (int bit = 0; bit < 64; bit++)
         {
-          if (triggerVector & (1ULL << bit))
+          if (triggerVector & (1ULL << static_cast<unsigned int>(bit)))
           {
             std::cout << bit << " ";
             anyBitFired = true;
@@ -203,7 +201,7 @@ int SEpdMipCalib::process_event(PHCompositeNode *topNode)
 
       for (int bit = 0; bit < 64; bit++)
       {
-        if (triggerVector & (1ULL << bit))
+        if (triggerVector & (1ULL << static_cast<unsigned int>(bit)))
         {
           h_trigger_bits->Fill(bit);
         }
@@ -228,10 +226,16 @@ int SEpdMipCalib::process_event(PHCompositeNode *topNode)
     for (unsigned int ich = 0; ich < ntowers && ich < m_nChannels; ich++)
     {
       TowerInfo *tower = m_towerContainer->get_tower_at_channel(ich);
-      if (!tower) continue;
+      if (!tower)
+      {
+        continue;
+      }
 
       float energy = tower->get_energy();
-      if (energy < m_minEnergyCut || energy > m_maxEnergyCut) continue;
+      if (energy < m_minEnergyCut || energy > m_maxEnergyCut)
+      {
+        continue;
+      }
 
       h_energy_vs_centrality_all->Fill(centrality, energy);
     }
@@ -304,7 +308,7 @@ int SEpdMipCalib::process_event(PHCompositeNode *topNode)
     unsigned int occ_key = TowerInfoDefs::encode_epd(ich);
     int arm = TowerInfoDefs::get_epd_arm(occ_key);
     int sector = TowerInfoDefs::get_epd_sector(occ_key);
-    int tile = occ_key & 0x1F;
+    int tile = occ_key & 0x1FU;
     int sector_map = sector + (arm == 1 ? 12 : 0);
     h_occupancy_map->Fill(sector_map, tile);
 
@@ -337,7 +341,10 @@ int SEpdMipCalib::End(PHCompositeNode * /*topNode*/)
               << " (bits:";
     for (int b = 0; b < 64; ++b)
     {
-      if (m_triggerMask & (1ULL << b)) std::cout << " " << b;
+      if (m_triggerMask & (1ULL << static_cast<unsigned int>(b)))
+      {
+        std::cout << " " << b;
+      }
     }
     std::cout << ")" << std::endl;
     std::cout << "  Triggered events: " << m_triggeredEvents << std::endl;
@@ -398,17 +405,26 @@ int SEpdMipCalib::End(PHCompositeNode * /*topNode*/)
       h_zs_accounting->Write();
     }
 
-    for (int ich = 0; ich < m_nChannels; ich++)
+    for (TH1F *h : h_tile_adc)
     {
-      if (h_tile_adc[ich])
+      if (h)
       {
-        h_tile_adc[ich]->Write();
+        h->Write();
       }
     }
 
-    if (h_mip_aggregate) h_mip_aggregate->Write();
-    if (h_energy_vs_channel) h_energy_vs_channel->Write();
-    if (h_occupancy_map) h_occupancy_map->Write();
+    if (h_mip_aggregate)
+    {
+      h_mip_aggregate->Write();
+    }
+    if (h_energy_vs_channel)
+    {
+      h_energy_vs_channel->Write();
+    }
+    if (h_occupancy_map)
+    {
+      h_occupancy_map->Write();
+    }
 
     if (h_energy_vs_centrality)
     {
@@ -426,9 +442,18 @@ int SEpdMipCalib::End(PHCompositeNode * /*topNode*/)
       h_energy_vs_centrality_all->Write();
     }
 
-    if (h_vertex_z) h_vertex_z->Write();
-    if (h_nhits_per_event) h_nhits_per_event->Write();
-    if (h_hits_north_vs_south) h_hits_north_vs_south->Write();
+    if (h_vertex_z)
+    {
+      h_vertex_z->Write();
+    }
+    if (h_nhits_per_event)
+    {
+      h_nhits_per_event->Write();
+    }
+    if (h_hits_north_vs_south)
+    {
+      h_hits_north_vs_south->Write();
+    }
 
     if (h_trigger_bits)
     {
@@ -439,7 +464,7 @@ int SEpdMipCalib::End(PHCompositeNode * /*topNode*/)
         double count = h_trigger_bits->GetBinContent(bit + 1);
         if (count > 0)
         {
-          bit_counts.push_back({bit, count});
+          bit_counts.emplace_back(bit, count);
         }
       }
       std::sort(bit_counts.begin(), bit_counts.end(),
@@ -448,7 +473,10 @@ int SEpdMipCalib::End(PHCompositeNode * /*topNode*/)
       int printed = 0;
       for (const auto &bc : bit_counts)
       {
-        if (printed >= 10) break;
+        if (printed >= 10)
+        {
+          break;
+        }
         std::cout << "  Bit " << bc.first << ": " << bc.second << " events" << std::endl;
         printed++;
       }
@@ -480,7 +508,7 @@ void SEpdMipCalib::SetTriggerSelection(int triggerBit)
   {
     m_requireTrigger = true;
     m_triggerBit = triggerBit;
-    m_triggerMask = 1ULL << triggerBit;
+    m_triggerMask = 1ULL << static_cast<unsigned int>(triggerBit);
     std::cout << "SEpdMipCalib: Trigger selection enabled for bit " << triggerBit << std::endl;
   }
   else
@@ -511,7 +539,7 @@ void SEpdMipCalib::SetTriggerSelection(const std::vector<int> &triggerBits)
       std::cout << " [invalid:" << bit << "]";
       continue;
     }
-    m_triggerMask |= (1ULL << bit);
+    m_triggerMask |= (1ULL << static_cast<unsigned int>(bit));
     std::cout << " " << bit;
   }
   m_triggerBit = triggerBits.front();

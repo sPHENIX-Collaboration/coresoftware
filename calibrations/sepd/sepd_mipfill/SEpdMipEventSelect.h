@@ -27,9 +27,11 @@ class SEpdMipEventSelect : public SubsysReco
  public:
   explicit SEpdMipEventSelect(const std::string &name = "SEpdMipEventSelect");
   ~SEpdMipEventSelect() override;
-  // owns its histograms: no copies
+  // owns its histograms: no copies or moves
   SEpdMipEventSelect(const SEpdMipEventSelect &) = delete;
   SEpdMipEventSelect &operator=(const SEpdMipEventSelect &) = delete;
+  SEpdMipEventSelect(SEpdMipEventSelect &&) = delete;
+  SEpdMipEventSelect &operator=(SEpdMipEventSelect &&) = delete;
 
   int Init(PHCompositeNode *topNode) override;
   int process_event(PHCompositeNode *topNode) override;
