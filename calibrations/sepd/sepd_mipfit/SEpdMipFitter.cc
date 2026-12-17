@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <iomanip>
@@ -47,11 +48,30 @@
 
 namespace
 {
-  // the directory of a payload file exists and is writable (CDBTTree::WriteCDBTTree does not check)
-  bool sepd_dir_writable(const std::string &file)
+  // a payload file can be (re)created: its directory exists and is writable, and an existing file is writable
+  // (CDBTTree::WriteCDBTTree does not check whether TFile::Open succeeded)
+  bool sepd_payload_writable(const std::string &file)
   {
     const TString dir = gSystem->GetDirName(file.c_str());
-    return !gSystem->AccessPathName(dir, kWritePermission);
+    if (gSystem->AccessPathName(dir, kWritePermission))
+    {
+      return false;
+    }
+    return gSystem->AccessPathName(file.c_str(), kFileExists) || !gSystem->AccessPathName(file.c_str(), kWritePermission);
+  }
+  // remove an old payload before writing, so the check afterwards cannot pass on a file from an earlier job
+  bool sepd_remove_old_payload(const std::string &file)
+  {
+    return gSystem->AccessPathName(file.c_str(), kFileExists) || gSystem->Unlink(file.c_str()) == 0;
+  }
+  // two payload names refer to the same file (e.g. calib.root and ./calib.root)
+  bool sepd_same_file(const std::string &a, const std::string &b)
+  {
+    std::error_code ec1;
+    std::error_code ec2;
+    const auto pa = std::filesystem::weakly_canonical(std::filesystem::absolute(a, ec1), ec1);
+    const auto pb = std::filesystem::weakly_canonical(std::filesystem::absolute(b, ec2), ec2);
+    return ec1 || ec2 || pa == pb;  // unresolvable paths are treated as the same (rejected)
   }
   // a written payload file can be opened and has content
   bool sepd_payload_ok(const std::string &file)
@@ -88,14 +108,20 @@ SEpdMipFitter::~SEpdMipFitter()
 
 int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
 {
-  // fail now rather than after the fit, and before any file is created: payload directories must exist and be writable
+  // fail now rather than after the fit, and before any file is created: payloads must be writable and distinct
   for (const std::string &f : {m_cdbFileName, m_badChannelFileName})
   {
-    if (!f.empty() && !sepd_dir_writable(f))
+    if (!f.empty() && !sepd_payload_writable(f))
     {
-      std::cout << PHWHERE << "ERROR: Cannot write payload " << f << " (directory missing or not writable)" << std::endl;
+      std::cout << PHWHERE << "ERROR: Cannot write payload " << f << " (directory missing or not writable, or file not writable)" << std::endl;
       return Fun4AllReturnCodes::ABORTRUN;
     }
+  }
+  if (!m_cdbFileName.empty() && !m_badChannelFileName.empty() && sepd_same_file(m_cdbFileName, m_badChannelFileName))
+  {
+    std::cout << PHWHERE << "ERROR: calibration payload and bad channel payload are the same file: " << m_cdbFileName
+              << " / " << m_badChannelFileName << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
   std::cout << "SEpdMipFitter::Init - Opening input file " << m_inputFileName << std::endl;
@@ -1015,10 +1041,15 @@ void SEpdMipFitter::RingCheckAndRetry()
 
 namespace
 {
-  // counts with A > cut (linear inside the bin of the cut, any bin width), overflow included
+  // counts with A > cut (linear inside the bin of the cut, any bin width), overflow included;
+  // -1 if the cut is in the underflow or overflow (no bin edges to interpolate in)
   double sepd_above(TH1 *h, double cut)
   {
     const int b = h->FindBin(cut);
+    if (b < 1 || b > h->GetNbinsX())
+    {
+      return -1;
+    }
     const double frac = (h->GetXaxis()->GetBinUpEdge(b) - cut) / h->GetBinWidth(b);
     return h->Integral(b + 1, h->GetNbinsX() + 1) + h->GetBinContent(b) * frac;
   }
@@ -1087,7 +1118,8 @@ void SEpdMipFitter::KFallback()
       {
         const int p = ((phi + sgn * d) % nphi + nphi) % nphi;
         auto it = at.find({arm, ring, p});
-        if (it != at.end() && it->second != ich && isRef(it->second))
+        // each tile once: with large nside in ring 0, +d and -d can reach the same tile
+        if (it != at.end() && it->second != ich && isRef(it->second) && std::find(refs.begin(), refs.end(), it->second) == refs.end())
         {
           refs.push_back(it->second);
         }
@@ -1099,9 +1131,18 @@ void SEpdMipFitter::KFallback()
     std::string refText;
     if (h && !refs.empty())
     {
-      const double cu = sepd_above(h, m_kfCut) >= m_kfMinCounts ? m_kfCut : m_kfCutLow;
+      // high cut if it has enough counts, else the low cut; a cut outside the regular bins is unavailable
+      double cu = -1;
+      if (sepd_above(h, m_kfCut) >= m_kfMinCounts)
+      {
+        cu = m_kfCut;
+      }
+      else if (sepd_above(h, m_kfCutLow) >= 0)
+      {
+        cu = m_kfCutLow;
+      }
       m_kf_cut[ich] = cu;
-      const double nt = sepd_above(h, cu);
+      const double nt = cu > 0 ? sepd_above(h, cu) : -1;
       for (int r : refs)
       {
         const double T = nt > 0 ? sepd_level(m_hists[r], nt) : -1;
@@ -1137,9 +1178,14 @@ void SEpdMipFitter::KFallback()
       nref.reserve(refs.size());
       for (int r : refs)
       {
-        nref.push_back(sepd_above(m_hists[r], m_kfDeadCut));
+        const double nr = sepd_above(m_hists[r], m_kfDeadCut);
+        if (nr >= 0)
+        {
+          nref.push_back(nr);
+        }
       }
-      if (!nref.empty() && sepd_above(h, m_kfDeadCut) < m_kfDeadFrac * sepd_median(nref))
+      const double nself = sepd_above(h, m_kfDeadCut);
+      if (!nref.empty() && nself >= 0 && nself < m_kfDeadFrac * sepd_median(nref))
       {
         code = KF_DEAD;
       }
@@ -1419,6 +1465,11 @@ bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
 bool SEpdMipFitter::GenerateCDBFile()
 {
   bool writeOk = true;
+  if (!sepd_remove_old_payload(m_cdbFileName))
+  {
+    std::cout << PHWHERE << "ERROR: Cannot remove old CDB file " << m_cdbFileName << std::endl;
+    return false;
+  }
   CDBTTree *cdbttree = new CDBTTree(m_cdbFileName);
 
   int nGoodChannels = 0;
@@ -1466,6 +1517,11 @@ bool SEpdMipFitter::GenerateCDBFile()
 
     if (!m_badChannelFileName.empty())
     {
+      if (!sepd_remove_old_payload(m_badChannelFileName))
+      {
+        std::cout << PHWHERE << "ERROR: Cannot remove old bad channel file " << m_badChannelFileName << std::endl;
+        return false;
+      }
       CDBTTree bad(m_badChannelFileName);
       for (int ich = 0; ich < m_nChannels; ich++)
       {

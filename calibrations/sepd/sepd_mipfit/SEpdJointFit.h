@@ -150,7 +150,8 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
   r.lo = std::max({opt.floorADC, opt.loFraction * modeStart, hist->GetXaxis()->GetXmin()});
   r.hi = std::min(opt.hiFraction * modeStart + 20.0, hist->GetXaxis()->GetXmax());
   const int bLo = hist->FindBin(r.lo);
-  const int bHi = hist->FindBin(r.hi);
+  // regular bins only: when r.hi is the upper axis edge, FindBin gives the overflow, which the fit does not use
+  const int bHi = std::min(hist->FindBin(r.hi), hist->GetNbinsX());
   const double inRange = r.hi - r.lo >= 20.0 ? hist->Integral(bLo, bHi) : 0.0;
   if (inRange < opt.minEntries)
   {
