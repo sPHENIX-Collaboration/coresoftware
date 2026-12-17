@@ -12,6 +12,10 @@
 #include <string>
 #include <vector>
 
+////////////InttWordShift//////////////////////
+#include <memory>
+class InttWordShift;
+///////////////////////////////////////////////
 
 class  intt_pool  {
 
@@ -51,6 +55,11 @@ public:
   void Verbosity(const int i) {verbosity = i;}
   void Name(const std::string &n) {name = n;}
   const std::string &Name() const {return name;}
+
+  ///////////////InttWordShift//////////////////////
+  void SetWordShift(std::shared_ptr<const InttWordShift> wordshift);
+  void SetWordShiftEnabled(bool enabled){m_WordShiftEnabled = enabled;}
+  //////////////////////////////////////////////////
 
 
 protected:
@@ -106,6 +115,12 @@ protected:
   std::map<unsigned long long, std::set<unsigned int>> FEEs_by_BCO;
   // a list of BCOs with data belonging to a given FEE
   std::map<unsigned int, std::set<unsigned long long>> BCOs_by_FEE;
+
+  ///////////////InttWordShift//////////////////////
+private:
+  bool m_WordShiftEnabled = false;
+  std::shared_ptr<const InttWordShift> m_WordShift;
+  //////////////////////////////////////////////////
 
 };
 

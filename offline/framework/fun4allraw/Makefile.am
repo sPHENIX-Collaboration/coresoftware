@@ -20,6 +20,7 @@ pkginclude_HEADERS = \
   Fun4AllStreamingInputManager.h \
   Fun4AllTriggeredInputManager.h \
   intt_pool.h \
+  InttWordShift.h \
   InputManagerType.h \
   MicromegasBcoMatchingInformation.h\
   MicromegasBcoMatchingInformation_v1.h\
@@ -79,6 +80,7 @@ libfun4allraw_la_SOURCES = \
   Fun4AllStreamingInputManager.cc \
   Fun4AllTriggeredInputManager.cc \
   intt_pool.cc \
+  InttWordShift.cc \
   MicromegasBcoMatchingInformation_v1.cc\
   MicromegasBcoMatchingInformation_v2.cc\
   mvtx_pool.cc \
