@@ -57,7 +57,7 @@ libkfparticle_sphenix_io_la_LIBADD = \
   -lKFParticle \
   -lphool
 
-# DEDXSTAB (disabled: the dedxStabilizer module is not in coresoftware): to link the stabilized dE/dx node, add "-ldedxstab_io \"
+# To use dedxStabilizer module (which is not in coresoftware currently), add "-ldedxstab_io \"
 # to the list below, after libkfparticle_sphenix_io.la
 libkfparticle_sphenix_la_LIBADD = \
   libkfparticle_sphenix_io.la \

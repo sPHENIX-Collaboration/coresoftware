@@ -90,7 +90,6 @@ namespace
   }
 }  // namespace
 
-/// KFParticle constructor
 KFParticle_eventReconstruction::KFParticle_eventReconstruction(const KFParticle_Config &config)
   : KFParticle_candidateSelection(config)
   , m_config(config)
@@ -230,8 +229,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
   }
 
-  // PDG codes of the mother's decay products, one row per distinct assignment of its own tracks. Built the first time
-  // a pairing of intermediates gets that far (the permutations grow factorially with the mother's own tracks), then reused
   auto makeUniqueCombinations = [&]()
   {
     std::vector<std::vector<int>> uniqueCombinations;
@@ -261,7 +258,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
   };
   std::vector<std::vector<int>> uniqueCombinations;  // never empty once built
 
-  // Next combination of one index per list, counting like an odometer (last index fastest); false after the last one
   auto nextCombination = [](std::vector<unsigned int> &indices, const std::vector<std::vector<KFParticle>> &lists)
   {
     for (std::size_t i = indices.size(); i-- > 0;)
@@ -275,12 +271,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     return false;
   };
 
-  // Checks the charge and the particle species given to the final-state tracks against the decay descriptor. 'assigned'
-  // holds (charge, |PDG ID|) for each final-state track, ordered as the daughters of the descriptor: the tracks of each
-  // intermediate state in turn, then the tracks coming straight from the mother. Within one parent the tracks can be in
-  // any order, as the PID permutations are tried per track. Either every charge is as in the descriptor or, if the
-  // charge conjugate is requested, every charge is flipped. Mixing the two (e.g. Lambda0 -> p- pi+ in
-  // Xi- -> Lambda0 pi-) is rejected.
   auto finalStateMatchesDecay = [this](const std::vector<std::pair<int, int>> &assigned)
   {
     if (assigned.size() != m_config.daughterNames.size() || m_config.daughterCharges.size() != m_config.daughterNames.size())
@@ -327,7 +317,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     return matchesDescriptor || matchesConjugate;
   };
 
-  // Every combination of one candidate per intermediate (each list is non-empty, see above), the last intermediate fastest
   std::vector<unsigned int> matchIterators(m_config.numIntermediateStates, 0);
   do
   {

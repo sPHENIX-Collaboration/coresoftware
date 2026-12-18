@@ -15,7 +15,7 @@
 #include <trackbase_historic/TrackSeed.h>
 #include <trackbase_historic/TrackSeedContainer.h>
 
-// DEDXSTAB (disabled: the dedxStabilizer module is not in coresoftware)
+// dedxStabilizer module is currently not in coresoftware
 // #include <dedxstab/TrackDedxMap.h>  // stabilized dE/dx node (dedxStabilizer)
 
 #include <g4detectors/PHG4TpcGeom.h>
@@ -231,7 +231,7 @@ TrackSeed *KFParticle_util::findSeed(const TrackSeedContainer *container, unsign
 
 float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
 {
-  // DEDXSTAB (disabled: needs the dedxStabilizer module, not in coresoftware)
+  // needs the dedxStabilizer module, not currently in coresoftware)
   /*
   // stabilized dE/dx from the DedxStabilizer node
   if (!config.stabilizedDedxNode.empty())

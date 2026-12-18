@@ -63,7 +63,7 @@
 #include <memory>   // for allocator_traits<>::va...
 #include <numeric>  // for iota
 #include <utility>
-// DEDXSTAB (disabled, only used by the explicit dE/dx gates below)
+// lines below are commented out as it needs the dedxStabilizer module
 // #include <string>
 // #include <utility>
 // #include <vector>
@@ -526,10 +526,6 @@ std::vector<std::vector<int>> KFParticle_candidateSelection::findNProngs(const s
   std::vector<KFParticle> rawTracks;
   rawTracks.reserve(nProngs);
 
-  // In Same mode a combination whose tracks come from more than one crossing can never become a candidate: buildMother rejects it,
-  // and so does every larger combination that contains it. So a track is only combined with the prongs of its own crossing, and
-  // the vertex fit and DCA test below are not spent on the others. The prongs are bucketed by their crossing, in index order,
-  // so the combinations are made in the same order as when every prong is tried.
   const bool sameCrossingOnly = m_config.bunchCrossingMode == BunchCrossingMode::Same;
   std::vector<std::vector<int>> particleCrossings;
   std::vector<std::vector<int>> prongCrossings;
@@ -788,8 +784,7 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
         }
         float calculated_dEdx_value = KFParticle_util::get_dEdx(topNode, vDaughters[i], m_config);
         double expected_dEdx_value = get_dEdx_fitValue((Int_t) vDaughters[i].GetQ() * vDaughters[i].GetP(), track_PDG_ID);
-        // DEDXSTAB (disabled: explicit dE/dx gates need the dedxStabilizer integration, not in coresoftware). To enable, replace the
-        // isInRange line and the printSelectionCheck line below by the commented block here:
+        // lines below are commented out as it needs the dedxStabilizer module
         /*
         double lower_dEdx_bound = (1 - m_config.dEdxBandWidth) * expected_dEdx_value;
         double upper_dEdx_bound = (1 + m_config.dEdxBandWidth) * expected_dEdx_value;
@@ -911,9 +906,6 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
         goodCandidate = false;
       }
 
-      // Decay length and time of the intermediate state from the decay vertex of the mother, calculated in the same
-      // way as for the mother in constrainToVertex. The intermediate is refitted to the mother vertex on a temporary
-      // copy (SetProductionVertex changes the particle), so neither the intermediate nor the mother is altered
       const bool cutOnIntermediateDecay = k < (int) m_config.intermediateDecayLengthRange.size() || k < (int) m_config.intermediateDecayLengthRangeXY.size() || k < (int) m_config.intermediateDecayTimeRange.size() || k < (int) m_config.intermediateDecayTimeRangeXY.size();
       if (goodCandidate && cutOnIntermediateDecay)
       {
@@ -986,9 +978,6 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
 
 bool KFParticle_candidateSelection::constrainToVertex(const KFParticle &particle, const KFParticle &vertex) const
 {
-  // The candidate passes if every cut below passes, and each cut is on a quantity that does not depend on the others. So the cuts are
-  // tested from the cheapest quantity to the most expensive one, and the function returns at the first failure instead of
-  // calculating everything first. The printout needs every value, so it evaluates all of them
   const bool lazy = m_config.verbosity < 10;
   bool goodCandidate = true;
 
@@ -1197,7 +1186,7 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
     return false;
   }
 
-  // DEDXSTAB (disabled: part of the dedxStabilizer integration, not in coresoftware)
+  // commented out until dedxStabilizer is in coresoftware)
   /*
   // explicit gates (lower / upper dE/dx vs |p|) in a local PID file
   m_explicitGates = false;

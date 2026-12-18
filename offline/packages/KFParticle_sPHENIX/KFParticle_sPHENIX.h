@@ -80,9 +80,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   int parseDecayDescriptor();
 
-  /// Parameters for the user to vary
-
-  /// The decay to reconstruct, e.g. "[D0 -> K^- pi^+]cc"; the only way to define it (parsed in Init)
   void setDecayDescriptor(const std::string &decayDescriptor) { m_config.decayDescriptor = decayDescriptor; }
 
   void setMinimumMass(float min_mass) { m_config.motherMinMass = min_mass; }
@@ -279,25 +276,21 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     m_config.intermediateMinFDChi2.insert(m_config.intermediateMinFDChi2.end(), intermediate_min_FDchi2.begin(), intermediate_min_FDchi2.end());
   }
 
-  /// Decay length [cm] of each intermediate state, 3D, from the decay vertex of the mother: one (min, max) per intermediate
   void setIntermediateDecayLengthRange(const std::vector<std::pair<float, float>> &intermediate_decayLength_range)
   {
     m_config.intermediateDecayLengthRange = intermediate_decayLength_range;
   }
 
-  /// Same in the transverse plane
   void setIntermediateDecayLengthRange_XY(const std::vector<std::pair<float, float>> &intermediate_decayLength_range)
   {
     m_config.intermediateDecayLengthRangeXY = intermediate_decayLength_range;
   }
 
-  /// Decay time [ps] of each intermediate state, 3D, from the decay vertex of the mother
   void setIntermediateDecayTimeRange(const std::vector<std::pair<float, float>> &intermediate_decayTime_range)
   {
     m_config.intermediateDecayTimeRange = intermediate_decayTime_range;
   }
 
-  /// Same in the transverse plane (pseudo-proper decay time [ps])
   void setIntermediateDecayTimeRange_XY(const std::vector<std::pair<float, float>> &intermediate_decayTime_range)
   {
     m_config.intermediateDecayTimeRangeXY = intermediate_decayTime_range;
@@ -345,7 +338,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   }
   void saveLightweightNTupleToQA(bool minimal = true) { m_config.lightweightNTuple = m_config.lightweightNTupleToQA = minimal; }  // also turns on the lightweight nTuple
 
-  /// Functions to get detailed subsystem information
   void getDetailedTracking(bool set_variable = true)
   {
     m_config.detailedTracking = set_variable;
@@ -355,7 +347,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     }
   }
   
-  // Function that will add additional calorimetry info to the output TTree
   void getDetailedCalorimetry(bool set_variable = true)
   {
     m_config.detailedCalorimetry = set_variable;
@@ -365,7 +356,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     }
   }
  
-  // Function that will add info from the 5x5 cell of towers around the cluster center to the output TTree
   void GetCalo5x5CellInfo(bool set_variable = true)
   {
     m_config.calo5x5CellInfo = set_variable;
@@ -387,7 +377,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
 
   void bunchCrossingZeroOnly(bool bcZeroOnly = true) { m_config.bunchCrossingZeroOnly = bcZeroOnly; }
 
-  /// Bunch-crossing requirement between the tracks of a combination: Any, Same (default) or Mixed (mixed-event sample)
   void setBunchCrossingMode(KFParticle_Config::BunchCrossingMode mode)
   {
     m_config.bunchCrossingMode = mode;
@@ -396,15 +385,15 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     m_bunchCrossingMatchRequested = false;  // an explicit mode is never a conflict
   }
 
-  /// Shortcut for setBunchCrossingMode(Mixed) (true) or back to the requireBunchCrossingMatch choice (false);
-  /// wins over requireBunchCrossingMatch whatever the call order
+  // Shortcut for setBunchCrossingMode(Mixed) (true) or back to the requireBunchCrossingMatch choice (false);
+  // wins over requireBunchCrossingMatch whatever the call order
   void forceMixedEvent(bool force = true)
   {
     m_forceMixedEvent = force;
     updateBunchCrossingMode();
   }
 
-  /// Shortcut for setBunchCrossingMode(Same) (true) or (Any) (false), unless forceMixedEvent is on
+  // Shortcut for setBunchCrossingMode(Same) (true) or (Any) (false), unless forceMixedEvent is on
   void requireBunchCrossingMatch(bool require = true)
   {
     m_requireBunchCrossingMatch = require;
@@ -412,9 +401,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
     updateBunchCrossingMode();
   }
 
-  /// On by default. Builds each N-prong combination (3+ body decays) once, from its (N-1)-prong subset plus a track with a
-  /// larger index, instead of once for every track that can be added last. About 2.7x faster, but the DCA test is made
-  /// after the vertex refit, so it can reject combinations that the exhaustive search (use = false) would keep.
   void useOrderedProngCombinations(bool use = true) { m_config.useOrderedProngCombinations = use; }
 
   void requireTrackVertexBunchCrossingMatch(bool require = true) { m_config.requireTrackVertexBunchCrossingMatch = require; }
@@ -424,29 +410,24 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void usePID(bool use = true) { m_config.usePID = use; }
 
   void useLocalPIDFile(bool use = true) { m_config.useLocalPIDFile = use; }
-  // DEDXSTAB (disabled: needs the dedxStabilizer module, not in coresoftware)
-  // read dE/dx from the DedxStabilizer node instead of computing it
+  // commented out,needs the dedxStabilizer module, not in coresoftware
   // void useStabilizedDedx(const std::string &node = "TrackDedxStabilized") { m_config.stabilizedDedxNode = node; }
 
   void setLocalPIDFilename(const std::string &filename) { m_config.localPIDFilename = filename; }
 
   void setPIDacceptFraction(float frac = 0.2) { m_config.dEdxBandWidth = frac; }
 
-  /// Vertex and track maps to read (e.g. from an alternative vertex or track fitter); InitRun aborts if missing
   void setVertexMapNodeName(const std::string &name) { m_config.vertexMapNode.name = name; }
   void setTrackMapNodeName(const std::string &name) { m_config.trackMapNode.name = name; }
 
-  /// Required vertex nodes: no fallback, InitRun aborts if the named node is missing
   void setMbdVertexMapNodeName(const std::string &name) { m_config.mbdVertexMapNode.name = name; }
   void setGlobalVertexMapNodeName(const std::string &name) { m_config.globalVertexMapNode.name = name; }
 
-  /// Nodes read by the optional features; if the given node is missing, the default one is read (InitRun warns once)
   void setClusterMapNodeName(const std::string &name) { m_config.clusterMapNode.name = name; }
   void setActsGeometryNodeName(const std::string &name) { m_config.actsGeometryNode.name = name; }
   void setTpcGeometryNodeName(const std::string &name) { m_config.tpcGeometryNode.name = name; }
   void setSiliconSeedNodeName(const std::string &name) { m_config.siliconSeedNode.name = name; }
   void setTpcSeedNodeName(const std::string &name) { m_config.tpcSeedNode.name = name; }
-  // Future work: truth particle map, truth info, GL1 and TriggerRunInfo setters, once SvtxEvalStack and TriggerAnalyzer take node names
   void setCentralityNodeName(const std::string &name) { m_config.centralityNode.name = name; }
   void setEmcalClusterNodeName(const std::string &name) { m_config.emcalClusterNode.name = name; }
   void setEmcalGeometryNodeName(const std::string &name) { m_config.emcalGeometryNode.name = name; }
@@ -468,7 +449,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   KFParticle_Config m_config;  // the only writable configuration; base classes hold a const reference to it
   bool m_disabled{false};      // required node missing this run; InitRun can't return an error (Fun4All exits)
 
-  // Last values given to the two shortcut setters, so that any call order gives the same mode
   bool m_forceMixedEvent{false};
   bool m_requireBunchCrossingMatch{true};
   bool m_bunchCrossingMatchRequested{false};  // requireBunchCrossingMatch(true) called by the user, for the conflict warning
@@ -490,7 +470,6 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   }
 
   int candidateCounter = 0;
-  // Adding member variables for BCO matching
   uint64_t m_this_event_bco{0};
   uint64_t m_last_event_bco{0};
   uint64_t m_prev_event_bco{0};
