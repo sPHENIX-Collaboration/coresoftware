@@ -194,8 +194,8 @@ namespace TrackAnalysisUtils
     auto rot = rotationMatrixToLocal(mom);
     Acts::RotationMatrix3 rot_T = rot.transpose();
 
-    Acts::ActsSquareMatrix<3> posCov;
-    Acts::ActsSquareMatrix<3> vertexCov;
+    Acts::SquareMatrix<3> posCov;
+    Acts::SquareMatrix<3> vertexCov;
     for (int i = 0; i < 3; ++i)
     {
       for (int j = 0; j < 3; ++j)
@@ -205,7 +205,7 @@ namespace TrackAnalysisUtils
       }
     }
 
-    Acts::ActsSquareMatrix<3> rotCov = rot * (posCov + vertexCov) * rot_T;
+    Acts::SquareMatrix<3> rotCov = rot * (posCov + vertexCov) * rot_T;
     dca.first.second = sqrt(rotCov(0, 0));
     dca.second.second = sqrt(rotCov(2, 2));
 
@@ -231,7 +231,7 @@ namespace TrackAnalysisUtils
 
     pos -= vertex;
 
-    Acts::ActsSquareMatrix<3> posCov;
+    Acts::SquareMatrix<3> posCov;
     for (int i = 0; i < 3; ++i)
     {
       for (int j = 0; j < 3; ++j)
@@ -244,7 +244,7 @@ namespace TrackAnalysisUtils
     Acts::RotationMatrix3 rot_T = rot.transpose();
 
     Acts::Vector3 pos_R = rot * pos;
-    Acts::ActsSquareMatrix<3> rotCov = rot * posCov * rot_T;
+    Acts::SquareMatrix<3> rotCov = rot * posCov * rot_T;
     //! First pair is DCA_xy +/- DCA_xy_err
     pair.first.first = pos_R(0);
     pair.first.second = sqrt(rotCov(0, 0));
