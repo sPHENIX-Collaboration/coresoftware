@@ -18,6 +18,7 @@
 #include <TBox.h>
 #include <TCanvas.h>
 #include <TColor.h>
+#include <TDirectory.h>
 #include <TF1.h>
 #include <TFile.h>
 #include <TGraph.h>
@@ -72,6 +73,20 @@ namespace
     const auto pa = std::filesystem::weakly_canonical(std::filesystem::absolute(a, ec1), ec1);
     const auto pb = std::filesystem::weakly_canonical(std::filesystem::absolute(b, ec2), ec2);
     return ec1 || ec2 || pa == pb;  // unresolvable paths are treated as the same (rejected)
+  }
+  // the payload file can be created right now. Called just before CDBTTree::WriteCDBTTree, which does not check
+  // whether its TFile::Open succeeded (null file -> crash); the probe's file is closed again before that open
+  bool sepd_payload_creatable(const std::string &file)
+  {
+    const TDirectory::TContext keepdir;  // TFile::Open changes gDirectory; restore it on return
+    TFile *f = TFile::Open(file.c_str(), "RECREATE");
+    const bool ok = f && !f->IsZombie();
+    delete f;
+    if (!ok)
+    {
+      std::cout << PHWHERE << "ERROR: Cannot create payload file " << file << std::endl;
+    }
+    return ok;
   }
   // a written payload file can be opened and has content
   bool sepd_payload_ok(const std::string &file)
@@ -1502,7 +1517,10 @@ bool SEpdMipFitter::GenerateCDBFile()
       }
     }
     cdbttree->Commit();
-    cdbttree->WriteCDBTTree();
+    if (sepd_payload_creatable(m_cdbFileName))
+    {
+      cdbttree->WriteCDBTTree();
+    }
     delete cdbttree;
     if (sepd_payload_ok(m_cdbFileName))
     {
@@ -1530,7 +1548,10 @@ bool SEpdMipFitter::GenerateCDBFile()
         bad.SetIntValue(key, "isRecovered", m_calib_source[ich] == 1 ? 1 : 0);
       }
       bad.Commit();
-      bad.WriteCDBTTree();
+      if (sepd_payload_creatable(m_badChannelFileName))
+      {
+        bad.WriteCDBTTree();
+      }
       if (sepd_payload_ok(m_badChannelFileName))
       {
         std::cout << "Bad channel file written: " << m_badChannelFileName << std::endl;
@@ -1563,7 +1584,10 @@ bool SEpdMipFitter::GenerateCDBFile()
   }
 
   cdbttree->Commit();
-  cdbttree->WriteCDBTTree();
+  if (sepd_payload_creatable(m_cdbFileName))
+  {
+    cdbttree->WriteCDBTTree();
+  }
   delete cdbttree;
 
   if (!sepd_payload_ok(m_cdbFileName))
