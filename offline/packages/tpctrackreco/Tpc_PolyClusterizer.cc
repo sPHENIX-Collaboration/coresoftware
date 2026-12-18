@@ -1577,7 +1577,6 @@ int Tpc_PolyClusterizer::process_event(PHCompositeNode* topNode)
 	  double adc_corr = params.adc;
 	  
 	  if(m_useGainCorrectionMap)
-    {
       {
         adc_corr = params.adc*gain_cdbttree->GetDoubleValue(side,varname);
       }
