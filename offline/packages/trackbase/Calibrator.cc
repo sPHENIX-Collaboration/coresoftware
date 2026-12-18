@@ -22,7 +22,7 @@ void Calibrator::calibrate(const Calibrator::MeasurementContainer& measurements,
     const uint8_t layer = TrkrDefs::getLayer(cluskey);
     const double misalignmentFactor = gctx.get<alignmentTransformationContainer*>()->getMisalignmentFactor(layer);
 
-    Acts::ActsSquareMatrix<kMeasurementSize> expandedCov = Acts::ActsSquareMatrix<kMeasurementSize>::Zero();
+    Acts::SquareMatrix<kMeasurementSize> expandedCov = Acts::SquareMatrix<kMeasurementSize>::Zero();
 
     for (int i = 0; i < cov.rows(); i++)
     {

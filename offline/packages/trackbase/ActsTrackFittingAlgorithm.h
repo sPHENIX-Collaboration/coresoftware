@@ -6,9 +6,9 @@
 #include "ResidualOutlierFinder.h"
 
 #include <Acts/EventData/detail/CorrectedTransformationFreeToBound.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/EventData/VectorMultiTrajectory.hpp>
 #include <Acts/EventData/SourceLink.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
 #include <Acts/EventData/VectorTrackContainer.hpp>
 #include <Acts/Geometry/TrackingGeometry.hpp>
 #include <ActsExamples/EventData/Measurement.hpp>
