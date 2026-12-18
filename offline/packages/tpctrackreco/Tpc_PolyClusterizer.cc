@@ -946,7 +946,10 @@ bool Tpc_PolyClusterizer::build_drift_lookup()
           std::unique_ptr<TPolyLine3D> drift_in(m_garfield->ReverseDrift(r_in * std::cos(phi), r_in * std::sin(phi), z0,m_reverseDriftStepNs, &st_in, m_reverseDriftSubsteps));
           std::unique_ptr<TPolyLine3D> drift_out(m_garfield->ReverseDrift(r_out * std::cos(phi), r_out * std::sin(phi), z0,m_reverseDriftStepNs, &st_out, m_reverseDriftSubsteps));
 	  
-          std::vector<double> zs_in, rs_in, zs_out, rs_out;
+          std::vector<double> zs_in;
+          std::vector<double> rs_in;
+          std::vector<double> zs_out;
+          std::vector<double> rs_out;
           if (st_in  != PHGarfield::ReverseDriftStatus::CentralMembrane || st_out != PHGarfield::ReverseDriftStatus::CentralMembrane || !resample_drift(drift_in.get(),  zs_in,  rs_in) || !resample_drift(drift_out.get(), zs_out, rs_out))
 	    {
 	      std::cerr << Name() << "::build_drift_lookup - dx drift failed, layer " << layer << " side " << side << " sector " << sector << " status " << static_cast<int>(st_in) << "/" << static_cast<int>(st_out) << std::endl;
@@ -1573,8 +1576,11 @@ int Tpc_PolyClusterizer::process_event(PHCompositeNode* topNode)
 
 	  double adc_corr = params.adc;
 	  
-	  if(m_useGainCorrectionMap) adc_corr = params.adc*gain_cdbttree->GetDoubleValue(side,varname);
-	  
+	  if(m_useGainCorrectionMap)
+    {
+      {
+        adc_corr = params.adc*gain_cdbttree->GetDoubleValue(side,varname);
+      }
           out->set_adc(adc_corr);
           out->set_phi_width(params.phi_width);
           out->set_time_width(params.time_width);

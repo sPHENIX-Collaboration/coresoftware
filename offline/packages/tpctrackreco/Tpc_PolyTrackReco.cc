@@ -83,8 +83,10 @@ double Tpc_PolyTrackReco::calc_dedx(const std::vector<const Tpc_PolyCluster*>& c
 
     unsigned int phi_size = cluster->get_phi_width();
     
-    if(phi_size<2) continue;
-
+    if(phi_size<2) 
+    {
+      continue;
+    }
     const int side = cluster->get_side();
 
     TrkrDefs::cluskey key = cluster->get_trkr_cluster_key();
