@@ -63,9 +63,10 @@
 #include <memory>   // for allocator_traits<>::va...
 #include <numeric>  // for iota
 #include <utility>
-#include <string>
-#include <utility>
-#include <vector>
+// DEDXSTAB (disabled, only used by the explicit dE/dx gates below)
+// #include <string>
+// #include <utility>
+// #include <vector>
 
 namespace
 {
@@ -787,6 +788,9 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
         }
         float calculated_dEdx_value = KFParticle_util::get_dEdx(topNode, vDaughters[i], m_config);
         double expected_dEdx_value = get_dEdx_fitValue((Int_t) vDaughters[i].GetQ() * vDaughters[i].GetP(), track_PDG_ID);
+        // DEDXSTAB (disabled: explicit dE/dx gates need the dedxStabilizer integration, not in coresoftware). To enable, replace the
+        // isInRange line and the printSelectionCheck line below by the commented block here:
+        /*
         double lower_dEdx_bound = (1 - m_config.dEdxBandWidth) * expected_dEdx_value;
         double upper_dEdx_bound = (1 + m_config.dEdxBandWidth) * expected_dEdx_value;
         if (m_explicitGates)
@@ -801,6 +805,13 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
         if (m_config.verbosity >= 11)
         {
           KFParticle_util::printSelectionCheck("dE/dx check", lower_dEdx_bound, calculated_dEdx_value, upper_dEdx_bound);
+        }
+        */
+        bool accept_dEdx = KFParticle_util::isInRange((1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
+
+        if (m_config.verbosity >= 11)
+        {
+          KFParticle_util::printSelectionCheck("dE/dx check", (1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
         }
 
         if (!accept_dEdx)
@@ -1186,6 +1197,8 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
     return false;
   }
 
+  // DEDXSTAB (disabled: part of the dedxStabilizer integration, not in coresoftware)
+  /*
   // explicit gates (lower / upper dE/dx vs |p|) in a local PID file
   m_explicitGates = false;
   gateMap.clear();
@@ -1215,6 +1228,7 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
       std::cout << __FILE__ << " [INFO] - explicit dE/dx gates (lower/upper vs |p|) from " << dedx_fitparams << std::endl;
     }
   }
+  */
 
   pidMap.emplace(-11, f_pion_plus);
   pidMap.emplace(211, f_pion_plus);

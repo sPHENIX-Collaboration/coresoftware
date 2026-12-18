@@ -15,7 +15,8 @@
 #include <trackbase_historic/TrackSeed.h>
 #include <trackbase_historic/TrackSeedContainer.h>
 
-#include <dedxstab/TrackDedxMap.h>  // stabilized dE/dx node (dedxStabilizer)
+// DEDXSTAB (disabled: the dedxStabilizer module is not in coresoftware)
+// #include <dedxstab/TrackDedxMap.h>  // stabilized dE/dx node (dedxStabilizer)
 
 #include <g4detectors/PHG4TpcGeom.h>
 #include <g4detectors/PHG4TpcGeomContainer.h>
@@ -230,6 +231,8 @@ TrackSeed *KFParticle_util::findSeed(const TrackSeedContainer *container, unsign
 
 float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
 {
+  // DEDXSTAB (disabled: needs the dedxStabilizer module, not in coresoftware)
+  /*
   // stabilized dE/dx from the DedxStabilizer node
   if (!config.stabilizedDedxNode.empty())
   {
@@ -241,6 +244,7 @@ float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daug
     const float v = stab->stabilized(daughter.Id());
     return std::isfinite(v) ? v : -1.0F;
   }
+  */
   SvtxTrackMap *trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, config.trackMapNode);
   auto *clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
   auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
