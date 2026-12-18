@@ -37,7 +37,7 @@
 
 #include <Acts/EventData/MultiTrajectory.hpp>
 #include <Acts/EventData/MultiTrajectoryHelpers.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/Surfaces/PerigeeSurface.hpp>
 #include <Acts/Surfaces/PlaneSurface.hpp>
 #include <Acts/Surfaces/Surface.hpp>
@@ -392,7 +392,7 @@ void PHCosmicsTrkFitter::loopTracks(Acts::Logging::Level logLevel)
     {
       m_nLongSeeds++;
     }
-    Acts::BoundSquareMatrix cov = setDefaultCovariance();
+    Acts::BoundMatrix cov = setDefaultCovariance();
     if (m_seedClusAnalysis)
     {
       clearVectors();
@@ -658,9 +658,9 @@ void PHCosmicsTrkFitter::updateSvtxTrack(
   return;
 }
 
-Acts::BoundSquareMatrix PHCosmicsTrkFitter::setDefaultCovariance() const
+Acts::BoundMatrix PHCosmicsTrkFitter::setDefaultCovariance() const
 {
-  Acts::BoundSquareMatrix cov = Acts::BoundSquareMatrix::Zero();
+  Acts::BoundMatrix cov = Acts::BoundMatrix::Zero();
 
   /// Acts cares about the track covariance as it helps the KF
   /// know whether or not to trust the initial track seed or not.

@@ -3,6 +3,7 @@
 
 #include <Acts/Geometry/GeometryIdentifier.hpp>
 #include <ActsPlugins/Root/ITGeoIdentifierProvider.hpp>
+#include <ActsPlugins/Root/TGeoAxes.hpp>
 #include <ActsPlugins/Root/TGeoDetectorElement.hpp>
 
 /**
@@ -22,7 +23,7 @@ class sPHENIXActsDetectorElement : public ActsPlugins::TGeoDetectorElement
   sPHENIXActsDetectorElement(const Identifier& identifier,
                              const TGeoNode& tGeoNode,
                              const TGeoMatrix& tGeoMatrix = TGeoIdentity(),
-                             const std::string& axes = "XYZ",
+                             ActsPlugins::TGeoAxes axes = "XYZ",
                              double scalor = 10.,
                              std::shared_ptr<const Acts::ISurfaceMaterial> material = nullptr)
     : ActsPlugins::TGeoDetectorElement(identifier, tGeoNode, tGeoMatrix,
@@ -60,7 +61,7 @@ class sPHENIXActsDetectorElement : public ActsPlugins::TGeoDetectorElement
 
 std::shared_ptr<sPHENIXActsDetectorElement> sPHENIXElementFactory(
     const sPHENIXActsDetectorElement::Identifier& identifier, const TGeoNode& tGeoNode,
-    const TGeoMatrix& tGeoMatrix, const std::string& axes, double scalor,
+    const TGeoMatrix& tGeoMatrix, ActsPlugins::TGeoAxes axes, double scalor,
     std::shared_ptr<const Acts::ISurfaceMaterial> material)
 {
   return std::make_shared<sPHENIXActsDetectorElement>(identifier, tGeoNode, tGeoMatrix,

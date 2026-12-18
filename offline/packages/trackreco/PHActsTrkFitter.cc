@@ -52,7 +52,7 @@
 #include <Acts/EventData/MultiTrajectoryHelpers.hpp>
 #include <Acts/EventData/SourceLink.hpp>
 #include <Acts/Definitions/TrackParametrization.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/Material/ISurfaceMaterial.hpp>
 #include <Acts/Material/MaterialSlab.hpp>
 #include <Acts/Surfaces/BoundaryTolerance.hpp>
@@ -800,7 +800,7 @@ void PHActsTrkFitter::loopTracks(Acts::Logging::Level logLevel)
       auto pSurface = Acts::Surface::makeShared<Acts::PerigeeSurface>(position);
 
       Acts::Vector4 actsFourPos(position(0), position(1), position(2), 10 * Acts::UnitConstants::ns);
-      Acts::BoundSquareMatrix cov = setDefaultCovariance();
+      Acts::BoundMatrix cov = setDefaultCovariance();
 
       int charge = tpcseed->get_charge();
 
@@ -1318,9 +1318,10 @@ void PHActsTrkFitter::printDirectNavigationSurfaces(const SurfacePtrVec& surface
       const Acts::Vector3 crossing = intersection.position();
       crossR = std::hypot(crossing.x(), crossing.y());
       crossZ = crossing.z();
-      if (const auto* material = surface->surfaceMaterial())
+      const auto local = surface->globalToLocal(gctx, crossing, direction);
+      if (surface->hasMaterial() && local.ok())
       {
-        normalX0 = material->materialSlab(crossing).thicknessInX0();
+        normalX0 = surface->materialSlab(local.value()).thicknessInX0();
         pathX0 = normalX0 * surface->pathCorrection(gctx, crossing, direction);
       }
     }
@@ -1631,9 +1632,9 @@ void PHActsTrkFitter::updateSvtxTrack(
   return;
 }
 
-Acts::BoundSquareMatrix PHActsTrkFitter::setDefaultCovariance() const
+Acts::BoundMatrix PHActsTrkFitter::setDefaultCovariance() const
 {
-  Acts::BoundSquareMatrix cov = Acts::BoundSquareMatrix::Zero();
+  Acts::BoundMatrix cov = Acts::BoundMatrix::Zero();
 
   /// Acts cares about the track covariance as it helps the KF
   /// know whether or not to trust the initial track seed or not.

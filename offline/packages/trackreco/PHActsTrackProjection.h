@@ -11,7 +11,7 @@
 #include <fun4all/SubsysReco.h>
 
 #include <Acts/Definitions/Algebra.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/Surfaces/CylinderSurface.hpp>
 #include <Acts/Utilities/Result.hpp>
 

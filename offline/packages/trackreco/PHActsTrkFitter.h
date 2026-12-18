@@ -239,7 +239,7 @@ class PHActsTrkFitter : public SubsysReco
   /// insert the fitted track in the given map, converting to SvtxTrack_v5 if requested
   void insertTrack(SvtxTrackMap* trackMap, const SvtxTrack* track, unsigned int trid) const;
 
-  Acts::BoundSquareMatrix setDefaultCovariance() const;
+  Acts::BoundMatrix setDefaultCovariance() const;
   void printTrackSeed(const ActsTrackFittingAlgorithm::TrackParameters& seed) const;
 
   /// Event counter

@@ -12,7 +12,7 @@
 #include <trackbase/ActsGeometry.h>
 
 #include <Acts/Definitions/Algebra.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/Utilities/Result.hpp>
 
 #include <ActsExamples/EventData/Trajectories.hpp>
