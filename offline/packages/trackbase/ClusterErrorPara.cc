@@ -599,7 +599,7 @@ ClusterErrorPara::error_t ClusterErrorPara::get_clusterv5_modified_error(TrkrClu
 	  //Set phi error
 	  if (cluster->getPhiSize() == 1)
 	    {
-	      phierror *= 1.0;
+	      phierror *= 0.6;
 	    }
 	  if (cluster->getPhiSize() == 2)
 	    {
@@ -722,13 +722,13 @@ ClusterErrorPara::error_t ClusterErrorPara::get_clusterv5_modified_error(TrkrClu
       }
     
     if (TrkrDefs::getTrkrId(key) == TrkrDefs::mvtxId){
-      phierror*=2;
-      zerror*=2;
+      // phierror*=2;
+      // zerror*=2;
 
     }
     
     if (TrkrDefs::getTrkrId(key) == TrkrDefs::inttId){
-      phierror*=9;
+      /*phierror*=9;
       if (cluster->getPhiSize() == 1){
 	phierror *= 1.25;
       }
@@ -741,6 +741,7 @@ ClusterErrorPara::error_t ClusterErrorPara::get_clusterv5_modified_error(TrkrClu
       if((layer==5)||(layer==6)){
 	phierror*=1.2;
       }
+      */
     }
     
     if (TrkrDefs::getTrkrId(key) == TrkrDefs::micromegasId){
@@ -764,6 +765,38 @@ ClusterErrorPara::error_t ClusterErrorPara::get_clusterv5_modified_error(TrkrClu
 	zerror = 0.577;
       }
 
+    }
+  }
+  // per-layer rescaling of TPC errors: only applied in data reco, not in MDC (simulation)
+  if (is_data_reco)
+  {
+    static constexpr int first_tpc_layer = 7;
+    static constexpr int n_tpc_layers = 48;
+    static constexpr std::array<double, n_tpc_layers> tpc_phi_scale = {{
+        0.216815, 0.856641, 0.904689, 0.903983, 0.944999, 0.964675,   // layers 7-12
+        0.985881, 1.047925, 1.063755, 1.088907, 1.075482, 1.042179,   // layers 13-18
+        1.039201, 0.984449, 0.950868, 0.259183, 0.291847, 1.120952,   // layers 19-24
+        1.084606, 1.118670, 1.064405, 1.023568, 1.031714, 1.010303,   // layers 25-30
+        1.004647, 0.991499, 0.961813, 0.983992, 0.943250, 0.909771,   // layers 31-36
+        0.920866, 0.240170, 0.213011, 0.824634, 0.869298, 0.918627,   // layers 37-42
+        0.942500, 0.971503, 0.999987, 1.008013, 1.037856, 1.039949,   // layers 43-48
+        1.079521, 1.059471, 1.076267, 1.092201, 1.092969, 0.306646,   // layers 49-54
+    }};
+    static constexpr std::array<double, n_tpc_layers> tpc_z_scale = {{
+        0.154993, 0.557673, 0.542178, 0.529748, 0.528837, 0.545238,   // layers 7-12
+        0.509016, 0.515826, 0.496953, 0.513652, 0.497383, 0.499981,   // layers 13-18
+        0.496977, 0.493441, 0.501170, 0.172078, 0.146698, 0.524664,   // layers 19-24
+        0.573907, 0.581503, 0.580501, 0.596456, 0.612949, 0.623051,   // layers 25-30
+        0.647440, 0.658075, 0.683721, 0.693235, 0.692213, 0.696672,   // layers 31-36
+        0.711931, 0.185370, 0.169080, 0.684268, 0.740820, 0.740996,   // layers 37-42
+        0.716940, 0.669553, 0.682542, 0.703964, 0.674134, 0.646663,   // layers 43-48
+        0.652039, 0.660655, 0.656177, 0.646375, 0.615219, 0.184811,   // layers 49-54
+    }};
+    const int ilayer = layer - first_tpc_layer;
+    if (ilayer >= 0 && ilayer < n_tpc_layers)
+    {
+      phierror *= tpc_phi_scale[ilayer];
+      zerror *= tpc_z_scale[ilayer];
     }
   }
 
