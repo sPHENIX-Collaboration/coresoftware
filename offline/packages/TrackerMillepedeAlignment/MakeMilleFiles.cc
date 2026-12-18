@@ -779,7 +779,7 @@ int MakeMilleFiles::process_event(PHCompositeNode* /*topNode*/)
       vtx_residual *= Acts::UnitConstants::cm;
 
       float lclvtx_derivative[SvtxAlignmentState::NRES][SvtxAlignmentState::NLOC];
-      Acts::BoundSquareMatrix perigeeCov = Acts::BoundSquareMatrix::Zero();
+      Acts::BoundMatrix perigeeCov = Acts::BoundMatrix::Zero();
       float lclvtx_derivative_psuedo[SvtxAlignmentState::NLOC][SvtxAlignmentState::NLOC]{};
       float localmeaserrpsuedo[SvtxAlignmentState::NLOC]{};
       bool success = false;
@@ -1209,7 +1209,7 @@ bool MakeMilleFiles::getLocalVtxDerivativesXY(SvtxTrack* track,
                                               ActsPropagator& propagator,
                                               const Acts::Vector3& vertex,
                                               float lclvtx_derivative[SvtxAlignmentState::NRES][SvtxAlignmentState::NLOC],
-                                              Acts::BoundSquareMatrix* perigeeCov)
+                                              Acts::BoundMatrix* perigeeCov)
 {
 
   //! Get the first track state beyond the vertex, which will be the
@@ -1326,7 +1326,7 @@ void MakeMilleFiles::getGlobalVtxDerivativesXY(SvtxTrack* track,
 
 bool MakeMilleFiles::getLocalVtxDerivativesXYpsuedo(SvtxTrack* track,
                                                     const SvtxVertex* vertex,
-                                                    const Acts::BoundSquareMatrix& perigeeCov,
+                                                    const Acts::BoundMatrix& perigeeCov,
                                                     float localderpsuedo[SvtxAlignmentState::NLOC][SvtxAlignmentState::NLOC],
                                                     float localmeaserrpsuedo[SvtxAlignmentState::NLOC])
 {
