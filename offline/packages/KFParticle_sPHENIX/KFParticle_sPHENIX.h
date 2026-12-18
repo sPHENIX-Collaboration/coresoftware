@@ -424,6 +424,8 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
   void usePID(bool use = true) { m_config.usePID = use; }
 
   void useLocalPIDFile(bool use = true) { m_config.useLocalPIDFile = use; }
+  // read dE/dx from the DedxStabilizer node instead of computing it
+  void useStabilizedDedx(const std::string &node = "TrackDedxStabilized") { m_config.stabilizedDedxNode = node; }
 
   void setLocalPIDFilename(const std::string &filename) { m_config.localPIDFilename = filename; }
 

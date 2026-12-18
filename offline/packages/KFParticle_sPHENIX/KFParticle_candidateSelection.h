@@ -149,6 +149,10 @@ class KFParticle_candidateSelection
   TF1 *f_proton_minus{nullptr};
 
   std::map<int, TF1 *> pidMap;
+  // explicit dE/dx gates from a local PID file ("<sp>_lo", "<sp>_hi" vs |p|, sp = pi, K, p). When a
+  // file has them for every species of the decay, they are the cut as they stand: no scale, no band fraction, no floor.
+  std::map<int, std::pair<TF1 *, TF1 *>> gateMap;  // |PDG| -> (lower, upper)
+  bool m_explicitGates = false;
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECANDIDATESELECTION_H

@@ -36,6 +36,9 @@ struct KFParticle_Config
   // PID (dE/dx)
   bool usePID = false;
   bool useLocalPIDFile = false;
+  // if not empty, the dE/dx of a track is read from this TrackDedxMap node (DedxStabilizer: dE/dx
+  // stabilized per segment onto the reference runs) instead of being computed; -1 if the track is not in it
+  std::string stabilizedDedxNode;
   std::string localPIDFilename;
   float dEdxBandWidth = 0.2;  // accepted fraction around the expected dE/dx
 

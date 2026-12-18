@@ -63,6 +63,9 @@
 #include <memory>   // for allocator_traits<>::va...
 #include <numeric>  // for iota
 #include <utility>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -784,11 +787,20 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
         }
         float calculated_dEdx_value = KFParticle_util::get_dEdx(topNode, vDaughters[i], m_config);
         double expected_dEdx_value = get_dEdx_fitValue((Int_t) vDaughters[i].GetQ() * vDaughters[i].GetP(), track_PDG_ID);
-        bool accept_dEdx = KFParticle_util::isInRange((1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
+        double lower_dEdx_bound = (1 - m_config.dEdxBandWidth) * expected_dEdx_value;
+        double upper_dEdx_bound = (1 + m_config.dEdxBandWidth) * expected_dEdx_value;
+        if (m_explicitGates)
+        {
+          // explicit gates from the local PID file, evaluated at |p|
+          const auto &gate = gateMap.at(std::abs(track_PDG_ID));
+          lower_dEdx_bound = gate.first->Eval(vDaughters[i].GetP());
+          upper_dEdx_bound = gate.second->Eval(vDaughters[i].GetP());
+        }
+        bool accept_dEdx = KFParticle_util::isInRange(lower_dEdx_bound, calculated_dEdx_value, upper_dEdx_bound);
 
         if (m_config.verbosity >= 11)
         {
-          KFParticle_util::printSelectionCheck("dE/dx check", (1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
+          KFParticle_util::printSelectionCheck("dE/dx check", lower_dEdx_bound, calculated_dEdx_value, upper_dEdx_bound);
         }
 
         if (!accept_dEdx)
@@ -1172,6 +1184,36 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
   {
     std::cerr << "KFParticle: " << dedx_fitparams << " lacks a dE/dx band for a particle in the decay" << std::endl;
     return false;
+  }
+
+  // explicit gates (lower / upper dE/dx vs |p|) in a local PID file
+  m_explicitGates = false;
+  gateMap.clear();
+  if (m_config.useLocalPIDFile)
+  {
+    bool all = true;
+    for (const auto &[pdg, sp] : std::vector<std::pair<int, std::string>>{{211, "pi"}, {321, "K"}, {2212, "p"}})
+    {
+      TF1 *lo = nullptr;
+      TF1 *hi = nullptr;
+      filefit->GetObject((sp + "_lo").c_str(), lo);
+      filefit->GetObject((sp + "_hi").c_str(), hi);
+      const bool needed = (pdg == 211 && needPion) || (pdg == 321 && needKaon) || (pdg == 2212 && needProton);
+      if (lo && hi)
+      {
+        gateMap[pdg] = {lo, hi};
+      }
+      else if (needed)
+      {
+        all = false;
+      }
+    }
+    m_explicitGates = all && !gateMap.empty();
+    if (m_explicitGates)
+    {
+      gateMap[11] = gateMap[211];  // electrons use the pion gates, as they use the pion band
+      std::cout << __FILE__ << " [INFO] - explicit dE/dx gates (lower/upper vs |p|) from " << dedx_fitparams << std::endl;
+    }
   }
 
   pidMap.emplace(-11, f_pion_plus);

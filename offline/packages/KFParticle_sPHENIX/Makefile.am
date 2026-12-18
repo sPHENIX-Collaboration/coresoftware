@@ -59,6 +59,7 @@ libkfparticle_sphenix_io_la_LIBADD = \
 
 libkfparticle_sphenix_la_LIBADD = \
   libkfparticle_sphenix_io.la \
+  -ldedxstab_io \
   -lcalo_io \
   -lcalotrigger \
   -lCLHEP \
