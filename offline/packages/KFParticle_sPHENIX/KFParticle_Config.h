@@ -36,6 +36,8 @@ struct KFParticle_Config
   // PID (dE/dx)
   bool usePID = false;
   bool useLocalPIDFile = false;
+  // line below is commented out as it needs the dedxStabilizer module
+  // std::string stabilizedDedxNode;
   std::string localPIDFilename;
   float dEdxBandWidth = 0.2;  // accepted fraction around the expected dE/dx
 
