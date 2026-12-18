@@ -3,7 +3,8 @@
 
 /*!
  * \file TrackDcaAnalysis.h
- * \brief Writes the DCA of each selected track to its associated vertex, in xy and z, to a TTree
+ * \brief Writes the DCA of each selected track to its associated vertex, in xy and z, to a TTree,
+ *        and the vertices of each event to a second TTree
  */
 
 #include <fun4all/SubsysReco.h>
@@ -62,6 +63,7 @@ class TrackDcaAnalysis : public SubsysReco
 
   TFile *m_file{nullptr};
   TTree *m_tree{nullptr};
+  TTree *m_vertex_tree{nullptr};
 
   // tree variables
   float m_dca_xy{0};
@@ -77,6 +79,16 @@ class TrackDcaAnalysis : public SubsysReco
   int m_nintt{0};
   int m_ntpc{0};
   int m_vtx_ntracks{0};  // number of tracks associated with the vertex
+  int m_crossing{0};     // track beam crossing
+
+  // vertex tree variables, one entry per vertex
+  float m_vx{0};
+  float m_vy{0};
+  float m_vz{0};
+  int m_vertex_crossing{0};
+  int m_vertex_ntracks{0};  // number of tracks associated with the vertex
+  unsigned int m_vertex_id{0};
+  int m_nvertices{0};  // number of vertices in the event
 };
 
 #endif  // TRACKINGDIAGNOSTICS_TRACKDCAANALYSIS_H

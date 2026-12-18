@@ -71,6 +71,16 @@ int TrackDcaAnalysis::InitRun(PHCompositeNode *topNode)
   m_tree->Branch("nintt", &m_nintt, "nintt/I");
   m_tree->Branch("ntpc", &m_ntpc, "ntpc/I");
   m_tree->Branch("vtx_ntracks", &m_vtx_ntracks, "vtx_ntracks/I");
+  m_tree->Branch("crossing", &m_crossing, "crossing/I");
+
+  m_vertex_tree = new TTree("vertex", "vertices, one entry per vertex");
+  m_vertex_tree->Branch("vx", &m_vx, "vx/F");
+  m_vertex_tree->Branch("vy", &m_vy, "vy/F");
+  m_vertex_tree->Branch("vz", &m_vz, "vz/F");
+  m_vertex_tree->Branch("crossing", &m_vertex_crossing, "crossing/I");
+  m_vertex_tree->Branch("ntracks", &m_vertex_ntracks, "ntracks/I");
+  m_vertex_tree->Branch("vertex_id", &m_vertex_id, "vertex_id/i");
+  m_vertex_tree->Branch("nvertices", &m_nvertices, "nvertices/I");
 
   std::cout << PHWHERE << " track map " << m_track_map_name
             << ", vertex map " << m_vertex_map_name
@@ -116,6 +126,30 @@ TrackSeed *TrackDcaAnalysis::get_tpc_seed(SvtxTrack *track) const
 //____________________________________________________________________________
 int TrackDcaAnalysis::process_event(PHCompositeNode * /*topNode*/)
 {
+  // all vertices in the event, no cuts
+  m_nvertices = m_vertex_map->size();
+  for (const auto &[vkey, vertex] : *m_vertex_map)
+  {
+    if (!vertex)
+    {
+      continue;
+    }
+    m_vertex_id = vkey;
+    m_vx = vertex->get_x();
+    m_vy = vertex->get_y();
+    m_vz = vertex->get_z();
+    m_vertex_crossing = vertex->get_beam_crossing();
+    m_vertex_ntracks = vertex->size_tracks();
+    m_vertex_tree->Fill();
+
+    if (Verbosity() > 1)
+    {
+      std::cout << " vertex " << m_vertex_id << " of " << m_nvertices
+                << " x " << m_vx << " y " << m_vy << " z " << m_vz
+                << " crossing " << m_vertex_crossing << " ntracks " << m_vertex_ntracks << std::endl;
+    }
+  }
+
   for (const auto &[key, track] : *m_track_map)
   {
     if (!track)
@@ -207,11 +241,12 @@ int TrackDcaAnalysis::process_event(PHCompositeNode * /*topNode*/)
     m_nintt = nintt;
     m_ntpc = ntpc;
     m_vtx_ntracks = vertex->size_tracks();
+    m_crossing = track->get_crossing();
     m_tree->Fill();
 
     if (Verbosity() > 1)
     {
-      std::cout << " track " << key << " nmvtx " << nmvtx << " nintt " << nintt << " ntpc " << ntpc << " vtx_ntracks " << m_vtx_ntracks
+      std::cout << " track " << key << " nmvtx " << nmvtx << " nintt " << nintt << " ntpc " << ntpc << " vtx_ntracks " << m_vtx_ntracks << " crossing " << m_crossing
                 << " quality " << m_quality << " pt " << m_pt
                 << " dca_xy " << m_dca_xy << " +/- " << m_dca_xy_err
                 << " dca_z " << m_dca_z << " +/- " << m_dca_z_err << std::endl;
@@ -228,10 +263,12 @@ int TrackDcaAnalysis::End(PHCompositeNode * /*topNode*/)
   {
     m_file->cd();
     m_tree->Write();
+    m_vertex_tree->Write();
     m_file->Close();
     delete m_file;
     m_file = nullptr;
     m_tree = nullptr;
+    m_vertex_tree = nullptr;
   }
   return Fun4AllReturnCodes::EVENT_OK;
 }
