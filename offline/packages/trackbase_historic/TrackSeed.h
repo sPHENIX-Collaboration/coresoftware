@@ -108,6 +108,9 @@ class TrackSeed : public PHObject
   virtual size_t remove_g4hit_volume(int) { return 0; }
   virtual void clear_g4hit_id() {}
   virtual const HitIdMap& g4hit_ids() const;
+
+  virtual float get_dedx() const { return NAN; }
+  virtual void set_dedx(const float) {}
   // @}
 
   protected:

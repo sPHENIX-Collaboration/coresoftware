@@ -25,6 +25,7 @@
 #include <TSystem.h>
 
 #include <array>    // for array
+#include <cmath>    // for isfinite
 #include <cstdlib>  // for exit
 #include <iostream>
 
@@ -60,6 +61,21 @@ int EpdReco::InitRun(PHCompositeNode *topNode)
     std::cout << "EpdReco::::InitRun No calibration file for domain "
               << m_calibName << " found" << std::endl;
     exit(1);
+  }
+
+  int nNoCalib = 0;
+  for (int ch = 0; ch < 744; ch++)
+  {
+    float mpv = cdbttree->GetFloatValue(ch, m_fieldname);
+    if (!std::isfinite(mpv) || mpv <= 0)
+    {
+      nNoCalib++;
+    }
+  }
+  if (nNoCalib > 0)
+  {
+    std::cout << "EpdReco::InitRun " << nNoCalib << " of 744 channels have no usable calibration in "
+              << m_calibName << ", set to 0 and flagged isNoCalib" << std::endl;
   }
 
   CreateNodes(topNode);
@@ -142,9 +158,19 @@ int EpdReco::process_event(PHCompositeNode *topNode)
     float ch_time = _sepd_towerinfo->get_tower_at_channel(ch)->get_time();
     float ch_adc = _sepd_towerinfo->get_tower_at_channel(ch)->get_energy();
     float ch_mpv = cdbttree->GetFloatValue(ch, m_fieldname);
-    double ch_nmip = ch_adc / ch_mpv;
-    m_TowerInfoContainer_calib->get_tower_at_channel(ch)->set_energy(ch_nmip);
-    m_TowerInfoContainer_calib->get_tower_at_channel(ch)->set_time(ch_time);
+    TowerInfo *calibtower = m_TowerInfoContainer_calib->get_tower_at_channel(ch);
+    // no usable calibration (missing key = NaN, 0 = dead channel, negative): energy 0, flagged isNoCalib
+    if (!std::isfinite(ch_mpv) || ch_mpv <= 0)
+    {
+      calibtower->set_energy(0);
+      calibtower->set_isNoCalib(true);
+    }
+    else
+    {
+      calibtower->set_energy(ch_adc / ch_mpv);
+      calibtower->set_isNoCalib(false);
+    }
+    calibtower->set_time(ch_time);
   }
 
   return Fun4AllReturnCodes::EVENT_OK;

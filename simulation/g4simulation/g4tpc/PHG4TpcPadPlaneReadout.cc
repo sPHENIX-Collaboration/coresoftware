@@ -545,6 +545,10 @@ void PHG4TpcPadPlaneReadout::MapToPadPlane(
     double bin_share = adc_tbin_share[it];
     tnorm += bin_share;
   }
+  if (!(tnorm > 0.))
+  {
+    return;
+  }
   for (unsigned int it = 0; it < adc_tbin.size(); ++it)
   {
     adc_tbin_share[it] /= tnorm;
@@ -1038,7 +1042,12 @@ void PHG4TpcPadPlaneReadout::sampaTimeDistribution(double tzero,  std::vector<in
   int nclocks = 8;
 
   double tstepsize = LayerGeom->get_zstep();
-  int tbinzero = LayerGeom->get_zbin(tzero);
+  const int tbins = LayerGeom->get_zbins();
+  const int tbinzero = std::isfinite(tzero) ? LayerGeom->get_zbin(tzero) : -1;
+  if (tbinzero < 0 || tbinzero >= tbins)
+  {
+    return;
+  }
 
   // the first clock bin is a special case
   double tfirst_end = LayerGeom->get_zcenter(tbinzero) + tstepsize/2.0;
@@ -1059,14 +1068,10 @@ void PHG4TpcPadPlaneReadout::sampaTimeDistribution(double tzero,  std::vector<in
   for(int iclock = 1; iclock < nclocks; ++iclock)
     {
       int tbin = tbinzero + iclock;
-      if (tbin < 0 || tbin > LayerGeom->get_zbins())
-	{
-	  if (Verbosity() > 0)
-	    {
-	      std::cout << " t bin " << tbin << " is outside range of " << LayerGeom->get_zbins() << " so skip it" << std::endl;
-	    }
-	  continue;
-	}
+      if (tbin >= tbins)
+      {
+        break;
+      }
 
       // get the beginning and end of this clock bin
       double tcenter = LayerGeom->get_zcenter(tbin);

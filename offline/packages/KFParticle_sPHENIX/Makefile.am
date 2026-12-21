@@ -57,6 +57,8 @@ libkfparticle_sphenix_io_la_LIBADD = \
   -lKFParticle \
   -lphool
 
+# To use dedxStabilizer module (which is not in coresoftware currently), add "-ldedxstab_io \"
+# to the list below, after libkfparticle_sphenix_io.la
 libkfparticle_sphenix_la_LIBADD = \
   libkfparticle_sphenix_io.la \
   -lcalo_io \
