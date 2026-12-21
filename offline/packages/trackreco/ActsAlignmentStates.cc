@@ -46,7 +46,13 @@ void ActsAlignmentStates::loadNodes( PHCompositeNode* topNode )
   m_tGeometry = findNode::getClass<ActsGeometry>(topNode, "ActsGeometry");
 
   // cluster container
-  m_clusterMap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER");
+  m_clusterMap = findNode::getClass<TrkrClusterContainer>(topNode, m_clusterContainerName);
+  if (!m_clusterMap)
+  {
+    std::cout << "ActsAlignmentStates::loadNodes - ERROR: cluster container "
+              << m_clusterContainerName
+              << " not found, alignment states will not be filled" << std::endl;
+  }
 
   // state map
   m_alignmentStateMap = findNode::getClass<SvtxAlignmentStateMap>(topNode, m_alignmentStateMapName);
@@ -60,6 +66,12 @@ void ActsAlignmentStates::fillAlignmentStateMap(
   SvtxTrack* track,
   const ActsTrackFittingAlgorithm::MeasurementContainer& measurements)
 {
+  // no cluster container: cannot build states (error printed once in loadNodes)
+  if (!m_clusterMap)
+  {
+    return;
+  }
+
   const auto& mj = tracks.trackStateContainer();
   const auto& trackTip = tips.front();
   const auto crossing = track->get_silicon_seed()->get_crossing();
@@ -139,6 +151,16 @@ void ActsAlignmentStates::fillAlignmentStateMap(
     }
 
     auto clus = m_clusterMap->findCluster(ckey);
+    if (!clus)
+    {
+      if (m_verbosity > 0)
+      {
+        std::cout << "ActsAlignmentStates - cluster " << ckey
+                  << " not in " << m_clusterContainerName
+                  << ", skipping this state" << std::endl;
+      }
+      return true;
+    }
 
     // local state vector
     const auto H = state.projectorSubspaceHelper().fullProjector().topLeftCorner(
@@ -286,7 +308,7 @@ SvtxAlignmentState::LocalMatrixPsuedo
 ActsAlignmentStates::makeLocalDerivativesPsuedo(const auto& state, SvtxAlignmentState::ActsTrackParamsVector& localmeaserrpsuedo)
 {
   SvtxAlignmentState::LocalMatrixPsuedo localderpsuedo = SvtxAlignmentState::LocalMatrixPsuedo::Zero();
-  localmeaserrpsuedo(0) = 1.;
+  localmeaserrpsuedo.setZero();
   Acts::ActsDynamicMatrix updatedCovariance{SvtxAlignmentState::NLOC,
                                         SvtxAlignmentState::NLOC};
   Acts::ActsDynamicMatrix updatedProjection{SvtxAlignmentState::NRES,
@@ -324,7 +346,10 @@ ActsAlignmentStates::makeLocalDerivativesPsuedo(const auto& state, SvtxAlignment
   const Acts::ActsDynamicVector& eigenVals = eigenSolver.eigenvalues();
   const Acts::ActsDynamicMatrix& eigenVecs = eigenSolver.eigenvectors();
 
-  /// convert each EV to a pseudo-measurement
+  /// convert each EV to a pseudo-measurement. Row iMeas is the local
+  /// derivative of pseudo-measurement iMeas (its eigenvector), as read
+  /// row by row into Mille; skipped (non-positive) EVs keep a sigma of 0,
+  /// which Mille drops.
   for (long iMeas = 0; iMeas < eigenVecs.rows();
        ++iMeas) {  // fill the local derivatives from the current eigenvector
     // skip negative EV
@@ -333,7 +358,7 @@ ActsAlignmentStates::makeLocalDerivativesPsuedo(const auto& state, SvtxAlignment
     }
     localmeaserrpsuedo(iMeas) = 1./std::sqrt(eigenVals(iMeas));
     for (std::size_t iPar = 0; iPar < SvtxAlignmentState::NLOC; ++iPar) {
-      localderpsuedo(iPar, iMeas) = eigenVecs(iPar, iMeas);
+      localderpsuedo(iMeas, iPar) = eigenVecs(iPar, iMeas);
     }
   }
 

@@ -42,10 +42,13 @@ pkginclude_HEADERS = \
   FastJetOptions.h \
   Jet.h \
   JetCalib.h \
+  JetInsituCalib.h \
   Jetv1.h \
   Jetv2.h \
+  Jetv3.h \
   JetContainer.h \
   JetContainerv1.h \
+  JetContainerv3.h \
   JetMap.h \
   JetMapv1.h \
   JetInput.h \
@@ -60,8 +63,10 @@ ROOTDICTS = \
   Jet_Dict.cc \
   Jetv1_Dict.cc \
   Jetv2_Dict.cc \
+  Jetv3_Dict.cc \
   JetContainer_Dict.cc \
   JetContainerv1_Dict.cc \
+  JetContainerv3_Dict.cc \
   JetMap_Dict.cc \
   JetMapv1_Dict.cc
 
@@ -74,8 +79,10 @@ libjetbase_io_la_SOURCES = \
   Jet.cc \
   Jetv1.cc \
   Jetv2.cc \
+  Jetv3.cc \
   JetContainer.cc \
   JetContainerv1.cc \
+  JetContainerv3.cc \
   JetMap.cc \
   JetMapv1.cc
 
@@ -85,6 +92,7 @@ libjetbase_la_SOURCES = \
   FastJetAlgo.cc \
   FastJetOptions.cc \
   JetCalib.cc \
+  JetInsituCalib.cc \
   JetProbeMaker.cc \
   JetProbeInput.cc \
   JetReco.cc \

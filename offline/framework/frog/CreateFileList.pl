@@ -93,7 +93,12 @@ my %proddesc = (
     "50" => "JS pythia8 Detroit eta ptmin = 3 GeV",
     "51" => "JS pythia8 Detroit eta ptmin = 8 GeV",
     "52" => "JS pythia8 Jet ptmin = 3 GeV",
-    "53" => "JS pythia8 Photonjet ptmin = 3 GeV"
+    "53" => "JS pythia8 Photonjet ptmin = 3 GeV",
+    "54" => "Herwig Photonjet ptmin = 5 GeV Fragmentation Filtered",
+    "55" => "Herwig Photonjet ptmin = 10 GeV Fragmentation Filtered",
+    "56" => "Herwig Photonjet ptmin = 20 GeV Fragmentation Filtered",
+    "57" => "AMPT OO",
+    "58" => "EPOS4 OO"
     );
 
 my %pileupdesc = (
@@ -186,8 +191,8 @@ if (!defined $embed && defined $nobkgpileup)
     print "--nobkgpileup flag only valid for embedding (use also --embed)\n";
     exit(1);
 }
-my $pAu_bkgpileup = sprintf("_bkg_0_20fm");
-my $AuAu_bkgpileup = sprintf("_bkg_0_10fm");
+my $pAu_bkgpileup = sprintf("_bkg_0_10fm");
+my $AuAu_bkgpileup = sprintf("_bkg_0_20fm");
 my $OO_bkgpileup = sprintf("_bkg_0_15fm");
 if ($pileup == 1)
 {
@@ -1610,6 +1615,125 @@ if (defined $prodtype)
         $pileupstring = $pp_pileupstring;
 	&commonfiletypes();
     }
+    elsif ($prodtype == 54)
+    {
+        $embedok = 1;
+	$filenamestring = "Herwig_PhotonJet5Frag";
+	if (! defined $nopileup)
+	{
+	    if (defined $embed)
+	    {
+		if ($embed eq "pau")
+		{
+		    $filenamestring = sprintf("%s_sHijing_pAu_0_10fm%s",$filenamestring, $pAu_pileupstring);
+		}
+		elsif ($embed eq "central")
+		{
+		    $filenamestring = sprintf("%s_sHijing_0_488fm%s",$filenamestring, $AuAu_pileupstring);
+		}
+		else
+		{
+		    $filenamestring = sprintf("%s_sHijing_0_20fm%s",$filenamestring, $AuAu_pileupstring);
+		}
+	    }
+	    else
+	    {
+		$filenamestring = sprintf("%s%s",$filenamestring,$pp_pileupstring);
+	    }
+	}
+        $pileupstring = $pp_pileupstring;
+	&commonfiletypes();
+    }
+    elsif ($prodtype == 55)
+    {
+        $embedok = 1;
+	$filenamestring = "Herwig_PhotonJet10Frag";
+	if (! defined $nopileup)
+	{
+	    if (defined $embed)
+	    {
+		if ($embed eq "pau")
+		{
+		    $filenamestring = sprintf("%s_sHijing_pAu_0_10fm%s",$filenamestring, $pAu_pileupstring);
+		}
+		elsif ($embed eq "central")
+		{
+		    $filenamestring = sprintf("%s_sHijing_0_488fm%s",$filenamestring, $AuAu_pileupstring);
+		}
+		else
+		{
+		    $filenamestring = sprintf("%s_sHijing_0_20fm%s",$filenamestring, $AuAu_pileupstring);
+		}
+	    }
+	    else
+	    {
+		$filenamestring = sprintf("%s%s",$filenamestring,$pp_pileupstring);
+	    }
+	}
+        $pileupstring = $pp_pileupstring;
+	&commonfiletypes();
+    }
+    elsif ($prodtype == 56)
+    {
+        $embedok = 1;
+	$filenamestring = "Herwig_PhotonJet20Frag";
+	if (! defined $nopileup)
+	{
+	    if (defined $embed)
+	    {
+		if ($embed eq "pau")
+		{
+		    $filenamestring = sprintf("%s_sHijing_pAu_0_10fm%s",$filenamestring, $pAu_pileupstring);
+		}
+		elsif ($embed eq "central")
+		{
+		    $filenamestring = sprintf("%s_sHijing_0_488fm%s",$filenamestring, $AuAu_pileupstring);
+		}
+		else
+		{
+		    $filenamestring = sprintf("%s_sHijing_0_20fm%s",$filenamestring, $AuAu_pileupstring);
+		}
+	    }
+	    else
+	    {
+		$filenamestring = sprintf("%s%s",$filenamestring,$pp_pileupstring);
+	    }
+	}
+        $pileupstring = $pp_pileupstring;
+	&commonfiletypes();
+    }
+    elsif ($prodtype == 57)
+    {
+	$filenamestring = sprintf("AMPT_OO_200GeV");
+	if (defined $nopileup)
+	{
+	    $filenamestring = sprintf("AMPT_OO_200GeV");
+            $notlike{$filenamestring} = ["bkg","pythia8" ,"single", "special"];
+	}
+	else
+	{
+	    $filenamestring = sprintf("AMPT_OO_200GeV_%skHz_bkg_AMPT_OO_200GeV",$pileup);
+            $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
+	}
+        $pileupstring = sprintf("%dkHz",$pileup);
+	&commonfiletypes();
+    }
+    elsif ($prodtype == 58)
+    {
+	$filenamestring = sprintf("EPOS4_OO_200GeV");
+	if (defined $nopileup)
+	{
+	    $filenamestring = sprintf("EPOS4_OO_200GeV");
+            $notlike{$filenamestring} = ["bkg","pythia8" ,"single", "special"];
+	}
+	else
+	{
+	    $filenamestring = sprintf("EPOS4_OO_200GeV_%dkHz_bkg_EPOS4_OO_200GeV",$pileup);
+            $notlike{$filenamestring} = ["pythia8" ,"single", "special"];
+	}
+        $pileupstring = sprintf("%dkHz",$pileup);
+	&commonfiletypes();
+    }
     else
     {
 	print "no production type $prodtype\n";
@@ -1630,6 +1754,7 @@ if (defined $double && ! $doubleok)
 }
 
 my $filenamestring_with_runnumber = sprintf("%s\-%010d-",$filenamestring,$runnumber);
+
 if ($#ARGV < 0)
 {
     if (! defined $prodtype)
@@ -1759,7 +1884,7 @@ while($#ARGV >= 0)
 
 }
 print "This Can Take a While (10 minutes depending on the amount of events and the number of file types you want)\n";
-my $conds = sprintf("dsttype = ? and filename like \'\%%%s\%\'",$filenamestring_with_runnumber);
+my $conds = sprintf("runnumber=$runnumber and dsttype = ? and filename like \'\%%%s\%\'",$filenamestring_with_runnumber);
 if (! defined $double)
 {
     $conds = sprintf("%s and filename not like '\%%pythia8_\%_pythia8\%'",$conds);
@@ -1947,6 +2072,7 @@ foreach my $listfile (keys %filesorted)
     }
     close(F3);
 }
+print "type selection: $proddesc{$prodtype}\n";
 print "wrote the following list files containing >= $nSelectedEvents events:\n";
 foreach my $tp (sort { $a <=> $b } keys %allfilehash)
 {

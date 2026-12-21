@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fun4all/SubsysReco.h>
+#include <phool/sphenix_constants.h>
 
 #include <trackbase/TrkrDefs.h>
 
@@ -20,7 +21,8 @@ class Tpc_PolyTrack;
 class Tpc_PolyTrackContainer;
 class TrkrClusterHitAssoc;
 class TrkrClusterContainer;
-
+class PHGarfield;
+class PHG4TpcGeomContainer;
 class TpcPolyClusterTrkrClusterConverter : public SubsysReco
 {
  public:
@@ -58,18 +60,20 @@ class TpcPolyClusterTrkrClusterConverter : public SubsysReco
   std::string m_outputNodeName {"TRKR_CLUSTER"};
   std::string m_crossingDecisionNodeName {"TPC_CROSSING_DECISIONS"};
 
-  Tpc_PolyClusterContainer* m_polyClusters {nullptr};
+  PHGarfield* m_garfield{nullptr};
+  Tpc_PolyClusterContainer* m_polyClusters{nullptr};
   Tpc_PolyTrackContainer* m_polyTracks {nullptr};
   TrkrClusterContainer* m_outputClusters {nullptr};
   TrkrClusterHitAssoc* m_clusterHitAssoc {nullptr};
   TpcCrossingDecisionContainer* m_crossingDecisions {nullptr};
   ActsGeometry* m_geometry {nullptr};
+  PHG4TpcGeomContainer* m_geomContainerTpc {nullptr};
   TpcClusterMover m_clusterMover;
 
   std::map<unsigned int, const Tpc_PolyTrack*> m_tracksBySourceId;
   std::map<TrkrDefs::cluskey, std::array<double, 3>> m_movedGlobals;
   std::map<TrkrDefs::cluskey, unsigned short> m_seedSubSurfKeys;
-  double m_crossingPeriodNs {106.56};
+  double m_crossingPeriodNs {sphenix_constants::time_between_crossings};
   double m_magneticFieldTesla {1.4};
   bool m_fillClusterHitAssoc {true};
 };

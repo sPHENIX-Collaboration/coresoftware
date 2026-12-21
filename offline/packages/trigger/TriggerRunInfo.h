@@ -18,6 +18,7 @@ class TriggerRunInfo : public PHObject
   virtual void setTrigger(int, const std::string&, int, int) { return; }
   virtual void setTriggerScalers(int, int, uint64_t) { return; }
   virtual void setTriggerPrescale(int, double) { return; }
+  virtual void setGl1pTrigbit(int, int) { return; }
   virtual double getPrescaleByName(const std::string&) const { return 0; }
   virtual double getPrescaleByBit(int) const { return 0; }
   virtual int getInitialPrescaleByName(const std::string&) const { return 0; }
@@ -33,6 +34,8 @@ class TriggerRunInfo : public PHObject
   virtual uint32_t getTriggerBitByName(const std::string&) const { return 0; }
 
   virtual std::string getTriggerName(int) const { return "unknown"; }
+
+  virtual int getGl1pIndexByBit(int) const { return 0; }
 
  private:  // so the ClassDef does not show up with doc++
   ClassDefOverride(TriggerRunInfo, 1);

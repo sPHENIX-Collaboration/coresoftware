@@ -3,6 +3,8 @@
 
 #include <fun4all/Fun4AllReturnCodes.h>
 
+#include <centrality/CentralityInfo.h>
+
 #include <ffarawobjects/Gl1Packet.h>
 
 #include <phool/getClass.h>
@@ -77,6 +79,26 @@ int TriggerDSTSkimmer::process_event(PHCompositeNode *topNode)
       }
     }
     if (!trigger_fired)
+    {
+      return Fun4AllReturnCodes::ABORTEVENT;
+    }
+  }
+
+  // centrality cut
+  if (use_centrality_cut)
+  {
+    CentralityInfo *centinfo = findNode::getClass<CentralityInfo>(topNode, "CentralityInfo");
+    if (!centinfo)
+    {
+      std::cout << "TriggerDSTSkimmer::process_event - Error - Can't find CentralityInfo node therefore no centrality selection can be made" << std::endl;
+      return Fun4AllReturnCodes::ABORTEVENT;
+    }
+    if (!centinfo->has_centrality_bin(CentralityInfo::PROP::mbd_NS))
+    {
+      return Fun4AllReturnCodes::ABORTEVENT;
+    }
+    const int centbin = centinfo->get_centrality_bin(CentralityInfo::PROP::mbd_NS);
+    if (!(centbin > m_centrality_min && centbin <= m_centrality_max))
     {
       return Fun4AllReturnCodes::ABORTEVENT;
     }

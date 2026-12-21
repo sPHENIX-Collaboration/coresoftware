@@ -17,6 +17,9 @@
 
 #include <fun4allraw/MvtxRawDefs.h>
 
+#include <cdbobjects/CDBTTree.h>
+#include <ffamodules/CDBInterface.h>
+
 #include <intt/CylinderGeomIntt.h>
 
 #include <g4detectors/PHG4CylinderGeom.h>
@@ -34,6 +37,8 @@
 #include <trackbase_historic/TrackSeedContainer_v1.h>
 #include <trackbase_historic/TrackSeedHelper.h>
 #include <trackbase_historic/TrackSeed_v2.h>
+
+#include <TSystem.h>
 
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer2.hpp>
@@ -143,12 +148,46 @@ int PHActsSiliconSeeding::InitRun(PHCompositeNode *topNode)
   {
     m_strobeWidth = defaultStrobe * 10;
   }
+
+  loadBeamSpot(runnumber);
   if (createNodes(topNode) != Fun4AllReturnCodes::EVENT_OK)
   {
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+void PHActsSiliconSeeding::loadBeamSpot(int runnumber)
+{
+  if (!m_beamSpotFromCDB)
+  {
+    std::cout << Name() << ": run " << runnumber << " beam spot (x, y) = ("
+              << m_beamSpotx << ", " << m_beamSpoty << ") cm, set in the macro" << std::endl;
+    return;
+  }
+
+  // CDBInterface returns the <domain>_default payload when the run has none
+  const std::string url = m_beamSpotCDBName.ends_with(".root") ? m_beamSpotCDBName : CDBInterface::instance()->getUrl(m_beamSpotCDBName);
+  if (url.empty())
+  {
+    std::cout << PHWHERE << " no " << m_beamSpotCDBName << " payload (nor "
+              << m_beamSpotCDBName << "_default) for run " << runnumber << std::endl;
+    gSystem->Exit(1);
+  }
+
+  CDBTTree cdbtree(url);
+  cdbtree.LoadCalibrations();
+  m_beamSpotx = cdbtree.GetSingleFloatValue("beamspot_x");
+  m_beamSpoty = cdbtree.GetSingleFloatValue("beamspot_y");
+  if (!std::isfinite(m_beamSpotx) || !std::isfinite(m_beamSpoty))
+  {
+    std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url << std::endl;
+    gSystem->Exit(1);
+  }
+
+  std::cout << Name() << ": run " << runnumber << " beam spot (x, y) = ("
+            << m_beamSpotx << ", " << m_beamSpoty << ") cm from " << url << std::endl;
 }
 
 int PHActsSiliconSeeding::process_event(PHCompositeNode *topNode)
@@ -225,7 +264,8 @@ void PHActsSiliconSeeding::runSeeder()
     }
 
     /// Seeding coordinates are single precision, computed the same way
-    /// the legacy Acts space point container did (beam position at 0,0)
+    /// the legacy Acts space point container did. The space points are
+    /// already relative to the beam spot (see makeSpacePoint)
     std::vector<std::array<float, 4>> spCoords;  // x, y, z, r
     spCoords.reserve(spVec.size());
     Acts::CylindricalSpacePointGrid2 grid(m_gridCfg);
@@ -430,8 +470,8 @@ void PHActsSiliconSeeding::makeSvtxTracksWithTime(const std::vector<SeedTriplet>
         }
         TrackSeedHelper::circleFitByTaubin(trackSeed.get(), positions, 0, 7);
         TrackSeedHelper::lineFit(trackSeed.get(), positions, 0, 2);
-        trackSeed->set_Z0(z);
         trackSeed->set_phi(TrackSeedHelper::get_phi(trackSeed.get(), positions));
+        trackSeed->set_Z0(zAtOriginPCA(z, *trackSeed));
         trackSeed->set_crossing(getCrossingIntt(*trackSeed));
         m_seedContainer->insert(trackSeed.get());
         numGoodSeeds++;
@@ -448,8 +488,8 @@ void PHActsSiliconSeeding::makeSvtxTracksWithTime(const std::vector<SeedTriplet>
       }
       TrackSeedHelper::circleFitByTaubin(trackSeed.get(), positions, 0, 7);
       TrackSeedHelper::lineFit(trackSeed.get(), positions, 0, 2);
-      trackSeed->set_Z0(z);
       trackSeed->set_phi(TrackSeedHelper::get_phi(trackSeed.get(), positions));
+      trackSeed->set_Z0(zAtOriginPCA(z, *trackSeed));
       trackSeed->set_crossing(SHRT_MAX);
       m_seedContainer->insert(trackSeed.get());
       numGoodSeeds++;
@@ -511,7 +551,7 @@ void PHActsSiliconSeeding::makeSvtxTracks(const std::vector<SeedTriplet> &seedVe
       positions.insert(std::make_pair(cluskey, globalPosition));
       if (Verbosity() > 1)
       {
-        std::cout << "Adding cluster with x,y " << sps[spid]->x() << ", " << sps[spid]->y() << " mm in detector "
+        std::cout << "Adding cluster with beam-relative x,y " << sps[spid]->x() << ", " << sps[spid]->y() << " mm in detector "
                   << (unsigned int) TrkrDefs::getTrkrId(cluskey) << " with cluskey " << cluskey << std::endl;
       }
     }
@@ -605,7 +645,8 @@ void PHActsSiliconSeeding::makeSvtxTracks(const std::vector<SeedTriplet> &seedVe
     }
     numGoodSeeds++;
 
-    /// The Acts z projection has better resolution than the circle fit
+    /// z is the line fit intercept in global coordinates (set above), so it
+    /// needs no beam spot conversion here
     trackSeed->set_Z0(z);
 
     if (Verbosity() > 1)
@@ -1311,8 +1352,11 @@ SpacePointPtr PHActsSiliconSeeding::makeSpacePoint(const Surface &surf, const Tr
   Acts::Vector3 mom(1, 1, 1);
   globalPos = surf->localToGlobal(m_tGeometry->geometry().getGeoContext(), localPos, mom);
 
-  float x = globalPos.x();
-  float y = globalPos.y();
+  /// The Acts seed finder assumes tracks come from near x = y = 0, so give it
+  /// the space point transverse position relative to the beam spot. The seeds
+  /// keep only the cluster keys; later fits use the global cluster positions.
+  float x = globalPos.x() - m_beamSpotx * Acts::UnitConstants::cm;
+  float y = globalPos.y() - m_beamSpoty * Acts::UnitConstants::cm;
   float z = globalPos.z();
   float r = std::sqrt(x * x + y * y);
 
@@ -1496,15 +1540,6 @@ void PHActsSiliconSeeding::configureSeeder()
   m_topDoubletFinder = Acts::DoubletSeedFinder::create(Acts::DoubletSeedFinder::DerivedConfig(m_topDoubletCfg, m_bField));
 
   Acts::TripletSeedFinder::DerivedConfig tripletDerivedCfg(m_tripletCfg, m_bField);
-  if (!m_applyTripletScatteringCuts)
-  {
-    /// The legacy seeder never computed these derived quantities, so they
-    /// were NaN and the min helix diameter and scattering compatibility cuts
-    /// always passed. Reproduce that behavior
-    tripletDerivedCfg.minHelixDiameter2 = std::numeric_limits<float>::quiet_NaN();
-    tripletDerivedCfg.sigmapT2perRadius = std::numeric_limits<float>::quiet_NaN();
-    tripletDerivedCfg.multipleScattering2 = std::numeric_limits<float>::quiet_NaN();
-  }
   m_tripletFinder = Acts::TripletSeedFinder::create(tripletDerivedCfg);
 
   m_seeder = std::make_unique<Acts::TripletSeeder>();
@@ -1682,6 +1717,17 @@ double PHActsSiliconSeeding::normPhi2Pi(const double phi)
     returnPhi -= 2 * M_PI;
   }
   return returnPhi;
+}
+
+float PHActsSiliconSeeding::zAtOriginPCA(const float zBeam, const TrackSeed &seed) const
+{
+  /// The Acts seed vertex z is the z of the triplet at the beam spot, since the
+  /// space points are beam relative. The seed Z0 goes with X0, Y0, the point of
+  /// closest approach to x = y = 0, so move along the track by the projection of
+  /// the beam spot offset on the track direction (straight line, the offset is mm)
+  const float phi = seed.get_phi();
+  const float cotTheta = std::sinh(seed.get_eta());
+  return zBeam - (m_beamSpotx * std::cos(phi) + m_beamSpoty * std::sin(phi)) * cotTheta;
 }
 
 float PHActsSiliconSeeding::getPhiFromBeamSpot(float clusy, float clusx) const

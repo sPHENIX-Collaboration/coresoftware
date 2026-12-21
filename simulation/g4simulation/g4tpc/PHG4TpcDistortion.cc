@@ -14,9 +14,10 @@
 #include <TH3.h>
 #include <TTree.h>
 
-#include <cmath>    // for sqrt, fabs, NAN
-#include <cstdlib>  // for exit
+#include <cmath>
+#include <cstdlib>
 #include <iostream>
+#include <stdexcept>
 
 namespace
 {
@@ -59,11 +60,42 @@ namespace
 
 }  // namespace
 
-//__________________________________________________________________________________________________________
+PHG4TpcDistortion::PHG4TpcDistortion() = default;
+PHG4TpcDistortion::~PHG4TpcDistortion() = default;
+PHG4TpcDistortion::PHG4TpcDistortion(PHG4TpcDistortion &&) noexcept = default;
+PHG4TpcDistortion &PHG4TpcDistortion::operator=(PHG4TpcDistortion &&) noexcept = default;
+
 void PHG4TpcDistortion::Init()
 {
+  m_initialized = false;
+  if (m_garfieldTransport.garfield_compact_read_limits_explicit() && m_application_mode != ApplicationMode::GarfieldFullTransport)
+  {
+    std::cerr << "Explicit compact read limits require GarfieldFullTransport application mode" << std::endl;
+    exit(1);
+  }
   std::cout << "PHG4TpcDistortion::Init - m_phi_hist_in_radians: " << m_phi_hist_in_radians << std::endl;
 
+  if (m_application_mode == ApplicationMode::GarfieldFullTransport)
+  {
+    if (!m_do_static_distortions || m_do_time_ordered_distortions)
+    {
+      std::cerr
+          << "PHG4TpcDistortion::Init - Garfield full transport requires "
+             "exactly one static map and forbids time-ordered map addition"
+          << std::endl;
+      exit(1);
+    }
+
+    if (!m_garfieldTransport.Init(m_static_distortion_filename))
+    {
+      std::cerr << "PHG4TpcDistortion::Init - invalid Garfield full transport map" << std::endl;
+      exit(1);
+    }
+    m_initialized = true;
+    return;
+  }
+
+  m_garfieldTransport.Reset();
   if (m_do_static_distortions)
   {
     std::cout << "PHG4TpcDistortion::Init - m_static_distortion_filename: " << m_static_distortion_filename << std::endl;
@@ -98,10 +130,11 @@ void PHG4TpcDistortion::Init()
       exit(1);
     }
 
-    TimeTree = static_cast<TTree*>(m_time_ordered_tfile->Get("TimeDists"));
-    if (!TimeTree)
+    m_time_ordered_tfile->GetObject("TimeDists", TimeTree);
+    if (!TimeTree || TimeTree->GetEntries() <= 0)
     {
-      std::cout << "PHG4TpcDistortion::Init - TimeOrdered distortion tree could not be found!" << std::endl;
+      std::cerr << "PHG4TpcDistortion::Init - missing or empty TimeDists tree in "
+                << m_time_ordered_distortion_filename << std::endl;
       exit(1);
     }
 
@@ -128,14 +161,19 @@ void PHG4TpcDistortion::Init()
       TimeTree->SetBranchAddress("hReachesReadout_posz", &(TimehRR[1]));
     }
   }
+  m_initialized = true;
 }
 
 //__________________________________________________________________________________________________________
 void PHG4TpcDistortion::load_event(int event_num)
 {
-  if (TimeTree)
+  if (m_application_mode == ApplicationMode::LegacyDisplacement && m_do_time_ordered_distortions && TimeTree)
   {
-    int nentries = TimeTree->GetEntries();
+    const auto nentries = TimeTree->GetEntries();
+    if (nentries <= 0)
+    {
+      return;
+    }
     if (event_num > nentries)
     {
       event_num = event_num % nentries;
@@ -229,6 +267,7 @@ double PHG4TpcDistortion::get_reaches_readout(double r, double phi, double z) co
   return 1;
 }
 
+//__________________________________________________________________________________________________________
 double PHG4TpcDistortion::get_distortion(char axis, double r, double phi, double z) const
 {
   if (phi < 0)
@@ -316,4 +355,25 @@ double PHG4TpcDistortion::get_distortion(char axis, double r, double phi, double
   }
 
   return _distortion;
+}
+
+PHG4TpcDistortion::GarfieldTransportQueryStatus
+PHG4TpcDistortion::query_garfield_transport(double r, double phi, double z, GarfieldTransportSample &sample) const
+{
+  if (m_application_mode != ApplicationMode::GarfieldFullTransport)
+  {
+    sample = GarfieldTransportSample{};
+    return GarfieldTransportQueryStatus::Invalid;
+  }
+  return m_garfieldTransport.query_garfield_transport(r, phi, z, sample);
+}
+
+void PHG4TpcDistortion::set_garfield_compact_read_limits(std::uint64_t nodes,
+                                                         std::uint64_t corners, std::uint64_t values, std::uint64_t bytes)
+{
+  if (m_initialized)
+  {
+    throw std::logic_error("compact read limits must be set before Init");
+  }
+  m_garfieldTransport.set_garfield_compact_read_limits(nodes, corners, values, bytes);
 }

@@ -20,7 +20,10 @@
 #include <Event/Event.h>
 #include <Event/EventTypes.h>
 #include <Event/packet.h>  // for Packet
-#
+
+#include <calotrigger/TriggerRunInfo.h>
+
+
 #include <iostream>
 
 BcoLumiReco::BcoLumiReco(const std::string &name)
@@ -41,6 +44,25 @@ int BcoLumiReco::Init(PHCompositeNode *topNode)
   return iret;
 }
 
+int BcoLumiReco::InitRun(PHCompositeNode *topNode)
+{
+  trigger_runinfo = findNode::getClass<TriggerRunInfo>(topNode, "TriggerRunInfo");
+  if (!trigger_runinfo)
+  {
+    std::cout << "No TriggerRunInfo node found. Must run TriggerRunInfoReco module!" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+
+  uint32_t MBDNS_bit = trigger_runinfo->getTriggerBitByName("MBD N&S >= 1");
+  uint32_t ZDCCoin_bit = trigger_runinfo->getTriggerBitByName("ZDC Coincidence");
+
+  gl1p_MBDNS_index = trigger_runinfo->getGl1pIndexByBit(MBDNS_bit);
+  gl1p_ZDCCoin_index = trigger_runinfo->getGl1pIndexByBit(ZDCCoin_bit);
+
+  return Fun4AllReturnCodes::EVENT_OK;
+
+}
+
 int BcoLumiReco::CreateNodeTree(PHCompositeNode *topNode)
 {
   PHNodeIterator iter(topNode);
@@ -51,6 +73,7 @@ int BcoLumiReco::CreateNodeTree(PHCompositeNode *topNode)
     std::cout << PHWHERE << " DST Node is missing doing nothing" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
+
   BcoInfo *bcoinfo = findNode::getClass<BcoInfo>(topNode, "BCOINFO");
   if (!bcoinfo)
   {
@@ -81,18 +104,41 @@ int BcoLumiReco::process_event(PHCompositeNode *topNode)
     {
       if (Verbosity() > 0)
       {
-	std::cout << "no gl1 packet 14001" << std::endl;
-	evt->identify();
+        std::cout << "no gl1 packet 14001" << std::endl;
+        evt->identify();
       }
       return Fun4AllReturnCodes::ABORTEVENT;
     }
+
+    if (Verbosity() > 1)
+    {
+      std::cout << " gl1p index for MBDNS trigbit : " << gl1p_MBDNS_index << std::endl;
+      std::cout << " gl1p index for ZDC Coin trigbit : " << gl1p_ZDCCoin_index << std::endl;
+    }
+
+    
     uint64_t gtm_bco = packet->lValue(0, "BCO");
+    int bunchno = packet->lValue(0,"BunchNumber");
+    uint64_t MBDNS_scalers = packet->lValue(gl1p_MBDNS_index, "GL1PRAW");
+    uint64_t ZDCNS_scalers = packet->lValue(gl1p_ZDCCoin_index, "GL1PRAW");
+
+    uint64_t rawgl1scalers = 0;
+    if(packet->lValue(0, 0))
+    {
+      rawgl1scalers = packet->lValue(0, 0);
+    }
+
+
     if (Verbosity() > 1)
     {
       std::cout << std::hex << "packet ival: 0x" << packet->lValue(0, "BCO")
                 << " uint64_t: 0x" << gtm_bco << std::dec << std::endl;
     }
     push_bco(gtm_bco);
+    push_bunchno(bunchno);
+    push_MBDNS_scalers(MBDNS_scalers);
+    push_ZDCNS_scalers(ZDCNS_scalers);
+    push_rawgl1scalers(rawgl1scalers);
     delete packet;
   }
   if (syncobject)
@@ -129,12 +175,23 @@ int BcoLumiReco::process_event(PHCompositeNode *topNode)
     std::cout << "future   bco: " << get_future_bco() << std::endl;
     std::cout << std::dec;
   }
+
+  if (Verbosity() > 10)
+  {
+    std::cout << " event num : " << get_current_evtno() << " MBDNS scalers : " << get_current_MBDNS_scalers() << " rawgl1scalers : " << get_current_rawgl1scalers() << std::endl;
+  }
   bcoinfo->set_previous_bco(get_previous_bco());
   bcoinfo->set_current_bco(get_current_bco());
   bcoinfo->set_future_bco(get_future_bco());
   bcoinfo->set_previous_evtno(get_previous_evtno());
   bcoinfo->set_current_evtno(get_current_evtno());
   bcoinfo->set_future_evtno(get_future_evtno());
+  bcoinfo->set_current_bunchno(get_current_bunchno());
+  bcoinfo->set_current_MBDNS_scalers(get_current_MBDNS_scalers());
+  bcoinfo->set_current_ZDCNS_scalers(get_current_ZDCNS_scalers());
+  bcoinfo->set_current_rawgl1scalers(get_current_rawgl1scalers());
+
+
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
@@ -150,4 +207,32 @@ void BcoLumiReco::push_evtno(int value)
   m_evtno[0] = m_evtno[1];
   m_evtno[1] = m_evtno[2];
   m_evtno[2] = value;
+}
+
+void BcoLumiReco::push_bunchno(int value)
+{
+  m_bunchno[0] = m_bunchno[1];
+  m_bunchno[1] = m_bunchno[2];
+  m_bunchno[2] = value;
+}
+
+void BcoLumiReco::push_MBDNS_scalers(uint64_t value)
+{
+  m_MBDNS_scalers[0] = m_MBDNS_scalers[1];
+  m_MBDNS_scalers[1] = m_MBDNS_scalers[2];
+  m_MBDNS_scalers[2] = value;
+}
+
+void BcoLumiReco::push_ZDCNS_scalers(uint64_t value)
+{
+  m_ZDCNS_scalers[0] = m_ZDCNS_scalers[1];
+  m_ZDCNS_scalers[1] = m_ZDCNS_scalers[2];
+  m_ZDCNS_scalers[2] = value;
+}
+
+void BcoLumiReco::push_rawgl1scalers(uint64_t value)
+{
+  m_rawgl1scalers[0] = m_rawgl1scalers[1];
+  m_rawgl1scalers[1] = m_rawgl1scalers[2];
+  m_rawgl1scalers[2] = value;
 }

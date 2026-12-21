@@ -234,15 +234,19 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_templatefit
 
           auto *recover_f = new TF1(std::string("recover_f_" + std::to_string((int) round(v.at(size1)))).c_str(), this, &CaloWaveformFitting::template_function, 0, 31, 3, "CaloWaveformFitting", "template_function");
           ROOT::Math::WrappedMultiTF1 *recoverFitFunction = new ROOT::Math::WrappedMultiTF1(*recover_f, 3);
-          ROOT::Fit::BinData recoverData(rv.size() - 1, 1);
+          ROOT::Fit::BinData recoverData(rv.size(), 1);
           ROOT::Fit::FillData(recoverData, h);
           ROOT::Fit::Chi2Function *recoverEPChi2 = new ROOT::Fit::Chi2Function(recoverData, *recoverFitFunction);
           ROOT::Fit::Fitter *recoverFitter = new ROOT::Fit::Fitter();
           recoverFitter->Config().MinimizerOptions().SetMinimizerType("GSLMultiFit");
 	  recoverFitter->Config().MinimizerOptions().SetPrintLevel(-1);
-          double recover_params[] = {static_cast<double>(maxheight - pedestal), 0, static_cast<double>(pedestal)};
+          double recover_params[] = {static_cast<double>(maxheight - pedestal), static_cast<double>(maxbin - m_peakTimeTemp), static_cast<double>(pedestal)};
           recoverFitter->Config().SetParamsSettings(3, recover_params);
           recoverFitter->Config().ParSettings(1).SetLimits(-1 * m_peakTimeTemp, size1 - m_peakTimeTemp);  // set lim on time par
+          if (m_setTimeLim) // same time limits as the main fit.
+          {
+            recoverFitter->Config().ParSettings(1).SetLimits(m_timeLim_low, m_timeLim_high);
+          }
           recoverFitter->FitFCN(*recoverEPChi2, nullptr, recoverData.Size(), true);
           ROOT::Fit::FitResult recover_fitres = recoverFitter->Result();
           int recover_validfit = recover_fitres.Status();
@@ -254,13 +258,27 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_templatefit
             {
               v.at(i) = rv.at(i);
             }
-            for (int i = 0; i < 3; i++)
+            // the ZS test above used the raw s6 - s0; repeat it on the recovered samples
+            if ((_bdosoftwarezerosuppression && rv.at(6) - rv.at(0) < _nsoftwarezerosuppression) || (_maxsoftwarezerosuppression && maxheight - pedestal < _nsoftwarezerosuppression))
             {
-              v.push_back(recover_f->GetParameter(i));
+              v.push_back(rv.at(6) - rv.at(0));
+              v.push_back(std::numeric_limits<float>::quiet_NaN());
+              v.push_back(rv.at(0));
+              v.push_back(std::numeric_limits<float>::quiet_NaN());
+              v.push_back(1);
+              v.push_back(0);
             }
-            v.push_back(recover_chi2min);
-            v.push_back(1);
-            v.push_back(recover_validfit);
+            else
+            {
+              for (int i = 0; i < 3; i++)
+              {
+                v.push_back(recover_f->GetParameter(i));
+              }
+              // negative fit amplitude: flag as bad chi2
+              v.push_back((recover_f->GetParameter(0) < 0) ? _negfitampchi2 : recover_chi2min);
+              v.push_back(1);
+              v.push_back(recover_validfit);
+            }
           }
           else
           {
@@ -268,7 +286,7 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_templatefit
             {
               v.push_back(f->GetParameter(i));
             }
-            v.push_back(chi2min);
+            v.push_back((f->GetParameter(0) < 0) ? _negfitampchi2 : chi2min);
             v.push_back(0);
             v.push_back(validfit);
           }
@@ -283,7 +301,7 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_templatefit
           {
             v.push_back(f->GetParameter(i));
           }
-          v.push_back(chi2min);
+          v.push_back((f->GetParameter(0) < 0) ? _negfitampchi2 : chi2min);
           v.push_back(0);
           v.push_back(validfit);
         }
@@ -799,6 +817,20 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
       }
     }
 
+    // pile-up check (fit-free): an earlier pulse, or its tail, before the rise of this one
+    bool pileup = false;
+    if (m_pileup_minheight > 0 && maxbin >= 5)
+    {
+      float local = 0.5 * (v.at(maxbin - 3) + v.at(maxbin - 2));
+      float pre = v.at(0);
+      for (int i = 1; i <= maxbin - 4; ++i)
+      {
+        pre = std::max(pre, v.at(i));
+      }
+      float height = maxheight - local;
+      pileup = (height > m_pileup_minheight) && (pre - local > std::max(m_pileup_frac * height, m_pileup_floor));
+    }
+
     double fit_amp = 0;
     double fit_time = 0;
     double fit_ped = 0;
@@ -923,7 +955,40 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
 
       f.FixParameter(2, 0.1);  
 
-      TFitResultPtr fitres = h.Fit(&f, "SQRN0W", "", 0, nsamples);
+      // fixed decay time for the listed channels (e.g. ZDC SMD strips), not for saturated pulses
+      bool fixedtau = false;
+      auto fixtau = m_fixtau.find(m);
+      if (fixtau != m_fixtau.end())
+      {
+        bool saturated = false;
+        for (int i = 0; i < nsamples; ++i)
+        {
+          if (v.at(i) >= 16383)
+          {
+            saturated = true;
+            break;
+          }
+        }
+        if (!saturated)
+        {
+          f.FixParameter(3, fixtau->second);
+          fixedtau = true;
+        }
+      }
+
+      // fixed-tau pulse (not saturated): fit from sample maxbin-3 on, pedestal from the samples just before the rise (mode 1 pile-up pulses, mode 2 all pulses)
+      double fitlo = 0;
+      if (fixedtau && maxbin >= 3 && ((m_pileup_mode == 1 && pileup) || m_pileup_mode == 2))
+      {
+        double local = 0.5 * (v.at(maxbin - 3) + v.at(maxbin - 2));
+        fitlo = maxbin - 3 - 0.5;
+        f.SetParameter(0, maxheight - local);
+        f.SetParLimits(0, maxheight - local, 3 * (maxheight - local));
+        f.SetParameter(4, local);
+        f.SetParLimits(4, local - 500, local + 500);
+      }
+
+      TFitResultPtr fitres = h.Fit(&f, "SQRN0W", "", fitlo, nsamples);
 
       fit_time = f.GetParameter(1);
       fit_amp = f.GetParameter(0);
@@ -953,6 +1018,10 @@ std::vector<std::vector<float>> CaloWaveformFitting::calo_processing_funcfit(con
 
     fit_values.push_back({static_cast<float>(fit_amp), static_cast<float>(fit_time),
                           static_cast<float>(fit_ped), static_cast<float>(chi2val), 0, static_cast<float>(validfit)});
+    if (m_pileup_minheight > 0)
+    {
+      fit_values.back().push_back(pileup ? 1 : 0);
+    }
   }
 
   return fit_values;
