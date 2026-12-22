@@ -207,7 +207,7 @@ class CaloTowerCalib : public SubsysReco
   bool m_doZSNegEnergyCut{true};
   bool m_giveDirectURL_ZSNegEnergyCut{false};
   std::string m_directURL_ZSNegEnergyCut;
-  std::string m_calibName_ZSNegEnergyCut{"CALO_ZSNegEnergyCut"};
+  std::string m_calibName_ZSNegEnergyCut{"CALO_ZSNegECut"};
   bool m_apply_ZSNegEnergyCut{false};
   float m_ZSNegEnergyCut{0.0F}; /*GeV, from the CDB*/
 
