@@ -22,11 +22,11 @@ class TpcHitPruner : public SubsysReco
  public:
   explicit TpcHitPruner(const std::string &name = "TpcHitPruner");
   ~TpcHitPruner() override;
-  int Init(PHCompositeNode *topNode) override;
   int InitRun(PHCompositeNode *topNode) override;
   int process_event(PHCompositeNode *topNode) override;
   int End(PHCompositeNode *topNode) override;
   void set_save_occupancy(bool enable) { m_saveOccupancy = enable; }
+  bool get_save_occupancy() const { return m_saveOccupancy; }
 
  protected:
   void DetermineSimulationMode(PHCompositeNode *topNode);
@@ -35,6 +35,7 @@ class TpcHitPruner : public SubsysReco
  private:
   using Mask = std::map<TrkrDefs::hitsetkey, std::vector<unsigned int>>;
   using Histograms = std::array<std::array<TH2D *, 12>, 2>;
+  int CreateOccupancyHistograms();
   static std::string ResolveMapFilename(int run);
   static int PadsPerSector(int layer);
   std::map<uint64_t, Mask> m_masks;
