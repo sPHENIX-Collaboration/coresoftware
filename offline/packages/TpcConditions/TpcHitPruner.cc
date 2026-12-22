@@ -17,6 +17,7 @@
 #include <TH1D.h>
 #include <TTree.h>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <iterator>
@@ -53,11 +54,6 @@ int TpcHitPruner::PadsPerSector(int layer)
 {
   if (layer < 7 || layer > 54) return 0;
   return layer < 23 ? 94 : (layer < 39 ? 128 : 192);
-}
-
-uint64_t TpcHitPruner::ChannelKey(TrkrDefs::hitsetkey key, unsigned int pad)
-{
-  return (static_cast<uint64_t>(key) << 16) | pad;
 }
 
 int TpcHitPruner::Init(PHCompositeNode * /*topNode*/)
@@ -131,7 +127,6 @@ int TpcHitPruner::InitRun(PHCompositeNode *topNode)
     std::cerr << Name() << ": inconsistent payload row count" << std::endl;
     return ABORTRUN;
   }
-  std::map<uint64_t, Mask> seen;
   for (int i = 0; i < count; ++i)
   {
     const int side = cdb.GetIntValue(i, "side");
@@ -151,14 +146,22 @@ int TpcHitPruner::InitRun(PHCompositeNode *topNode)
       std::cerr << Name() << ": invalid payload row " << i << std::endl;
       return ABORTRUN;
     }
-    const auto key = ChannelKey(TpcDefs::genHitSetKey(layer, sector, side), pad);
-    if (!seen[bco].insert(key).second)
-    {
-      std::cerr << Name() << ": duplicate channel in row " << i << std::endl;
-      return ABORTRUN;
-    }
-    m_masks[bco].insert(key);
+    const auto key = TpcDefs::genHitSetKey(layer, sector, side);
+    m_masks[bco][key].push_back(static_cast<unsigned int>(pad));
   }
+  // Sort once per run, and reject duplicate channels within each BCO mask.
+  for (auto &bucket : m_masks)
+    for (auto &entry : bucket.second)
+    {
+      auto &pads = entry.second;
+      std::sort(pads.begin(), pads.end());
+      if (std::adjacent_find(pads.begin(), pads.end()) != pads.end())
+      {
+        std::cerr << Name() << ": duplicate channel in payload, BCO="
+                  << bucket.first << " hitset=" << entry.first << std::endl;
+        return ABORTRUN;
+      }
+    }
   if (m_masks.empty()) m_masks[0];
   if (m_saveOccupancy)
   {
@@ -170,35 +173,6 @@ int TpcHitPruner::InitRun(PHCompositeNode *topNode)
   m_failed = false;
   std::cout << Name() << ": " << (m_IsSimulation ? "simulation" : "real data") << ", " << count << " rows from " << m_payload << std::endl;
   return EVENT_OK;
-}
-
-bool TpcHitPruner::FillOccupancy(TrkrHitSetContainer &hits, Histograms &histograms)
-{
-  const auto sets = hits.getHitSets(TrkrDefs::TrkrId::tpcId);
-  for (auto it = sets.first; it != sets.second; ++it)
-  {
-    const int side = TpcDefs::getSide(it->first), sector = TpcDefs::getSectorId(it->first);
-    const int layer = TrkrDefs::getLayer(it->first), n = PadsPerSector(layer);
-    auto *set = dynamic_cast<TrkrHitSetv1 *>(it->second);
-    if (!set || side >= 2 || sector >= 12 || !n)
-    {
-      std::cerr << Name() << ": unsupported hitset type or address " << it->first << std::endl;
-      return false;
-    }
-    const auto range = set->getHits();
-    for (auto hit = range.first; hit != range.second; ++hit)
-    {
-      const int local = static_cast<int>(TpcDefs::getPad(hit->first)) - sector*n;
-      // Never silently discard a numbering discrepancy or fill an unused bin.
-      if (local < 0 || local >= n)
-      {
-        std::cerr << Name() << ": pad outside expected sector: side=" << side << " sector=" << sector << " layer=" << layer << " pad=" << TpcDefs::getPad(hit->first) << std::endl;
-        return false;
-      }
-      if (m_saveOccupancy) histograms[side][sector]->Fill(local, layer);
-    }
-  }
-  return true;
 }
 
 int TpcHitPruner::process_event(PHCompositeNode *topNode)
@@ -231,27 +205,67 @@ int TpcHitPruner::process_event(PHCompositeNode *topNode)
     }
   }
   if (selected != m_masks.end()) mask = &selected->second;
-  if (!hits || !mask || !FillOccupancy(*hits, m_before))
+  if (!hits || !mask)
   {
-    std::cerr << Name() << ": missing hits/mask or invalid BEFORE occupancy" << std::endl;
+    std::cerr << Name() << ": missing hits or mask" << std::endl;
     m_failed = true;
     return ABORTRUN;
   }
   const auto sets = hits->getHitSets(TrkrDefs::TrkrId::tpcId);
+  auto deadSet = mask->begin();
+  const std::vector<unsigned int> emptyPads;
+  // Reuse the deletion buffer across hitsets within this event.
+  std::vector<TrkrDefs::hitkey> remove;
   for (auto it = sets.first; it != sets.second; ++it)
   {
-    auto *set = static_cast<TrkrHitSetv1 *>(it->second); // checked above
-    std::vector<TrkrDefs::hitkey> remove;
+    const int side = TpcDefs::getSide(it->first);
+    const int sector = TpcDefs::getSectorId(it->first);
+    const int layer = TrkrDefs::getLayer(it->first);
+    const int n = PadsPerSector(layer);
+    auto *set = dynamic_cast<TrkrHitSetv1 *>(it->second);
+    if (!set || side >= 2 || sector >= 12 || !n)
+    {
+      std::cerr << Name() << ": unsupported hitset type or address " << it->first << std::endl;
+      m_failed = true;
+      return ABORTRUN;
+    }
+    while (deadSet != mask->end() && deadSet->first < it->first) ++deadSet;
+    const auto &pads = (deadSet != mask->end() && deadSet->first == it->first)
+                           ? deadSet->second : emptyPads;
+    auto deadPad = pads.begin();
+    auto *before = m_saveOccupancy ? m_before[side][sector] : nullptr;
+    auto *after = m_saveOccupancy ? m_after[side][sector] : nullptr;
+    const int offset = sector*n;
+    unsigned int previousPad = std::numeric_limits<unsigned int>::max();
+    int local = 0;
+    bool bad = false;
+    remove.clear();
     const auto range = set->getHits();
     for (auto hit = range.first; hit != range.second; ++hit)
-      if (mask->count(ChannelKey(it->first, TpcDefs::getPad(hit->first)))) remove.push_back(hit->first);
+    {
+      const unsigned int pad = TpcDefs::getPad(hit->first);
+      // Ordered hitkeys group all time bins of a pad together.
+      if (pad != previousPad)
+      {
+        local = static_cast<int>(pad) - offset;
+        if (local < 0 || local >= n)
+        {
+          std::cerr << Name() << ": pad outside expected sector: side=" << side
+                    << " sector=" << sector << " layer=" << layer << " pad=" << pad << std::endl;
+          m_failed = true;
+          return ABORTRUN;
+        }
+        while (deadPad != pads.end() && *deadPad < pad) ++deadPad;
+        bad = deadPad != pads.end() && *deadPad == pad;
+        previousPad = pad;
+      }
+      if (before) before->Fill(local, layer);
+      if (bad) remove.push_back(hit->first);
+      else if (after) after->Fill(local, layer);
+    }
+    // Erase only after traversal: getHits() exposes const iterators.
     for (auto key : remove) set->removeHit(key);
     m_removed += remove.size();
-  }
-  if (m_saveOccupancy && !FillOccupancy(*hits, m_after))
-  {
-    m_failed = true;
-    return ABORTRUN;
   }
   ++m_events;
   return EVENT_OK;

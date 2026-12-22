@@ -9,7 +9,7 @@
 #include <map>
 #include <random>
 #include <string>
-#include <unordered_set>
+#include <vector>
 
 class PHCompositeNode;
 class TH2D;
@@ -33,12 +33,10 @@ class TpcHitPruner : public SubsysReco
   bool m_IsSimulation{false};
 
  private:
-  using Mask = std::unordered_set<uint64_t>;
+  using Mask = std::map<TrkrDefs::hitsetkey, std::vector<unsigned int>>;
   using Histograms = std::array<std::array<TH2D *, 12>, 2>;
   static std::string ResolveMapFilename(int run);
-  static uint64_t ChannelKey(TrkrDefs::hitsetkey key, unsigned int pad);
   static int PadsPerSector(int layer);
-  bool FillOccupancy(TrkrHitSetContainer &hits, Histograms &histograms);
   std::map<uint64_t, Mask> m_masks;
   std::mt19937_64 m_rng{1};
   Histograms m_before{}, m_after{};
