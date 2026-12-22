@@ -307,6 +307,14 @@ void CaloTowerCalib::LoadZSNegEnergyCut()
   std::string url = m_directURL_ZSNegEnergyCut;
   if (!m_giveDirectURL_ZSNegEnergyCut)
   {
+    // getUrl() ends the job if these flags are missing. Jobs with only local calibration files do not need them.
+    // Payloads already found without the flags come from CDBInterface::ReadCalibrationsFromFile(), which works without them.
+    recoConsts *rc = recoConsts::instance();
+    if ((!rc->FlagExist("CDB_GLOBALTAG") || !rc->FlagExist("TIMESTAMP")) && CDBInterface::instance()->getUrls().empty())
+    {
+      std::cout << "CaloTowerCalib::InitRun: CDB_GLOBALTAG or TIMESTAMP not set, no negative energy cut on ZS towers of " << m_detector << std::endl;
+      return;
+    }
     url = CDBInterface::instance()->getUrl(m_calibName_ZSNegEnergyCut);
   }
   if (url.empty())
