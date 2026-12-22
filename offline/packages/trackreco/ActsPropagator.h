@@ -5,7 +5,7 @@
 #include <trackbase/ActsGeometry.h>
 
 #include <Acts/Definitions/Algebra.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"

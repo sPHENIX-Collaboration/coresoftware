@@ -47,16 +47,16 @@ namespace
 }  // namespace
 
 //_______________________________________________________________________________
-Acts::BoundSquareMatrix ActsTransformations::rotateSvtxTrackCovToActs(const SvtxTrack* track) const
+Acts::BoundMatrix ActsTransformations::rotateSvtxTrackCovToActs(const SvtxTrack* track) const
 {
   return rotateSvtxTrackCovToActs(track->find_state(0.0)->second, track->get_charge());
 }
 
 //_______________________________________________________________________________
-Acts::BoundSquareMatrix ActsTransformations::rotateSvtxTrackCovToActs(
+Acts::BoundMatrix ActsTransformations::rotateSvtxTrackCovToActs(
     const SvtxTrackState* state, const int charge) const
 {
-  Acts::BoundSquareMatrix svtxCovariance = Acts::BoundSquareMatrix::Zero();
+  Acts::BoundMatrix svtxCovariance = Acts::BoundMatrix::Zero();
 
   for (int i = 0; i < 6; ++i)
   {
@@ -105,7 +105,7 @@ Acts::BoundSquareMatrix ActsTransformations::rotateSvtxTrackCovToActs(
   /// from the SvtxTrack cov
 
   // rotate to (x,y,z,t,upx,upy,upz,q/p)
-  Acts::ActsMatrix<8, 6> sphenixRot = Acts::ActsMatrix<8, 6>::Zero();
+  Acts::Matrix<8, 6> sphenixRot = Acts::Matrix<8, 6>::Zero();
   sphenixRot(0, 0) = 1;
   sphenixRot(1, 1) = 1;
   sphenixRot(2, 2) = 1;
@@ -134,7 +134,7 @@ Acts::BoundSquareMatrix ActsTransformations::rotateSvtxTrackCovToActs(
   jacobianGlobalToLocal(Acts::eBoundTheta, 6) = -sinTheta;
   jacobianGlobalToLocal(Acts::eBoundQOverP, 7) = 1.;
 
-  Acts::BoundSquareMatrix actsLocalCov = jacobianGlobalToLocal * rotatedMatrix * jacobianGlobalToLocal.transpose();
+  Acts::BoundMatrix actsLocalCov = jacobianGlobalToLocal * rotatedMatrix * jacobianGlobalToLocal.transpose();
 
   /*
    * need to assign the covariance matrix diagonal element corresponding to the time coordinate manually,
@@ -147,7 +147,7 @@ Acts::BoundSquareMatrix ActsTransformations::rotateSvtxTrackCovToActs(
 }
 
 //_______________________________________________________________________________
-Acts::BoundSquareMatrix ActsTransformations::rotateActsCovToSvtxTrack(const ActsTrackFittingAlgorithm::TrackParameters& params) const
+Acts::BoundMatrix ActsTransformations::rotateActsCovToSvtxTrack(const ActsTrackFittingAlgorithm::TrackParameters& params) const
 {
   const auto covarianceMatrix = *params.covariance();
   printMatrix("Initial Acts covariance: ", covarianceMatrix);
@@ -188,7 +188,7 @@ Acts::BoundSquareMatrix ActsTransformations::rotateActsCovToSvtxTrack(const Acts
   const auto rotatedMatrix = jacobianLocalToGlobal * covarianceMatrix * jacobianLocalToGlobal.transpose();
 
   // Now rotate to x,y,z, px,py,pz
-  Acts::ActsMatrix<6, 8> sphenixRot = Acts::ActsMatrix<6, 8>::Zero();
+  Acts::Matrix<6, 8> sphenixRot = Acts::Matrix<6, 8>::Zero();
   sphenixRot(0, 0) = 1;
   sphenixRot(1, 1) = 1;
   sphenixRot(2, 2) = 1;
@@ -199,7 +199,7 @@ Acts::BoundSquareMatrix ActsTransformations::rotateActsCovToSvtxTrack(const Acts
   sphenixRot(4, 7) = -params.charge() * uPy * p2;
   sphenixRot(5, 7) = -params.charge() * uPz * p2;
 
-  Acts::BoundSquareMatrix globalCov = sphenixRot * rotatedMatrix * sphenixRot.transpose();
+  Acts::BoundMatrix globalCov = sphenixRot * rotatedMatrix * sphenixRot.transpose();
   printMatrix("Global sPHENIX cov : ", globalCov);
 
   /// Convert to sPHENIX units
@@ -227,7 +227,7 @@ Acts::BoundSquareMatrix ActsTransformations::rotateActsCovToSvtxTrack(const Acts
   return globalCov;
 }
 
-void ActsTransformations::printMatrix(const std::string& message, const Acts::BoundSquareMatrix& matrix) const
+void ActsTransformations::printMatrix(const std::string& message, const Acts::BoundMatrix& matrix) const
 {
   if (m_verbosity > 10)
   {
@@ -237,7 +237,7 @@ void ActsTransformations::printMatrix(const std::string& message, const Acts::Bo
 
 void ActsTransformations::calculateDCA(const Acts::BoundTrackParameters& param,
                                        const Acts::Vector3& vertex,
-                                       Acts::BoundSquareMatrix cov,
+                                       Acts::BoundMatrix cov,
                                        Acts::GeometryContext& geoCtxt,
                                        float& dca3Dxy,
                                        float& dca3Dz,
@@ -250,7 +250,7 @@ void ActsTransformations::calculateDCA(const Acts::BoundTrackParameters& param,
   /// Correct for initial vertex estimation
   pos -= vertex;
 
-  Acts::ActsSquareMatrix<3> posCov;
+  Acts::SquareMatrix<3> posCov;
   for (int i = 0; i < 3; ++i)
   {
     for (int j = 0; j < 3; ++j)
@@ -277,7 +277,7 @@ void ActsTransformations::calculateDCA(const Acts::BoundTrackParameters& param,
   rot_T = rot.transpose();
 
   Acts::Vector3 pos_R = rot * pos;
-  Acts::ActsSquareMatrix<3> rotCov = rot * posCov * rot_T;
+  Acts::SquareMatrix<3> rotCov = rot * posCov * rot_T;
 
   dca3Dxy = pos_R(0);
   dca3Dz = pos_R(2);

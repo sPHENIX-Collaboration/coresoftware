@@ -23,7 +23,7 @@
 
 #include <Acts/Definitions/TrackParametrization.hpp>
 #include <Acts/Definitions/Units.hpp>
-#include <Acts/EventData/GenericBoundTrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/Surfaces/PerigeeSurface.hpp>
 #include <Acts/Surfaces/Surface.hpp>

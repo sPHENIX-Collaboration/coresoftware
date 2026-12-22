@@ -2294,7 +2294,7 @@ void HelicalFitter::get_dca(SvtxTrack& track, float& dca3dxy, float& dca3dz, flo
 
   track_vtx -= event_vertex;  // difference between track_vertex and event_vtx
 
-  Acts::ActsSquareMatrix<3> posCov;
+  Acts::SquareMatrix<3> posCov;
   for (int i = 0; i < 3; ++i)
   {
     for (int j = 0; j < 3; ++j)
@@ -2321,7 +2321,7 @@ void HelicalFitter::get_dca(SvtxTrack& track, float& dca3dxy, float& dca3dz, flo
   rot_T = rot.transpose();
 
   Acts::Vector3 pos_R = rot * track_vtx;
-  Acts::ActsSquareMatrix<3> rotCov = rot * posCov * rot_T;
+  Acts::SquareMatrix<3> rotCov = rot * posCov * rot_T;
   dca3dxy = pos_R(0);
   dca3dz = pos_R(2);
   dca3dxysigma = sqrt(rotCov(0, 0));
@@ -2345,7 +2345,7 @@ void HelicalFitter::get_dca_zero_field(SvtxTrack& track, float& dca3dxy, float& 
   // for zero field case this is the tangent unit vector
   Acts::Vector3 const mom(track.get_px(), track.get_py(), track.get_pz());
 
-  Acts::ActsSquareMatrix<3> posCov;
+  Acts::SquareMatrix<3> posCov;
   for (int i = 0; i < 3; ++i)
   {
     for (int j = 0; j < 3; ++j)
@@ -2372,7 +2372,7 @@ void HelicalFitter::get_dca_zero_field(SvtxTrack& track, float& dca3dxy, float& 
   rot_T = rot.transpose();
 
   Acts::Vector3 pos_R = rot * track_vtx;
-  Acts::ActsSquareMatrix<3> rotCov = rot * posCov * rot_T;
+  Acts::SquareMatrix<3> rotCov = rot * posCov * rot_T;
   dca3dxy = pos_R(0);
   dca3dz = pos_R(2);
   dca3dxysigma = sqrt(rotCov(0, 0));
