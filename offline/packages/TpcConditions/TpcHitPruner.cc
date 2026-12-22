@@ -52,42 +52,60 @@ std::string TpcHitPruner::ResolveMapFilename(int /*run*/)
 
 int TpcHitPruner::PadsPerSector(int layer)
 {
-  if (layer < 7 || layer > 54) return 0;
-  return layer < 23 ? 94 : (layer < 39 ? 128 : 192);
+  if (layer < 7 || layer > 54) { return 0;
+}
+  if (layer < 23)
+  {
+    return 94;
+  }
+  if (layer < 39)
+  {
+    return 128;
+  }
+  return 192;
 }
 
 int TpcHitPruner::CreateOccupancyHistograms()
 {
-  using namespace Fun4AllReturnCodes;
+  using Fun4AllReturnCodes::ABORTRUN;
+  using Fun4AllReturnCodes::EVENT_OK;
   auto *hm = QAHistManagerDef::getHistoManager();
-  if (!hm) return ABORTRUN;
+  if (!hm) { return ABORTRUN;
+}
   const auto prefix = "h_" + Name() + "_";
-  for (int s = 0; s < 2; ++s)
+  for (int s = 0; s < 2; ++s) {
     for (int sec = 0; sec < 12; ++sec)
     {
       const auto suffix = "_side" + std::to_string(s) + "_sector" + std::to_string(sec);
       for (auto *h : {&m_before, &m_after})
       {
-        const auto name = prefix + (h == &m_before ? "Before" : "After") + suffix;
+        auto name = prefix;
+        name += (h == &m_before ? "Before" : "After");
+        name += suffix;
         auto *hist = new TH2D(name.c_str(), (name + ";Sector-local pad;Layer").c_str(), 192, -0.5, 191.5, 48, 6.5, 54.5);
         hist->SetDirectory(nullptr);
         (*h)[s][sec] = hm->makeHisto(hist);
-        if (!(*h)[s][sec]) return ABORTRUN;
+        if (!(*h)[s][sec]) { return ABORTRUN;
+}
       }
     }
+}
   auto *metadata = new TH1D((prefix + "Metadata").c_str(), "Pruner metadata", 5, 0.5, 5.5);
   metadata->SetDirectory(nullptr);
   m_metadata = hm->makeHisto(metadata);
   m_mapPath = hm->makeHisto(new TNamed((prefix + "DeadMapPath").c_str(), ""));
-  if (!m_metadata || !m_mapPath) return ABORTRUN;
+  if (!m_metadata || !m_mapPath) { return ABORTRUN;
+}
   const char *labels[] = {"RunNumber", "RunSegment", "Events", "RemovedHits", "EventsWithoutCalibration"};
-  for (int i = 0; i < 5; ++i) m_metadata->GetXaxis()->SetBinLabel(i+1, labels[i]);
+  for (int i = 0; i < 5; ++i) { m_metadata->GetXaxis()->SetBinLabel(i+1, labels[i]);
+}
   return EVENT_OK;
 }
 
 int TpcHitPruner::InitRun(PHCompositeNode *topNode)
 {
-  using namespace Fun4AllReturnCodes;
+  using Fun4AllReturnCodes::ABORTRUN;
+  using Fun4AllReturnCodes::EVENT_OK;
   m_failed = true;
   if (m_initializedRun)
   {
@@ -152,7 +170,7 @@ int TpcHitPruner::InitRun(PHCompositeNode *topNode)
       m_masks[bco][key].push_back(static_cast<unsigned int>(pad));
     }
     // Sort once per run, and reject duplicate channels within each BCO mask.
-    for (auto &bucket : m_masks)
+    for (auto &bucket : m_masks) {
       for (auto &entry : bucket.second)
       {
         auto &pads = entry.second;
@@ -164,11 +182,14 @@ int TpcHitPruner::InitRun(PHCompositeNode *topNode)
           return ABORTRUN;
         }
       }
+}
   }
-  if (m_masks.empty()) m_masks[0];
+  if (m_masks.empty()) { m_masks[0];
+}
   if (m_saveOccupancy)
   {
-    if (CreateOccupancyHistograms() != EVENT_OK) return ABORTRUN;
+    if (CreateOccupancyHistograms() != EVENT_OK) { return ABORTRUN;
+}
     m_metadata->SetBinContent(1, m_run);
     m_metadata->SetBinContent(2, m_segment);
     m_mapPath->SetTitle(m_payload.c_str());
@@ -181,7 +202,8 @@ int TpcHitPruner::InitRun(PHCompositeNode *topNode)
 
 int TpcHitPruner::process_event(PHCompositeNode *topNode)
 {
-  using namespace Fun4AllReturnCodes;
+  using Fun4AllReturnCodes::ABORTRUN;
+  using Fun4AllReturnCodes::EVENT_OK;
   auto *hits = findNode::getClass<TrkrHitSetContainer>(topNode, "TRKR_HITSET");
   const Mask *mask = nullptr;
   auto selected = m_masks.find(0);
@@ -196,7 +218,8 @@ int TpcHitPruner::process_event(PHCompositeNode *topNode)
     else
     {
       auto *gl1 = findNode::getClass<Gl1Packet>(topNode, "GL1RAWHIT");
-      if (!gl1) gl1 = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
+      if (!gl1) { gl1 = findNode::getClass<Gl1Packet>(topNode, "GL1Packet");
+}
       if (!gl1)
       {
         std::cerr << Name() << ": missing GL1 for timed mask" << std::endl;
@@ -205,10 +228,12 @@ int TpcHitPruner::process_event(PHCompositeNode *topNode)
       }
       const auto bucket = (gl1->getBCO() >> BcoShift) << BcoShift;
       selected = m_masks.find(bucket);
-      if (selected == m_masks.end()) selected = m_masks.find(0);
+      if (selected == m_masks.end()) { selected = m_masks.find(0);
+}
     }
   }
-  if (selected != m_masks.end()) mask = &selected->second;
+  if (selected != m_masks.end()) { mask = &selected->second;
+}
   if (!hits || !mask)
   {
     std::cerr << Name() << ": missing hits or mask" << std::endl;
@@ -233,7 +258,8 @@ int TpcHitPruner::process_event(PHCompositeNode *topNode)
       m_failed = true;
       return ABORTRUN;
     }
-    while (deadSet != mask->end() && deadSet->first < it->first) ++deadSet;
+    while (deadSet != mask->end() && deadSet->first < it->first) { ++deadSet;
+}
     const auto &pads = (deadSet != mask->end() && deadSet->first == it->first)
                            ? deadSet->second : emptyPads;
     auto deadPad = pads.begin();
@@ -259,16 +285,20 @@ int TpcHitPruner::process_event(PHCompositeNode *topNode)
           m_failed = true;
           return ABORTRUN;
         }
-        while (deadPad != pads.end() && *deadPad < pad) ++deadPad;
+        while (deadPad != pads.end() && *deadPad < pad) { ++deadPad;
+}
         bad = deadPad != pads.end() && *deadPad == pad;
         previousPad = pad;
       }
-      if (before) before->Fill(local, layer);
-      if (bad) remove.push_back(hit->first);
-      else if (after) after->Fill(local, layer);
+      if (before) { before->Fill(local, layer);
+}
+      if (bad) { remove.push_back(hit->first);
+      } else if (after) { after->Fill(local, layer);
+}
     }
     // Erase only after traversal: getHits() exposes const iterators.
-    for (auto key : remove) set->removeHit(key);
+    for (auto key : remove) { set->removeHit(key);
+}
     m_removed += remove.size();
   }
   ++m_events;
@@ -277,8 +307,10 @@ int TpcHitPruner::process_event(PHCompositeNode *topNode)
 
 int TpcHitPruner::End(PHCompositeNode * /*topNode*/)
 {
-  using namespace Fun4AllReturnCodes;
-  if (m_failed) return ABORTRUN;
+  using Fun4AllReturnCodes::ABORTRUN;
+  using Fun4AllReturnCodes::EVENT_OK;
+  if (m_failed) { return ABORTRUN;
+}
   if (m_saveOccupancy && m_metadata)
   {
     m_metadata->SetBinContent(3, m_events);
