@@ -57,6 +57,12 @@ int TrackDcaAnalysis::InitRun(PHCompositeNode *topNode)
   }
 
   m_file = new TFile(m_output_file.c_str(), "RECREATE");
+  if (!m_file || m_file->IsZombie())
+    {
+      std::cerr << "TrackDcaAnalysis::Init - cannot open output file "
+		<< m_output_file << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }  
   m_tree = new TTree("dca", "track DCA to associated vertex");
   m_tree->Branch("dca_xy", &m_dca_xy, "dca_xy/F");
   m_tree->Branch("dca_z", &m_dca_z, "dca_z/F");
