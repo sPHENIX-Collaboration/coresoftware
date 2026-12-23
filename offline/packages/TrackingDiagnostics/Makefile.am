@@ -20,6 +20,7 @@ pkginclude_HEADERS = \
   helixResiduals.h \
   KshortReconstruction.h \
   TrackContainerCombiner.h \
+  TrackDcaAnalysis.h \
   TrackResiduals.h \
   TrackSeedTrackMapConverter.h \
   TrkrNtuplizer.h
@@ -37,6 +38,7 @@ libTrackingDiagnostics_la_SOURCES = \
   helixResiduals.cc \
   KshortReconstruction.cc \
   TrackContainerCombiner.cc \
+  TrackDcaAnalysis.cc \
   TrackResiduals.cc \
   TrackSeedTrackMapConverter.cc \
   TrkrNtuplizer.cc

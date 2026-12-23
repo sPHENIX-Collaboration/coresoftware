@@ -1,0 +1,94 @@
+#ifndef TRACKINGDIAGNOSTICS_TRACKDCAANALYSIS_H
+#define TRACKINGDIAGNOSTICS_TRACKDCAANALYSIS_H
+
+/*!
+ * \file TrackDcaAnalysis.h
+ * \brief Writes the DCA of each selected track to its associated vertex, in xy and z, to a TTree,
+ *        and the vertices of each event to a second TTree
+ */
+
+#include <fun4all/SubsysReco.h>
+
+#include <string>
+
+class PHCompositeNode;
+class SvtxTrack;
+class SvtxTrackMap;
+class SvtxVertexMap;
+class TrackSeed;
+class TrackSeedContainer;
+class TFile;
+class TTree;
+
+class TrackDcaAnalysis : public SubsysReco
+{
+ public:
+  explicit TrackDcaAnalysis(const std::string &name = "TrackDcaAnalysis");
+  ~TrackDcaAnalysis() override = default;
+
+  int InitRun(PHCompositeNode *topNode) override;
+  int process_event(PHCompositeNode *topNode) override;
+  int End(PHCompositeNode *topNode) override;
+
+  //! input node names
+  void set_track_map_name(const std::string &name) { m_track_map_name = name; }
+  void set_vertex_map_name(const std::string &name) { m_vertex_map_name = name; }
+
+  //! output file
+  void set_output_file(const std::string &name) { m_output_file = name; }
+
+  //! track cuts
+  void set_min_mvtx_clusters(unsigned int n) { m_min_mvtx = n; }  // require >= n
+  void set_min_intt_clusters(unsigned int n) { m_min_intt = n; }  // require >= n
+  void set_min_tpc_clusters(unsigned int n) { m_min_tpc = n; }    // require > n
+  void set_max_quality(float q) { m_max_quality = q; }            // require < q
+
+ private:
+  TrackSeed *get_silicon_seed(SvtxTrack *track) const;
+  TrackSeed *get_tpc_seed(SvtxTrack *track) const;
+
+  std::string m_track_map_name{"SvtxTrackMap"};
+  std::string m_vertex_map_name{"SvtxVertexMap"};
+  std::string m_output_file{"TrackDcaAnalysis.root"};
+
+  unsigned int m_min_mvtx{3};
+  unsigned int m_min_intt{2};
+  unsigned int m_min_tpc{30};
+  float m_max_quality{5.0};
+
+  SvtxTrackMap *m_track_map{nullptr};
+  SvtxVertexMap *m_vertex_map{nullptr};
+  TrackSeedContainer *m_silicon_seeds{nullptr};
+  TrackSeedContainer *m_tpc_seeds{nullptr};
+
+  TFile *m_file{nullptr};
+  TTree *m_tree{nullptr};
+  TTree *m_vertex_tree{nullptr};
+
+  // tree variables
+  float m_dca_xy{0};
+  float m_dca_z{0};
+  float m_dca_xy_err{0};
+  float m_dca_z_err{0};
+  float m_quality{0};
+  float m_p{0};
+  float m_pt{0};
+  float m_eta{0};
+  float m_phi{0};
+  int m_nmvtx{0};
+  int m_nintt{0};
+  int m_ntpc{0};
+  int m_vtx_ntracks{0};  // number of tracks associated with the vertex
+  int m_crossing{0};     // track beam crossing
+
+  // vertex tree variables, one entry per vertex
+  float m_vx{0};
+  float m_vy{0};
+  float m_vz{0};
+  int m_vertex_crossing{0};
+  int m_vertex_ntracks{0};  // number of tracks associated with the vertex
+  unsigned int m_vertex_id{0};
+  int m_nvertices{0};  // number of vertices in the event
+};
+
+#endif  // TRACKINGDIAGNOSTICS_TRACKDCAANALYSIS_H

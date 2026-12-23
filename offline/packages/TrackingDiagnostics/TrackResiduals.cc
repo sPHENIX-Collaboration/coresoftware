@@ -256,7 +256,12 @@ int TrackResiduals::process_event(PHCompositeNode* topNode)
   }
   if (!trackmap || !clustermap || !geometry || (!hitmap && m_doHits))
   {
-    std::cout << "Missing node, can't continue" << std::endl;
+    std::cout << PHWHERE << "Missing node, can't continue" << std::endl;
+    if(!trackmap) { std::cout << "Missing trackmap node " << std::endl; }
+    if(!clustermap) { std::cout << "Missing clustermap node " << m_clusterContainerName << std::endl; }
+    if(!geometry) { std::cout << "Missing geometry node " << std::endl; }
+    if((!hitmap && m_doHits)) { std::cout << "Missing hitmap node and do_Hits flag on " << std::endl; }
+    
     return Fun4AllReturnCodes::ABORTEVENT;
   }
   auto *gl1 = findNode::getClass<Gl1RawHit>(topNode, "GL1RAWHIT");
@@ -393,7 +398,7 @@ void TrackResiduals::fillFailedSeedTree(PHCompositeNode* topNode, std::set<unsig
 
   if (!tpcseedmap || !trackmap || !clustermap || !silseedmap || !svtxseedmap || !geometry)
   {
-    std::cout << "Missing node, can't continue" << std::endl;
+    std::cout << PHWHERE << "Missing node, can't continue" << std::endl;
     return;
   }
 
