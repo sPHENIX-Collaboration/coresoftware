@@ -14,6 +14,7 @@ AM_LDFLAGS = \
 
 pkginclude_HEADERS = \
   TpcConditions.h \
+  TpcHitPruner.h \
   TpcConditionsReco.h
 
 lib_LTLIBRARIES = \
@@ -24,9 +25,13 @@ libTpcConditions_la_LIBADD = \
   -lffarawobjects \
   -lcdbobjects \
   -lphool \
+  -ltrack_io \
+  -lqautils \
+  -lfun4all \
   -lSubsysReco
 
 libTpcConditions_la_SOURCES = \
+  TpcHitPruner.cc \
   TpcConditionsReco.cc
 
 ################################################

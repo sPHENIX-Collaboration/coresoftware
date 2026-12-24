@@ -174,7 +174,7 @@ class SEpdMipFitter : public SubsysReco
   TFile *m_outputFile = nullptr;
   TTree *m_fitResultsTree = nullptr;  // Per-channel fit parameters
 
-  static const int m_nChannels = 744;
+  static constexpr int m_nChannels = 744;
 
   double m_mpv[744]{};
   double m_mpv_error[744]{};
