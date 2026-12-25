@@ -4,7 +4,9 @@
 
 #include <caloreco/CaloTowerDefs.h>
 
+#include <calobase/TowerInfo.h>
 #include <calobase/TowerInfoContainer.h>
+#include <calobase/TowerInfoContainerv1.h>
 #include <calobase/TowerInfoDefs.h>
 
 #include <fun4all/Fun4AllReturnCodes.h>
@@ -18,8 +20,9 @@
 #include <phool/phool.h>  // for PHWHERE
 
 #include <array>  // for array
-#include <cmath>  // for M_PI
+#include <cmath>  // for M_PI, std::isfinite
 #include <iostream>
+#include <string>
 
 EpdReco::EpdReco(const std::string &name)
   : CaloTowerCalib(name)
@@ -40,15 +43,60 @@ int EpdReco::InitRun(PHCompositeNode *topNode)
     return iret;
   }
 
-  const TowerInfoContainer *rawtowers = findNode::getClass<TowerInfoContainer>(topNode, "TOWERS_SEPD");
+  const TowerInfoContainer *rawtowers = findNode::getClass<TowerInfoContainer>(topNode, m_rawNodeName);
   if (!rawtowers || rawtowers->size() != 744)
   {
-    std::cout << PHWHERE << " TOWERS_SEPD has " << (rawtowers ? rawtowers->size() : 0)
+    std::cout << PHWHERE << " " << m_rawNodeName << " has " << (rawtowers ? rawtowers->size() : 0)
               << " towers, expected 744 - aborting run" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
+  // the calibrated towers are a copy of the raw ones: without status bits isNoCalib and isHot would be lost
+  if (dynamic_cast<const TowerInfoContainerv1 *>(rawtowers))
+  {
+    std::cout << PHWHERE << " " << m_rawNodeName << " is a TowerInfoContainerv1, which has no status bits"
+              << " (isNoCalib, isHot); build the sEPD towers with CaloTowerDefs::kPRDFTowerv4 or a waveform"
+              << " type - aborting run" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+  m_reportedBadConst = false;
 
   return FillGeometry(topNode);
+}
+
+int EpdReco::process_event(PHCompositeNode *topNode)
+{
+  int iret = CaloTowerCalib::process_event(topNode);
+  if (iret != Fun4AllReturnCodes::EVENT_OK)
+  {
+    return iret;
+  }
+  // CaloTowerCalib flags only a constant of exactly 0; a key missing from the payload reads back as NaN.
+  // Finite raw amplitude but non-finite energy = no usable constant: energy 0 and isNoCalib.
+  TowerInfoContainer *rawtowers = findNode::getClass<TowerInfoContainer>(topNode, m_rawNodeName);
+  TowerInfoContainer *calibtowers = findNode::getClass<TowerInfoContainer>(topNode, m_calibNodeName);
+  if (!rawtowers || !calibtowers)
+  {
+    std::cout << PHWHERE << " " << m_rawNodeName << " or " << m_calibNodeName << " missing - aborting run" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
+  std::string badChannels;
+  for (unsigned int ch = 0; ch < calibtowers->size(); ch++)
+  {
+    TowerInfo *calibtower = calibtowers->get_tower_at_channel(ch);
+    if (!std::isfinite(calibtower->get_energy()) && std::isfinite(rawtowers->get_tower_at_channel(ch)->get_energy()))
+    {
+      calibtower->set_energy(0);
+      calibtower->set_isNoCalib(true);
+      badChannels += " " + std::to_string(ch);
+    }
+  }
+  if (!badChannels.empty() && !m_reportedBadConst)
+  {
+    std::cout << PHWHERE << " no finite calibration constant for channel(s)" << badChannels
+              << ": energy 0, isNoCalib (reported once per run)" << std::endl;
+    m_reportedBadConst = true;
+  }
+  return Fun4AllReturnCodes::EVENT_OK;
 }
 
 int EpdReco::FillGeometry(PHCompositeNode *topNode)
