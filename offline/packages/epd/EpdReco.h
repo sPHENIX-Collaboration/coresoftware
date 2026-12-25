@@ -16,8 +16,9 @@
 // No time calibration and no ZS cross calibration for the sEPD.
 // Bad towers (isHot) come from CaloTowerStatus (SEPD), which must run before EpdReco.
 // On top of CaloTowerCalib:
-//   - a tower whose constant is missing from the payload or not finite (calibrated energy not finite while the
-//     raw amplitude is finite) gets energy 0 and isNoCalib, like a constant of 0;
+//   - a tower whose constant is missing from the payload, not finite or negative (seen as a non-finite energy, or
+//     raw and energy of opposite sign, for a finite raw amplitude) gets energy 0 and isNoCalib, like a constant
+//     of 0, for the rest of the run;
 //   - TOWERS_SEPD must be able to hold status bits (not TowerInfoContainerv1, CaloTowerBuilder's default
 //     kPRDFTowerv1), because the calibrated towers are a copy of it; otherwise the run is aborted.
 
@@ -59,7 +60,7 @@ class EpdReco : public CaloTowerCalib
   std::string m_Detector{"SEPD"};
   std::string m_rawNodeName{"TOWERS_SEPD"};
   std::string m_calibNodeName{"TOWERINFO_CALIB_SEPD"};
-  bool m_reportedBadConst{false};
+  std::array<bool, 744> m_badConst{};  // channels with a non-finite or negative constant, this run
 
   std::array<float, 24> tilephi{};
   std::array<float, 12> tilephi0{};

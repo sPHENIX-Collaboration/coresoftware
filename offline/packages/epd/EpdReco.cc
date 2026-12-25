@@ -19,8 +19,9 @@
 #include <phool/getClass.h>
 #include <phool/phool.h>  // for PHWHERE
 
-#include <array>  // for array
-#include <cmath>  // for M_PI, std::isfinite
+#include <algorithm>  // for min
+#include <array>      // for array
+#include <cmath>      // for M_PI, std::isfinite
 #include <iostream>
 #include <string>
 
@@ -58,7 +59,7 @@ int EpdReco::InitRun(PHCompositeNode *topNode)
               << " type - aborting run" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
-  m_reportedBadConst = false;
+  m_badConst.fill(false);
 
   return FillGeometry(topNode);
 }
@@ -70,8 +71,10 @@ int EpdReco::process_event(PHCompositeNode *topNode)
   {
     return iret;
   }
-  // CaloTowerCalib flags only a constant of exactly 0; a key missing from the payload reads back as NaN.
-  // Finite raw amplitude but non-finite energy = no usable constant: energy 0 and isNoCalib.
+  // CaloTowerCalib flags only a constant of exactly 0; a key missing from the payload reads back as NaN, and a
+  // negative constant gives a negative energy. Seen from the towers (energy = raw x constant), for a finite raw
+  // amplitude: energy not finite = constant not finite; raw and energy of opposite sign = constant < 0.
+  // Such a channel gets energy 0 and isNoCalib, from the first event it shows up in to the end of the run.
   TowerInfoContainer *rawtowers = findNode::getClass<TowerInfoContainer>(topNode, m_rawNodeName);
   TowerInfoContainer *calibtowers = findNode::getClass<TowerInfoContainer>(topNode, m_calibNodeName);
   if (!rawtowers || !calibtowers)
@@ -79,22 +82,31 @@ int EpdReco::process_event(PHCompositeNode *topNode)
     std::cout << PHWHERE << " " << m_rawNodeName << " or " << m_calibNodeName << " missing - aborting run" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
-  std::string badChannels;
-  for (unsigned int ch = 0; ch < calibtowers->size(); ch++)
+  std::string newBad;
+  const unsigned int ntowers = std::min<unsigned int>(calibtowers->size(), m_badConst.size());
+  for (unsigned int ch = 0; ch < ntowers; ch++)
   {
     TowerInfo *calibtower = calibtowers->get_tower_at_channel(ch);
-    if (!std::isfinite(calibtower->get_energy()) && std::isfinite(rawtowers->get_tower_at_channel(ch)->get_energy()))
+    if (!m_badConst[ch])
+    {
+      const float raw = rawtowers->get_tower_at_channel(ch)->get_energy();
+      const float energy = calibtower->get_energy();
+      if (std::isfinite(raw) && (!std::isfinite(energy) || (raw != 0 && energy * raw < 0)))
+      {
+        m_badConst[ch] = true;
+        newBad += " " + std::to_string(ch);
+      }
+    }
+    if (m_badConst[ch])
     {
       calibtower->set_energy(0);
       calibtower->set_isNoCalib(true);
-      badChannels += " " + std::to_string(ch);
     }
   }
-  if (!badChannels.empty() && !m_reportedBadConst)
+  if (!newBad.empty())
   {
-    std::cout << PHWHERE << " no finite calibration constant for channel(s)" << badChannels
-              << ": energy 0, isNoCalib (reported once per run)" << std::endl;
-    m_reportedBadConst = true;
+    std::cout << PHWHERE << " calibration constant not finite or negative for channel(s)" << newBad
+              << ": energy 0, isNoCalib for the rest of the run" << std::endl;
   }
   return Fun4AllReturnCodes::EVENT_OK;
 }
