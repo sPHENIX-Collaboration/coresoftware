@@ -2,17 +2,12 @@
 
 #include "EpdGeomV2.h"
 
-#include <calobase/TowerInfo.h>
+#include <caloreco/CaloTowerDefs.h>
+
 #include <calobase/TowerInfoContainer.h>
-#include <calobase/TowerInfoContainerv4.h>
 #include <calobase/TowerInfoDefs.h>
 
-#include <cdbobjects/CDBTTree.h>  // for CDBTTree
-
-#include <ffamodules/CDBInterface.h>
-
 #include <fun4all/Fun4AllReturnCodes.h>
-#include <fun4all/SubsysReco.h>  // for SubsysReco
 
 #include <phool/PHCompositeNode.h>
 #include <phool/PHIODataNode.h>
@@ -22,71 +17,48 @@
 #include <phool/getClass.h>
 #include <phool/phool.h>  // for PHWHERE
 
-#include <TSystem.h>
-
-#include <array>    // for array
-#include <cmath>    // for isfinite
-#include <cstdlib>  // for exit
+#include <array>  // for array
+#include <cmath>  // for M_PI
 #include <iostream>
 
 EpdReco::EpdReco(const std::string &name)
-  : SubsysReco(name)
+  : CaloTowerCalib(name)
 {
+  set_detector_type(CaloTowerDefs::SEPD);
+  // sEPD: energy calibration only (no time calibration, no ZS cross calibration)
+  set_doCalibOnly();
+  set_doZScrosscalibT0(false);
   FillTilePhi0Array();
   FillTilePhiArray();
 }
 
-EpdReco::~EpdReco()
-{
-  delete cdbttree;
-}
-
 int EpdReco::InitRun(PHCompositeNode *topNode)
 {
-  if (!m_overrideCalibName)
+  int iret = CaloTowerCalib::InitRun(topNode);
+  if (iret != Fun4AllReturnCodes::EVENT_OK)
   {
-    m_calibName = "SEPD_NMIP_CALIB";
-  }
-  if (!m_overrideFieldName)
-  {
-    m_fieldname = "sepd_calib";
-  }
-  std::string calibdir = CDBInterface::instance()->getUrl(m_calibName);
-  if (!calibdir.empty())
-  {
-    cdbttree = new CDBTTree(calibdir);
-  }
-  else
-  {
-    std::cout << "EpdReco::::InitRun No calibration file for domain "
-              << m_calibName << " found" << std::endl;
-    exit(1);
+    return iret;
   }
 
-  int nNoCalib = 0;
-  for (int ch = 0; ch < 744; ch++)
+  const TowerInfoContainer *rawtowers = findNode::getClass<TowerInfoContainer>(topNode, "TOWERS_SEPD");
+  if (!rawtowers || rawtowers->size() != 744)
   {
-    float mpv = cdbttree->GetFloatValue(ch, m_fieldname);
-    if (!std::isfinite(mpv) || mpv <= 0)
-    {
-      nNoCalib++;
-    }
-  }
-  if (nNoCalib > 0)
-  {
-    std::cout << "EpdReco::InitRun " << nNoCalib << " of 744 channels have no usable calibration in "
-              << m_calibName << ", set to 0 and flagged isNoCalib" << std::endl;
+    std::cout << PHWHERE << " TOWERS_SEPD has " << (rawtowers ? rawtowers->size() : 0)
+              << " towers, expected 744 - aborting run" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
-  CreateNodes(topNode);
+  return FillGeometry(topNode);
+}
 
+int EpdReco::FillGeometry(PHCompositeNode *topNode)
+{
   PHNodeIterator node_itr(topNode);
   PHCompositeNode *runNode = dynamic_cast<PHCompositeNode *>(node_itr.findFirst("PHCompositeNode", "RUN"));
   if (!runNode)
   {
     std::cout << PHWHERE << "RUN Node not found - that is fatal" << std::endl;
-    gSystem->Exit(1);
-    exit(1);
+    return Fun4AllReturnCodes::ABORTRUN;
   }
 
   PHNodeIterator runiter(runNode);
@@ -125,57 +97,6 @@ int EpdReco::InitRun(PHCompositeNode *topNode)
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
-int EpdReco::process_event(PHCompositeNode *topNode)
-{
-  if (Verbosity() > 1)
-  {
-    std::cout << "EpdReco::process_event -- entered" << std::endl;
-  }
-
-  TowerInfoContainer *_sepd_towerinfo = findNode::getClass<TowerInfoContainer>(topNode, "TOWERS_SEPD");
-  unsigned int ntowers = 0;
-  if (_sepd_towerinfo)
-  {
-    ntowers = _sepd_towerinfo->size();
-  }
-  if (ntowers != 744)
-  {
-    std::cout << "sEPD container has unexpected size - exiting now!"
-              << std::endl;
-    exit(1);
-  }
-
-  TowerInfoContainer *m_TowerInfoContainer_calib = findNode::getClass<TowerInfoContainer>(topNode, m_TowerInfoNodeName_calib);
-  if (!m_TowerInfoContainer_calib)
-  {
-    std::cout << PHWHERE << "Could not locate TowerInfoContainer node "
-              << m_TowerInfoNodeName_calib << std::endl;
-    exit(1);
-  }
-
-  for (unsigned int ch = 0; ch < ntowers; ch++)
-  {
-    float ch_time = _sepd_towerinfo->get_tower_at_channel(ch)->get_time();
-    float ch_adc = _sepd_towerinfo->get_tower_at_channel(ch)->get_energy();
-    float ch_mpv = cdbttree->GetFloatValue(ch, m_fieldname);
-    TowerInfo *calibtower = m_TowerInfoContainer_calib->get_tower_at_channel(ch);
-    // no usable calibration (missing key = NaN, 0 = dead channel, negative): energy 0, flagged isNoCalib
-    if (!std::isfinite(ch_mpv) || ch_mpv <= 0)
-    {
-      calibtower->set_energy(0);
-      calibtower->set_isNoCalib(true);
-    }
-    else
-    {
-      calibtower->set_energy(ch_adc / ch_mpv);
-      calibtower->set_isNoCalib(false);
-    }
-    calibtower->set_time(ch_time);
-  }
-
-  return Fun4AllReturnCodes::EVENT_OK;
-}
-
 float EpdReco::GetTilePhi(int thisphi)
 {
   return tilephi.at(thisphi);
@@ -198,36 +119,6 @@ float EpdReco::GetTileZ(int thisz)
 {
   static const std::array<float, 2> tileZ{-316.0, 316.0};
   return tileZ.at(thisz);
-}
-
-void EpdReco::CreateNodes(PHCompositeNode *topNode)
-{
-  PHNodeIterator iter(topNode);
-  PHCompositeNode *dstNode = dynamic_cast<PHCompositeNode *>(iter.findFirst("PHCompositeNode", "DST"));
-  if (!dstNode)
-  {
-    std::cout << PHWHERE << "DST Node missing, doing nothing." << std::endl;
-    gSystem->Exit(1);
-    exit(1);
-  }
-
-  PHNodeIterator dstiter(dstNode);
-  PHCompositeNode *DetNode = dynamic_cast<PHCompositeNode *>(dstiter.findFirst("PHCompositeNode", m_Detector));
-  if (!DetNode)
-  {
-    DetNode = new PHCompositeNode(m_Detector);
-    dstNode->addNode(DetNode);
-  }
-
-  TowerInfoContainer *m_TowerInfoContainer_calib = findNode::getClass<TowerInfoContainer>(DetNode, m_TowerInfoNodeName_calib);
-  if (m_TowerInfoContainer_calib == nullptr)
-  {
-    m_TowerInfoContainer_calib = new TowerInfoContainerv4(TowerInfoContainer::DETECTOR::SEPD);
-    PHIODataNode<PHObject> *TowerInfoNodecalib = new PHIODataNode<PHObject>(m_TowerInfoContainer_calib, m_TowerInfoNodeName_calib, "PHObject");
-    DetNode->addNode(TowerInfoNodecalib);
-  }
-
-  return;
 }
 
 void EpdReco::FillTilePhiArray()

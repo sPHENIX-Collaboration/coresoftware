@@ -1,45 +1,44 @@
 // Tell emacs that this is a C++ source
 //  -*- C++ -*-.
-#ifndef EPD_EPDRECO_H__
-#define EPD_EPDRECO_H__
+#ifndef EPD_EPDRECO_H
+#define EPD_EPDRECO_H
 
 //===========================================================
 /// \author Ejiro Umaka
 //===========================================================
 
-#include <fun4all/SubsysReco.h>
+// EpdReco = CaloTowerCalib for the sEPD + the sEPD geometry node.
+// The calibration step (TOWERS_SEPD -> TOWERINFO_CALIB_SEPD) is done entirely by CaloTowerCalib:
+//   energy (nMIP) = ADC * constant, constant = 1/MPV per tower,
+//   CDB domain SEPD_calib_ADC_to_ETower (field SEPD_calib_ADC_to_ETower), keyed by the tower key,
+//   fallback SEPD_calib_ADC_to_ETower_default, set_directURL(), set_doAbortNoEnergyCalib(),
+//   raw status bits copied, constant 0 -> isNoCalib.
+// No time calibration and no ZS cross calibration for the sEPD.
+// Bad towers (isHot) come from CaloTowerStatus (SEPD), which must run before EpdReco.
+
+#include <caloreco/CaloTowerCalib.h>
 
 #include <array>
 #include <string>  // for string
 
-class CDBTTree;
 class PHCompositeNode;
 
-class EpdReco : public SubsysReco
+class EpdReco : public CaloTowerCalib
 {
  public:
-  EpdReco(const std::string &name = "EpdReco");
-  ~EpdReco() override;
+  explicit EpdReco(const std::string &name = "EpdReco");
   int InitRun(PHCompositeNode *topNode) override;
-  int process_event(PHCompositeNode *topNode) override;
 
  private:
-  void CreateNodes(PHCompositeNode *topNode);
+  int FillGeometry(PHCompositeNode *topNode);
   float GetTilePhi(int thisphi);
   float GetTilePhi0(int thisphi0);
-  float GetTileR(int thisr);
-  float GetTileZ(int thisz);
+  static float GetTileR(int thisr);
+  static float GetTileZ(int thisz);
   void FillTilePhiArray();
   void FillTilePhi0Array();
 
-  CDBTTree *cdbttree{nullptr};
-  bool m_overrideCalibName{false};
-  bool m_overrideFieldName{false};
-
-  std::string m_fieldname;
-  std::string m_calibName;
   std::string m_Detector{"SEPD"};
-  std::string m_TowerInfoNodeName_calib{"TOWERINFO_CALIB_SEPD"};
 
   std::array<float, 24> tilephi{};
   std::array<float, 12> tilephi0{};
