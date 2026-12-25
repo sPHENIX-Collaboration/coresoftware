@@ -48,7 +48,9 @@ class TrackDcaAnalysis : public SubsysReco
   //! contribution can be removed from the vertex correctly. These must match
   //! PHActsIterativeVertexFinder::setTrackCovarianceScale and setTrackMSTerm
   //! (b in cm*GeV) of the IVF that made the vertices; the defaults match the
-  //! IVF defaults. They do not change the stored DCA uncertainties
+  //! IVF defaults. They are used for the track removal and for the biased
+  //! uncertainties dca_*_bias_err (track minus vertex covariance in the fit
+  //! model); dca_*_err and dca_*_unb_err keep the stored track covariance
   void set_ivf_track_covariance_scale(double scale) { m_ivf_cov_scale = scale; }
   void set_ivf_track_ms_term(double bD0, double bZ0)
   {

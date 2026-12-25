@@ -312,6 +312,20 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
     m_dca_z_unb_err = std::sqrt(cov(2, 2));
   };
 
+  // the track covariance as used by the vertex fit (see
+  // set_ivf_track_covariance_scale and set_ivf_track_ms_term): scaled, with
+  // the MS terms added to d0 (along the dca_xy direction) and to z0 (along
+  // global z), as in PHActsIterativeVertexFinder
+  Matrix3 trackCovFit = trackCov * (m_ivf_cov_scale * m_ivf_cov_scale);
+  if (pt > 0)
+  {
+    const Acts::Vector3 ud0 = rot.row(0).transpose();
+    const Acts::Vector3 uz0(0., 0., 1.);
+    const double msD0 = m_ivf_ms_d0 / pt;
+    const double msZ0 = m_ivf_ms_z0 / pt;
+    trackCovFit += msD0 * msD0 * ud0 * ud0.transpose() + msZ0 * msZ0 * uz0 * uz0.transpose();
+  }
+
   // a track that is not in the vertex track list did not take part in the
   // fit (e.g. tracks attached afterwards by setAssignUnusedTracks)
   if (vertex->find_track(track->get_id()) == vertex->end_tracks())
@@ -324,9 +338,10 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
   }
 
   // biased DCA uncertainty for a track in the fit: track and vertex are
-  // positively correlated, cov(track - vertex) = C_trk - C_vtx
+  // positively correlated, cov(track - vertex) = C_trk - C_vtx, with C_trk
+  // the track covariance of the fit model that gave C_vtx
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  const Matrix3 biasCov = rot * (trackCov - vertexCov) * rot.transpose();
+  const Matrix3 biasCov = rot * (trackCovFit - vertexCov) * rot.transpose();
   m_dca_xy_bias_err = biasCov(0, 0) > 0 ? std::sqrt(biasCov(0, 0)) : nan;
   m_dca_z_bias_err = biasCov(2, 2) > 0 ? std::sqrt(biasCov(2, 2)) : nan;
 
@@ -346,16 +361,8 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
   proj.row(0) = u1.transpose();
   proj.row(1) = u2.transpose();
 
-  // the track covariance as used by the vertex fit (see
-  // set_ivf_track_covariance_scale and set_ivf_track_ms_term). The IVF adds
-  // the MS terms to d0 (along u1) and z0 (along global z, which projects on
-  // u2 with a factor sin(theta) = pt/p)
-  Eigen::Matrix2d trackCov2 = proj * trackCov * proj.transpose();
-  trackCov2 *= m_ivf_cov_scale * m_ivf_cov_scale;
-  const double msD0 = m_ivf_ms_d0 / pt;
-  const double msZ0 = m_ivf_ms_z0 / pt * (pt / p);
-  trackCov2(0, 0) += msD0 * msD0;
-  trackCov2(1, 1) += msZ0 * msZ0;
+  // the fit's track covariance in the frame where the track constrains the vertex
+  const Eigen::Matrix2d trackCov2 = proj * trackCovFit * proj.transpose();
   const Eigen::LLT<Eigen::Matrix2d> trackLLT(trackCov2);
   const Eigen::LLT<Matrix3> vertexLLT(vertexCov);
   if (trackLLT.info() != Eigen::Success || vertexLLT.info() != Eigen::Success)
