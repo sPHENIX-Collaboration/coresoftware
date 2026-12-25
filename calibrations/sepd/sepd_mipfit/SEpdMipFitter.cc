@@ -96,6 +96,19 @@ namespace
     delete f;
     return ok;
   }
+  // calibration payload, CaloTowerCalib convention: keyed by the sEPD tower key, constant multiplies the ADC
+  const std::string sepd_calib_field = "SEPD_calib_ADC_to_ETower";
+  // constant = 1/MPV (nMIP = ADC / MPV); no usable MPV (0, negative, NaN, inf) -> 0, which CaloTowerCalib
+  // treats as "no calibration" (isNoCalib, energy 0)
+  float sepd_inverse_mpv(double mpv)
+  {
+    if (!std::isfinite(mpv) || mpv <= 0)
+    {
+      return 0.0F;
+    }
+    const float c = static_cast<float>(1.0 / mpv);
+    return std::isfinite(c) ? c : 0.0F;
+  }
 }  // namespace
 
 SEpdMipFitter::SEpdMipFitter(const std::string &name)
@@ -1502,7 +1515,7 @@ bool SEpdMipFitter::GenerateCDBFile()
         m_calib_source[ich] = 2;
         m_calib_value[ich] = 0.0;
       }
-      cdbttree->SetFloatValue(ich, "sepd_calib", static_cast<float>(m_calib_value[ich]));
+      cdbttree->SetFloatValue(static_cast<int>(TowerInfoDefs::encode_epd(ich)), sepd_calib_field, sepd_inverse_mpv(m_calib_value[ich]));
       if (m_calib_source[ich] == 0)
       {
         nGoodChannels++;
@@ -1567,16 +1580,17 @@ bool SEpdMipFitter::GenerateCDBFile()
 
   for (int ich = 0; ich < m_nChannels; ich++)
   {
+    const int key = static_cast<int>(TowerInfoDefs::encode_epd(ich));
     if (m_fit_status[ich] == FIT_GOOD && m_peak_mode[ich] > 0)
     {
-      cdbttree->SetFloatValue(ich, "sepd_calib", static_cast<float>(m_peak_mode[ich]));
+      cdbttree->SetFloatValue(key, sepd_calib_field, sepd_inverse_mpv(m_peak_mode[ich]));
       m_calib_source[ich] = 0;
       m_calib_value[ich] = m_peak_mode[ich];
       nGoodChannels++;
     }
     else
     {
-      cdbttree->SetFloatValue(ich, "sepd_calib", 0.0F);
+      cdbttree->SetFloatValue(key, sepd_calib_field, 0.0F);
       m_calib_source[ich] = 2;
       m_calib_value[ich] = 0.0;
       nDeadChannels++;
