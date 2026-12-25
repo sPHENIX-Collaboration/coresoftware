@@ -102,6 +102,8 @@ int TrackDcaAnalysis::InitRun(PHCompositeNode *topNode)
             << " nintt >= " << m_min_intt
             << " ntpc > " << m_min_tpc
             << " quality < " << m_max_quality
+            << ", IVF track cov scale " << m_ivf_cov_scale
+            << ", IVF track MS term d0/z0 " << m_ivf_ms_d0 << "/" << m_ivf_ms_z0 << " cm GeV"
             << ", output " << m_output_file << std::endl;
 
   return Fun4AllReturnCodes::EVENT_OK;
@@ -295,20 +297,14 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
     }
   }
 
-  // DCA (xy and z, same convention as TrackAnalysisUtils::get_dca) of the
-  // straight track line through pos to the point v, with its uncertainties
+  // DCA (xy and z) of the track position pos to the point v, with its
+  // uncertainties, same convention as TrackAnalysisUtils::get_dca, so that
+  // the biased and unbiased values differ only through the vertex position
   const auto rot = TrackAnalysisUtils::rotationMatrixToLocal(mom);
   const double pt = std::hypot(mom.x(), mom.y());
   auto fill_dca = [&](const Acts::Vector3 &v, const Matrix3 &vcov)
   {
-    Acts::Vector3 d = pos - v;
-    // move along the track to its PCA to v in xy
-    if (pt > 0)
-    {
-      const Acts::Vector3 t = mom / pt;
-      d -= (d.x() * t.x() + d.y() * t.y()) * t;
-    }
-    const Acts::Vector3 dloc = rot * d;
+    const Acts::Vector3 dloc = rot * (pos - v);
     const Matrix3 cov = rot * (trackCov + vcov) * rot.transpose();
     m_dca_xy_unb = dloc(0);
     m_dca_z_unb = dloc(2);
@@ -350,7 +346,16 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
   proj.row(0) = u1.transpose();
   proj.row(1) = u2.transpose();
 
-  const Eigen::Matrix2d trackCov2 = proj * trackCov * proj.transpose();
+  // the track covariance as used by the vertex fit (see
+  // set_ivf_track_covariance_scale and set_ivf_track_ms_term). The IVF adds
+  // the MS terms to d0 (along u1) and z0 (along global z, which projects on
+  // u2 with a factor sin(theta) = pt/p)
+  Eigen::Matrix2d trackCov2 = proj * trackCov * proj.transpose();
+  trackCov2 *= m_ivf_cov_scale * m_ivf_cov_scale;
+  const double msD0 = m_ivf_ms_d0 / pt;
+  const double msZ0 = m_ivf_ms_z0 / pt * (pt / p);
+  trackCov2(0, 0) += msD0 * msD0;
+  trackCov2(1, 1) += msZ0 * msZ0;
   const Eigen::LLT<Eigen::Matrix2d> trackLLT(trackCov2);
   const Eigen::LLT<Matrix3> vertexLLT(vertexCov);
   if (trackLLT.info() != Eigen::Success || vertexLLT.info() != Eigen::Success)

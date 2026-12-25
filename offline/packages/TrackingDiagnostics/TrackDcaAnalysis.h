@@ -44,6 +44,18 @@ class TrackDcaAnalysis : public SubsysReco
   void set_min_tpc_clusters(unsigned int n) { m_min_tpc = n; }    // require > n
   void set_max_quality(float q) { m_max_quality = q; }            // require < q
 
+  //! unbiased DCA: the track errors the vertex fit used, so the track's
+  //! contribution can be removed from the vertex correctly. These must match
+  //! PHActsIterativeVertexFinder::setTrackCovarianceScale and setTrackMSTerm
+  //! (b in cm*GeV) of the IVF that made the vertices; the defaults match the
+  //! IVF defaults. They do not change the stored DCA uncertainties
+  void set_ivf_track_covariance_scale(double scale) { m_ivf_cov_scale = scale; }
+  void set_ivf_track_ms_term(double bD0, double bZ0)
+  {
+    m_ivf_ms_d0 = bD0;
+    m_ivf_ms_z0 = bZ0;
+  }
+
  private:
   TrackSeed *get_silicon_seed(SvtxTrack *track) const;
   TrackSeed *get_tpc_seed(SvtxTrack *track) const;
@@ -58,6 +70,10 @@ class TrackDcaAnalysis : public SubsysReco
   unsigned int m_min_intt{2};
   unsigned int m_min_tpc{30};
   float m_max_quality{5.0};
+
+  double m_ivf_cov_scale{1.};
+  double m_ivf_ms_d0{0.};
+  double m_ivf_ms_z0{0.};
 
   SvtxTrackMap *m_track_map{nullptr};
   SvtxVertexMap *m_vertex_map{nullptr};
