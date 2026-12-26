@@ -14,6 +14,7 @@
 class PHCompositeNode;
 class SvtxTrack;
 class SvtxTrackMap;
+class SvtxVertex;
 class SvtxVertexMap;
 class TrackSeed;
 class TrackSeedContainer;
@@ -43,9 +44,25 @@ class TrackDcaAnalysis : public SubsysReco
   void set_min_tpc_clusters(unsigned int n) { m_min_tpc = n; }    // require > n
   void set_max_quality(float q) { m_max_quality = q; }            // require < q
 
+  //! unbiased DCA: the track errors the vertex fit used, so the track's
+  //! contribution can be removed from the vertex correctly. These must match
+  //! PHActsIterativeVertexFinder::setTrackCovarianceScale and setTrackMSTerm
+  //! (b in cm*GeV) of the IVF that made the vertices; the defaults match the
+  //! IVF defaults. They are used for the track removal and for the biased
+  //! uncertainties dca_*_bias_err (track minus vertex covariance in the fit
+  //! model); dca_*_err and dca_*_unb_err keep the stored track covariance
+  void set_ivf_track_covariance_scale(double scale) { m_ivf_cov_scale = scale; }
+  void set_ivf_track_ms_term(double bD0, double bZ0)
+  {
+    m_ivf_ms_d0 = bD0;
+    m_ivf_ms_z0 = bZ0;
+  }
+
  private:
   TrackSeed *get_silicon_seed(SvtxTrack *track) const;
   TrackSeed *get_tpc_seed(SvtxTrack *track) const;
+  // fill the unbiased DCA members for this track and vertex
+  void unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex);
 
   std::string m_track_map_name{"SvtxTrackMap"};
   std::string m_vertex_map_name{"SvtxVertexMap"};
@@ -55,6 +72,10 @@ class TrackDcaAnalysis : public SubsysReco
   unsigned int m_min_intt{2};
   unsigned int m_min_tpc{30};
   float m_max_quality{5.0};
+
+  double m_ivf_cov_scale{1.};
+  double m_ivf_ms_d0{0.};
+  double m_ivf_ms_z0{0.};
 
   SvtxTrackMap *m_track_map{nullptr};
   SvtxVertexMap *m_vertex_map{nullptr};
@@ -80,6 +101,20 @@ class TrackDcaAnalysis : public SubsysReco
   int m_ntpc{0};
   int m_vtx_ntracks{0};  // number of tracks associated with the vertex
   int m_crossing{0};     // track beam crossing
+
+  // DCA to the vertex refitted without this track (linearized removal of the
+  // track's weight from the vertex fit, valid for PHActsIterativeVertexFinder
+  // vertices, whose covariance is the fit covariance)
+  float m_dca_xy_unb{0};
+  float m_dca_z_unb{0};
+  float m_dca_xy_unb_err{0};
+  float m_dca_z_unb_err{0};
+  // uncertainty of the biased DCA for a track that was in the vertex fit: the
+  // track and vertex are correlated, so sqrt(sigma_trk^2 - sigma_vtx^2).
+  // For tracks not in the fit, same as dca_xy_err / dca_z_err (sum)
+  float m_dca_xy_bias_err{0};
+  float m_dca_z_bias_err{0};
+  int m_vtx_in_fit{0};  // 1: track was in the vertex fit and was removed, 0: not in the fit (dca already unbiased), -1: removal failed
 
   // vertex tree variables, one entry per vertex
   float m_vx{0};
