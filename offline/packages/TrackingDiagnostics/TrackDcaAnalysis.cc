@@ -280,58 +280,23 @@ int TrackDcaAnalysis::process_event(PHCompositeNode * /*topNode*/)
 void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
 {
   using Matrix3 = Acts::ActsSquareMatrix<3>;
-  using Matrix23 = Eigen::Matrix<double, 2, 3>;
 
-  const Acts::Vector3 pos(track->get_x(), track->get_y(), track->get_z());
-  const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
-  const Acts::Vector3 vpos(vertex->get_x(), vertex->get_y(), vertex->get_z());
-
-  Matrix3 trackCov;
-  Matrix3 vertexCov;
-  for (int i = 0; i < 3; ++i)
-  {
-    for (int j = 0; j < 3; ++j)
-    {
-      trackCov(i, j) = track->get_error(i, j);
-      vertexCov(i, j) = vertex->get_error(i, j);
-    }
-  }
-
-  // DCA (xy and z) of the track position pos to the point v, with its
-  // uncertainties, same convention as TrackAnalysisUtils::get_dca, so that
-  // the biased and unbiased values differ only through the vertex position
-  const auto rot = TrackAnalysisUtils::rotationMatrixToLocal(mom);
-  const double pt = std::hypot(mom.x(), mom.y());
-  auto fill_dca = [&](const Acts::Vector3 &v, const Matrix3 &vcov)
-  {
-    const Acts::Vector3 dloc = rot * (pos - v);
-    const Matrix3 cov = rot * (trackCov + vcov) * rot.transpose();
-    m_dca_xy_unb = dloc(0);
-    m_dca_z_unb = dloc(2);
-    m_dca_xy_unb_err = std::sqrt(cov(0, 0));
-    m_dca_z_unb_err = std::sqrt(cov(2, 2));
-  };
-
-  // the track covariance as used by the vertex fit (see
-  // set_ivf_track_covariance_scale and set_ivf_track_ms_term): scaled, with
-  // the MS terms added to d0 (along the dca_xy direction) and to z0 (along
-  // global z), as in PHActsIterativeVertexFinder
-  Matrix3 trackCovFit = trackCov * (m_ivf_cov_scale * m_ivf_cov_scale);
-  if (pt > 0)
-  {
-    const Acts::Vector3 ud0 = rot.row(0).transpose();
-    const Acts::Vector3 uz0(0., 0., 1.);
-    const double msD0 = m_ivf_ms_d0 / pt;
-    const double msZ0 = m_ivf_ms_z0 / pt;
-    trackCovFit += msD0 * msD0 * ud0 * ud0.transpose() + msZ0 * msZ0 * uz0 * uz0.transpose();
-  }
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const TrackAnalysisUtils::VertexFitTrackModel model{m_ivf_cov_scale, m_ivf_ms_d0, m_ivf_ms_z0};
 
   // a track that is not in the vertex track list did not take part in the
   // fit (e.g. tracks attached afterwards by setAssignUnusedTracks)
-  if (vertex->find_track(track->get_id()) == vertex->end_tracks())
+  const bool inFit = vertex->find_track(track->get_id()) != vertex->end_tracks();
+
+  const auto dca = TrackAnalysisUtils::get_unbiased_dca(track, vertex, model);
+  m_dca_xy_unb = dca.first.first;
+  m_dca_xy_unb_err = dca.first.second;
+  m_dca_z_unb = dca.second.first;
+  m_dca_z_unb_err = dca.second.second;
+  m_vtx_in_fit = !inFit ? 0 : (std::isfinite(m_dca_xy_unb) ? 1 : -1);
+
+  if (!inFit)
   {
-    m_vtx_in_fit = 0;
-    fill_dca(vpos, vertexCov);
     m_dca_xy_bias_err = m_dca_xy_unb_err;
     m_dca_z_bias_err = m_dca_z_unb_err;
     return;
@@ -340,56 +305,19 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
   // biased DCA uncertainty for a track in the fit: track and vertex are
   // positively correlated, cov(track - vertex) = C_trk - C_vtx, with C_trk
   // the track covariance of the fit model that gave C_vtx
-  const float nan = std::numeric_limits<float>::quiet_NaN();
-  const Matrix3 biasCov = rot * (trackCovFit - vertexCov) * rot.transpose();
+  Matrix3 vertexCov;
+  for (int i = 0; i < 3; ++i)
+  {
+    for (int j = 0; j < 3; ++j)
+    {
+      vertexCov(i, j) = vertex->get_error(i, j);
+    }
+  }
+  const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
+  const auto rot = TrackAnalysisUtils::rotationMatrixToLocal(mom);
+  const Matrix3 biasCov = rot * (TrackAnalysisUtils::get_vertex_fit_track_covariance(track, model) - vertexCov) * rot.transpose();
   m_dca_xy_bias_err = biasCov(0, 0) > 0 ? std::sqrt(biasCov(0, 0)) : nan;
   m_dca_z_bias_err = biasCov(2, 2) > 0 ? std::sqrt(biasCov(2, 2)) : nan;
-
-  m_vtx_in_fit = -1;
-  m_dca_xy_unb = m_dca_z_unb = m_dca_xy_unb_err = m_dca_z_unb_err = nan;
-
-  // the track constrains the vertex only in the two directions transverse to
-  // its momentum: u1 is the dca_xy direction, u2 completes the frame
-  const double p = mom.norm();
-  if (!(p > 0) || !(pt > 0))
-  {
-    return;
-  }
-  const Acts::Vector3 u1 = rot.row(0).transpose();
-  const Acts::Vector3 u2 = (mom / p).cross(u1).normalized();
-  Matrix23 proj;
-  proj.row(0) = u1.transpose();
-  proj.row(1) = u2.transpose();
-
-  // the fit's track covariance in the frame where the track constrains the vertex
-  const Eigen::Matrix2d trackCov2 = proj * trackCovFit * proj.transpose();
-  const Eigen::LLT<Eigen::Matrix2d> trackLLT(trackCov2);
-  const Eigen::LLT<Matrix3> vertexLLT(vertexCov);
-  if (trackLLT.info() != Eigen::Success || vertexLLT.info() != Eigen::Success)
-  {
-    return;
-  }
-
-  // weight of the track in the vertex fit, and its removal from the fit:
-  // C' = (C^-1 - W)^-1, V' = C' (C^-1 V - W x)
-  const Matrix3 weight = proj.transpose() * trackLLT.solve(Eigen::Matrix2d::Identity()) * proj;
-  const Matrix3 vertexInfo = vertexLLT.solve(Matrix3::Identity());
-  const Matrix3 newInfo = vertexInfo - weight;
-  const Eigen::LLT<Matrix3> newLLT(newInfo);
-  if (newLLT.info() != Eigen::Success)
-  {
-    // the vertex is not constrained without this track
-    return;
-  }
-  const Matrix3 newCov = newLLT.solve(Matrix3::Identity());
-  const Acts::Vector3 newPos = newCov * (vertexInfo * vpos - weight * pos);
-  if (!newPos.allFinite() || !newCov.allFinite())
-  {
-    return;
-  }
-
-  m_vtx_in_fit = 1;
-  fill_dca(newPos, newCov);
 }
 
 //____________________________________________________________________________

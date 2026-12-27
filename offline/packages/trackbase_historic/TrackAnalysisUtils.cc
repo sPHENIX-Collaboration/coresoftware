@@ -4,6 +4,7 @@
 #include "TrackSeed.h"
 
 #include <globalvertex/GlobalVertex.h>
+#include <globalvertex/Vertex.h>
 
 #include <trackbase/ActsGeometry.h>
 #include <trackbase/TpcDefs.h>
@@ -13,7 +14,10 @@
 #include <phool/PHCompositeNode.h>
 #include <phool/getClass.h>
 
+#include <Eigen/Cholesky>
+
 #include <cmath>
+#include <set>
 
 namespace TrackAnalysisUtils
 {
@@ -267,6 +271,169 @@ namespace TrackAnalysisUtils
 
     return pair;
   }
+  Acts::ActsSquareMatrix<3> get_vertex_fit_track_covariance(const SvtxTrack* track,
+                                                            const VertexFitTrackModel& model)
+  {
+    Acts::ActsSquareMatrix<3> cov;
+    for (int i = 0; i < 3; ++i)
+    {
+      for (int j = 0; j < 3; ++j)
+      {
+        cov(i, j) = track->get_error(i, j);
+      }
+    }
+    cov *= model.cov_scale * model.cov_scale;
+
+    // MS terms as in PHActsIterativeVertexFinder: on the perigee d0 is along
+    // the dca_xy direction and z0 along global z
+    const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
+    const double pt = std::hypot(mom.x(), mom.y());
+    if (pt > 0)
+    {
+      const Acts::Vector3 ud0 = rotationMatrixToLocal(mom).row(0).transpose();
+      const Acts::Vector3 uz0(0., 0., 1.);
+      const double msD0 = model.ms_d0 / pt;
+      const double msZ0 = model.ms_z0 / pt;
+      cov += msD0 * msD0 * ud0 * ud0.transpose() + msZ0 * msZ0 * uz0 * uz0.transpose();
+    }
+    return cov;
+  }
+
+  VertexEstimate remove_tracks_from_vertex(const Vertex* vertex,
+                                           const std::vector<const SvtxTrack*>& tracks,
+                                           const VertexFitTrackModel& model)
+  {
+    using Matrix3 = Acts::ActsSquareMatrix<3>;
+    using Matrix23 = Eigen::Matrix<double, 2, 3>;
+
+    VertexEstimate out;
+    if (!vertex)
+    {
+      return out;
+    }
+
+    const Acts::Vector3 vpos(vertex->get_x(), vertex->get_y(), vertex->get_z());
+    Matrix3 vertexCov;
+    for (int i = 0; i < 3; ++i)
+    {
+      for (int j = 0; j < 3; ++j)
+      {
+        vertexCov(i, j) = vertex->get_error(i, j);
+      }
+    }
+
+    // sum of the weights W_i and of W_i x_i of the tracks to remove, each
+    // track removed once even if it is passed more than once
+    Matrix3 weightSum = Matrix3::Zero();
+    Acts::Vector3 weightPosSum = Acts::Vector3::Zero();
+    std::set<unsigned int> removed;
+    for (const auto* track : tracks)
+    {
+      // a track not in the vertex track list did not take part in the fit
+      // (e.g. attached afterwards by setAssignUnusedTracks)
+      if (!track || vertex->find_track(track->get_id()) == vertex->end_tracks() || !removed.insert(track->get_id()).second)
+      {
+        continue;
+      }
+
+      // the track constrains the vertex only in the two directions
+      // transverse to its momentum: u1 is the dca_xy direction, u2 completes
+      // the frame
+      const Acts::Vector3 pos(track->get_x(), track->get_y(), track->get_z());
+      const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
+      const double p = mom.norm();
+      const double pt = std::hypot(mom.x(), mom.y());
+      if (!(p > 0) || !(pt > 0))
+      {
+        return out;
+      }
+      const Acts::Vector3 u1 = rotationMatrixToLocal(mom).row(0).transpose();
+      const Acts::Vector3 u2 = (mom / p).cross(u1).normalized();
+      Matrix23 proj;
+      proj.row(0) = u1.transpose();
+      proj.row(1) = u2.transpose();
+
+      // the fit's track covariance in that frame
+      const Eigen::Matrix2d trackCov2 = proj * get_vertex_fit_track_covariance(track, model) * proj.transpose();
+      const Eigen::LLT<Eigen::Matrix2d> trackLLT(trackCov2);
+      if (trackLLT.info() != Eigen::Success)
+      {
+        return out;
+      }
+      const Matrix3 weight = proj.transpose() * trackLLT.solve(Eigen::Matrix2d::Identity()) * proj;
+      weightSum += weight;
+      weightPosSum += weight * pos;
+    }
+    out.nremoved = removed.size();
+
+    if (removed.empty())
+    {
+      out.position = vpos;
+      out.covariance = vertexCov;
+      out.valid = vpos.allFinite() && vertexCov.allFinite();
+      return out;
+    }
+
+    const Eigen::LLT<Matrix3> vertexLLT(vertexCov);
+    if (vertexLLT.info() != Eigen::Success)
+    {
+      return out;
+    }
+    const Matrix3 vertexInfo = vertexLLT.solve(Matrix3::Identity());
+    const Eigen::LLT<Matrix3> newLLT(vertexInfo - weightSum);
+    if (newLLT.info() != Eigen::Success)
+    {
+      // the vertex is not constrained without these tracks
+      return out;
+    }
+    const Matrix3 newCov = newLLT.solve(Matrix3::Identity());
+    const Acts::Vector3 newPos = newCov * (vertexInfo * vpos - weightPosSum);
+    if (!newPos.allFinite() || !newCov.allFinite())
+    {
+      return out;
+    }
+
+    out.position = newPos;
+    out.covariance = newCov;
+    out.valid = true;
+    return out;
+  }
+
+  DCAPair get_unbiased_dca(const SvtxTrack* track, const Vertex* vertex,
+                           const VertexFitTrackModel& model)
+  {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    DCAPair pair{{nan, nan}, {nan, nan}};
+    if (!track)
+    {
+      return pair;
+    }
+
+    const auto estimate = remove_tracks_from_vertex(vertex, {track}, model);
+    if (!estimate.valid)
+    {
+      return pair;
+    }
+
+    const Acts::Vector3 pos(track->get_x(), track->get_y(), track->get_z());
+    const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
+    Acts::ActsSquareMatrix<3> trackCov;
+    for (int i = 0; i < 3; ++i)
+    {
+      for (int j = 0; j < 3; ++j)
+      {
+        trackCov(i, j) = track->get_error(i, j);
+      }
+    }
+
+    const auto rot = rotationMatrixToLocal(mom);
+    const Acts::Vector3 dloc = rot * (pos - estimate.position);
+    const Acts::ActsSquareMatrix<3> cov = rot * (trackCov + estimate.covariance) * rot.transpose();
+    pair.first = {dloc(0), std::sqrt(cov(0, 0))};
+    pair.second = {dloc(2), std::sqrt(cov(2, 2))};
+    return pair;
+  }
+
   Acts::RotationMatrix3 rotationMatrixToLocal(const Acts::Vector3& mom)
   {
     Acts::Vector3 r = mom.cross(Acts::Vector3(0., 0., 1.));

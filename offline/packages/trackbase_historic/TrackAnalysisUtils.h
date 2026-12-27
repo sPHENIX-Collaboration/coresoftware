@@ -7,13 +7,17 @@
 #include <tpc/TpcClusterMover.h>
 #include <tpc/TpcClusterZCrossingCorrection.h>
 #include <tpc/TpcGlobalPositionWrapper.h>
+
+#include <limits>
 #include <utility>
+#include <vector>
 
 class SvtxTrack;
 class TrackSeed;
 class ActsGeometry;
 class TrkrClusterContainer;
 class GlobalVertex;
+class Vertex;
 namespace TrackAnalysisUtils
 {
 
@@ -29,6 +33,55 @@ namespace TrackAnalysisUtils
 
   DCAPair get_dca(SvtxTrack* track, Acts::Vector3& vertex);
   DCAPair get_dca(SvtxTrack* track, GlobalVertex* vertex);
+
+  /// Track errors as used by PHActsIterativeVertexFinder, needed to remove a
+  /// track from its vertex fit. Must match the IVF setTrackCovarianceScale and
+  /// setTrackMSTerm settings; the defaults are the IVF defaults
+  struct VertexFitTrackModel
+  {
+    double cov_scale = 1.;  //< every track sigma multiplied by cov_scale
+    double ms_d0 = 0.;      //< added to the d0 sigma in quadrature as ms_d0 / pT, cm*GeV
+    double ms_z0 = 0.;      //< added to the z0 sigma in quadrature as ms_z0 / pT, cm*GeV
+  };
+
+  /// a vertex position and covariance (cm) after removing tracks from the fit
+  struct VertexEstimate
+  {
+    Acts::Vector3 position = Acts::Vector3::Constant(std::numeric_limits<double>::quiet_NaN());
+    Acts::ActsSquareMatrix<3> covariance = Acts::ActsSquareMatrix<3>::Constant(std::numeric_limits<double>::quiet_NaN());
+    unsigned int nremoved = 0;  //< tracks removed, i.e. found in the vertex track list
+    bool valid = false;         //< false if the removal failed, see remove_tracks_from_vertex
+  };
+
+  /// 3x3 position covariance (cm^2) of the track at its PCA as used by the
+  /// vertex fit: the stored covariance with the model's scale and MS terms
+  Acts::ActsSquareMatrix<3> get_vertex_fit_track_covariance(const SvtxTrack* track,
+                                                            const VertexFitTrackModel& model = {});
+
+  /// Remove tracks from a vertex fit, e.g. all daughters of a decay candidate,
+  /// to get the vertex they did not bias. Linearized removal, each track
+  /// treated as a straight line at its stored PCA position:
+  ///   C' = (C^-1 - sum W_i)^-1,  V' = C' (C^-1 V - sum W_i x_i)
+  /// with W_i the weight of track i in the two directions transverse to its
+  /// momentum. Only tracks in the vertex track list are removed, the others
+  /// did not take part in the fit and are skipped, so passing no fitted track
+  /// returns the vertex itself with nremoved = 0. The result is not valid if
+  /// the vertex is unconstrained without the tracks (e.g. one track left and
+  /// no beam spot constraint) or a removed track has no usable covariance.
+  /// Valid for vertices from PHActsIterativeVertexFinder only, whose stored
+  /// covariance is the fit covariance (not for PHSimpleVertexFinder).
+  /// Unreliable when only one or two fitted tracks remain
+  VertexEstimate remove_tracks_from_vertex(const Vertex* vertex,
+                                           const std::vector<const SvtxTrack*>& tracks,
+                                           const VertexFitTrackModel& model = {});
+
+  /// DCA of the track to its vertex with the track removed from the vertex
+  /// fit (see remove_tracks_from_vertex), same convention as get_dca, the
+  /// uncertainty includes the covariance of the new vertex. For a track not in
+  /// the vertex fit this is the DCA to the vertex itself. NaN if the removal
+  /// failed
+  DCAPair get_unbiased_dca(const SvtxTrack* track, const Vertex* vertex,
+                           const VertexFitTrackModel& model = {});
   Acts::RotationMatrix3 rotationMatrixToLocal(const Acts::Vector3& mom);
   std::vector<TrkrDefs::cluskey> get_cluster_keys(const SvtxTrack* track);
   std::vector<TrkrDefs::cluskey> get_cluster_keys(const TrackSeed* seed);

@@ -494,12 +494,30 @@ void KshortReconstruction::fillNtp(SvtxTrack *track1, SvtxTrack *track2, float m
   int ntracks_vertex = 0;
   Acts::Vector3 vertex(0, 0, track1->get_z());  // fake primary vertex
   auto *svtxVertex = m_vertexMap->get(vtxid);
+  int vertex_unbiased = 0;
   if (svtxVertex)
   {
     vertex(0) = svtxVertex->get_x();
     vertex(1) = svtxVertex->get_y();
     vertex(2) = svtxVertex->get_z();
     ntracks_vertex = svtxVertex->size_tracks();
+
+    // vertex without both decay tracks, and the track DCAs relative to it
+    if (m_unbiased_vertex)
+    {
+      vertex = unbiasedVertexPosition(svtxVertex, {track1, track2}, vertex_unbiased);
+      ++m_n_unbiased_pair;
+      if (vertex_unbiased < 0)
+      {
+        ++m_n_unbiased_pair_failed;
+      }
+      const Acts::Vector3 pos1(track1->get_x(), track1->get_y(), track1->get_z());
+      const Acts::Vector3 mom1(track1->get_px(), track1->get_py(), track1->get_pz());
+      const Acts::Vector3 pos2(track2->get_x(), track2->get_y(), track2->get_z());
+      const Acts::Vector3 mom2(track2->get_px(), track2->get_py(), track2->get_pz());
+      dcavals1 = dcaToPoint(mom1, pos1, vertex);
+      dcavals2 = dcaToPoint(mom2, pos2, vertex);
+    }
   }
 
   Acts::Vector3 pathLength = (pca_rel1 + pca_rel2) * 0.5 - vertex;
@@ -511,8 +529,9 @@ void KshortReconstruction::fillNtp(SvtxTrack *track1, SvtxTrack *track2, float m
   Acts::Vector3 projected_momentum = projected_mom1 + projected_mom2;
   float cos_theta_reco = pathLength_proj.dot(projected_momentum) / (projected_momentum.norm() * pathLength_proj.norm());
 
-  float reco_info[] = {(float) track1->get_id(), mass1, (float) track1->get_crossing(), track1->get_x(), track1->get_y(), track1->get_z(), track1->get_px(), track1->get_py(), track1->get_pz(), (float) dcavals1(0), (float) dcavals1(1), (float) dcavals1(2), (float) pca_rel1(0), (float) pca_rel1(1), (float) pca_rel1(2), (float) eta1, (float) track1->get_charge(), (float) tpcClusters1, (float) track2->get_id(), mass2, (float) track2->get_crossing(), track2->get_x(), track2->get_y(), track2->get_z(), track2->get_px(), track2->get_py(), track2->get_pz(), (float) dcavals2(0), (float) dcavals2(1), (float) dcavals2(2), (float) pca_rel2(0), (float) pca_rel2(1), (float) pca_rel2(2), (float) eta2, (float) track2->get_charge(), (float) tpcClusters2, (float) ntracks_vertex, (float) vertex(0), (float) vertex(1), (float) vertex(2), (float) pair_dca, (float) invariantMass, (float) invariantPt, invariantPhi, (float) pathLength(0), (float) pathLength(1), (float) pathLength(2), mag_pathLength, rapidity, pseudorapidity, (float) projected_pos1(0), (float) projected_pos1(1), (float) projected_pos1(2), (float) projected_pos2(0), (float) projected_pos2(1), (float) projected_pos2(2), (float) projected_mom1(0), (float) projected_mom1(1), (float) projected_mom1(2), (float) projected_mom2(0), (float) projected_mom2(1), (float) projected_mom2(2), (float) pca_rel1_proj(0), (float) pca_rel1_proj(1), (float) pca_rel1_proj(2), (float) pca_rel2_proj(0), (float) pca_rel2_proj(1), (float) pca_rel2_proj(2), (float) pair_dca_proj, (float) pathLength_proj(0), (float) pathLength_proj(1), (float) pathLength_proj(2), mag_pathLength_proj, track1->get_quality(), track2->get_quality(), cos_theta_reco, (float) track1_silicon_cluster_size, (float) track2_silicon_cluster_size, (float) track1_mvtx_cluster_size, (float) track1_mvtx_state_size, (float) track1_intt_cluster_size, (float) track1_intt_state_size, (float) track2_mvtx_cluster_size, (float) track2_mvtx_state_size, (float) track2_intt_cluster_size, (float) track2_intt_state_size, (float) runNumber, (float) eventNumber};
+  float reco_info[] = {(float) track1->get_id(), mass1, (float) track1->get_crossing(), track1->get_x(), track1->get_y(), track1->get_z(), track1->get_px(), track1->get_py(), track1->get_pz(), (float) dcavals1(0), (float) dcavals1(1), (float) dcavals1(2), (float) pca_rel1(0), (float) pca_rel1(1), (float) pca_rel1(2), (float) eta1, (float) track1->get_charge(), (float) tpcClusters1, (float) track2->get_id(), mass2, (float) track2->get_crossing(), track2->get_x(), track2->get_y(), track2->get_z(), track2->get_px(), track2->get_py(), track2->get_pz(), (float) dcavals2(0), (float) dcavals2(1), (float) dcavals2(2), (float) pca_rel2(0), (float) pca_rel2(1), (float) pca_rel2(2), (float) eta2, (float) track2->get_charge(), (float) tpcClusters2, (float) ntracks_vertex, (float) vertex(0), (float) vertex(1), (float) vertex(2), (float) pair_dca, (float) invariantMass, (float) invariantPt, invariantPhi, (float) pathLength(0), (float) pathLength(1), (float) pathLength(2), mag_pathLength, rapidity, pseudorapidity, (float) projected_pos1(0), (float) projected_pos1(1), (float) projected_pos1(2), (float) projected_pos2(0), (float) projected_pos2(1), (float) projected_pos2(2), (float) projected_mom1(0), (float) projected_mom1(1), (float) projected_mom1(2), (float) projected_mom2(0), (float) projected_mom2(1), (float) projected_mom2(2), (float) pca_rel1_proj(0), (float) pca_rel1_proj(1), (float) pca_rel1_proj(2), (float) pca_rel2_proj(0), (float) pca_rel2_proj(1), (float) pca_rel2_proj(2), (float) pair_dca_proj, (float) pathLength_proj(0), (float) pathLength_proj(1), (float) pathLength_proj(2), mag_pathLength_proj, track1->get_quality(), track2->get_quality(), cos_theta_reco, (float) track1_silicon_cluster_size, (float) track2_silicon_cluster_size, (float) track1_mvtx_cluster_size, (float) track1_mvtx_state_size, (float) track1_intt_cluster_size, (float) track1_intt_state_size, (float) track2_mvtx_cluster_size, (float) track2_mvtx_state_size, (float) track2_intt_cluster_size, (float) track2_intt_state_size, (float) runNumber, (float) eventNumber, (float) vertex_unbiased};
 
+  // the last entry is only booked with setUnbiasedVertex
   ntp_reco_info->Fill(reco_info);
 }
 
@@ -863,7 +882,34 @@ Acts::Vector3 KshortReconstruction::calculateDca(SvtxTrack *track, const Acts::V
     return outVals;
   }
   Acts::Vector3 vertex(svtxVertex->get_x(), svtxVertex->get_y(), svtxVertex->get_z());
-  position -= vertex;
+  if (m_unbiased_vertex)
+  {
+    // vertex without this track
+    int status = 0;
+    vertex = unbiasedVertexPosition(svtxVertex, {track}, status);
+    ++m_n_unbiased_track;
+    if (status < 0)
+    {
+      ++m_n_unbiased_track_failed;
+    }
+  }
+
+  outVals = dcaToPoint(momentum, position, vertex);
+
+  if (Verbosity() > 4)
+  {
+    std::cout << " position: " << position << std::endl;
+    std::cout << " vertex: " << vertex << std::endl;
+    std::cout << " vertex subtracted-position: " << position - vertex << std::endl;
+  }
+
+  return outVals;
+}
+
+Acts::Vector3 KshortReconstruction::dcaToPoint(const Acts::Vector3 &momentum, const Acts::Vector3 &position, const Acts::Vector3 &vertex)
+{
+  Acts::Vector3 r = momentum.cross(Acts::Vector3(0., 0., 1.));
+  float phi = std::atan2(r(1), r(0));
 
   Acts::RotationMatrix3 rot;
   rot(0, 0) = std::cos(phi);
@@ -876,25 +922,21 @@ Acts::Vector3 KshortReconstruction::calculateDca(SvtxTrack *track, const Acts::V
   rot(2, 1) = 0;
   rot(2, 2) = 1;
 
-  Acts::Vector3 pos_R = rot * position;
-  double dca3dxy = pos_R(0);
-  double dca3dz = pos_R(2);
-  /*
-  outVals(0) = abs(dca3dxy);
-  outVals(1) = abs(dca3dz);
-  */
-  outVals(0) = dca3dxy;
-  outVals(1) = dca3dz;
-  outVals(2) = phi;
+  Acts::Vector3 pos_R = rot * (position - vertex);
+  return {pos_R(0), pos_R(2), phi};
+}
 
-  if (Verbosity() > 4)
+Acts::Vector3 KshortReconstruction::unbiasedVertexPosition(const SvtxVertex *vertex, const std::vector<const SvtxTrack *> &tracks, int &status)
+{
+  const TrackAnalysisUtils::VertexFitTrackModel model{m_ivf_cov_scale, m_ivf_ms_d0, m_ivf_ms_z0};
+  const auto estimate = TrackAnalysisUtils::remove_tracks_from_vertex(vertex, tracks, model);
+  if (!estimate.valid)
   {
-    std::cout << " pre-position: " << position << std::endl;
-    std::cout << " vertex: " << vertex << std::endl;
-    std::cout << " vertex subtracted-position: " << position << std::endl;
+    status = -1;
+    return {vertex->get_x(), vertex->get_y(), vertex->get_z()};
   }
-
-  return outVals;
+  status = static_cast<int>(estimate.nremoved);
+  return estimate.position;
 }
 
 int KshortReconstruction::InitRun(PHCompositeNode *topNode)
@@ -902,7 +944,7 @@ int KshortReconstruction::InitRun(PHCompositeNode *topNode)
   const char *cfilepath = filepath.c_str();
   fout = new TFile(cfilepath, "recreate");
 
-  ntp_reco_info = new TNtuple("ntp_reco_info", "decay_pairs", "id1:mass1:crossing1:x1:y1:z1:px1:py1:pz1:dca3dxy1:dca3dz1:phi1:pca_rel1_x:pca_rel1_y:pca_rel1_z:eta1:charge1:tpcClusters_1:id2:mass2:crossing2:x2:y2:z2:px2:py2:pz2:dca3dxy2:dca3dz2:phi2:pca_rel2_x:pca_rel2_y:pca_rel2_z:eta2:charge2:tpcClusters_2:ntracks_vertex:vertex_x:vertex_y:vertex_z:pair_dca:invariant_mass:invariant_pt:invariantPhi:pathlength_x:pathlength_y:pathlength_z:pathlength:rapidity:pseudorapidity:projected_pos1_x:projected_pos1_y:projected_pos1_z:projected_pos2_x:projected_pos2_y:projected_pos2_z:projected_mom1_x:projected_mom1_y:projected_mom1_z:projected_mom2_x:projected_mom2_y:projected_mom2_z:projected_pca_rel1_x:projected_pca_rel1_y:projected_pca_rel1_z:projected_pca_rel2_x:projected_pca_rel2_y:projected_pca_rel2_z:projected_pair_dca:projected_pathlength_x:projected_pathlength_y:projected_pathlength_z:projected_pathlength:quality1:quality2:cosThetaReco:track1_silicon_clusters:track2_silicon_clusters:track1_mvtx_clusters:track1_mvtx_states:track1_intt_clusters:track1_intt_states:track2_mvtx_clusters:track2_mvtx_states:track2_intt_clusters:track2_intt_states:runNumber:eventNumber");
+  ntp_reco_info = new TNtuple("ntp_reco_info", "decay_pairs", (std::string("id1:mass1:crossing1:x1:y1:z1:px1:py1:pz1:dca3dxy1:dca3dz1:phi1:pca_rel1_x:pca_rel1_y:pca_rel1_z:eta1:charge1:tpcClusters_1:id2:mass2:crossing2:x2:y2:z2:px2:py2:pz2:dca3dxy2:dca3dz2:phi2:pca_rel2_x:pca_rel2_y:pca_rel2_z:eta2:charge2:tpcClusters_2:ntracks_vertex:vertex_x:vertex_y:vertex_z:pair_dca:invariant_mass:invariant_pt:invariantPhi:pathlength_x:pathlength_y:pathlength_z:pathlength:rapidity:pseudorapidity:projected_pos1_x:projected_pos1_y:projected_pos1_z:projected_pos2_x:projected_pos2_y:projected_pos2_z:projected_mom1_x:projected_mom1_y:projected_mom1_z:projected_mom2_x:projected_mom2_y:projected_mom2_z:projected_pca_rel1_x:projected_pca_rel1_y:projected_pca_rel1_z:projected_pca_rel2_x:projected_pca_rel2_y:projected_pca_rel2_z:projected_pair_dca:projected_pathlength_x:projected_pathlength_y:projected_pathlength_z:projected_pathlength:quality1:quality2:cosThetaReco:track1_silicon_clusters:track2_silicon_clusters:track1_mvtx_clusters:track1_mvtx_states:track1_intt_clusters:track1_intt_states:track2_mvtx_clusters:track2_mvtx_states:track2_intt_clusters:track2_intt_states:runNumber:eventNumber") + (m_unbiased_vertex ? ":vertex_unbiased" : "")).c_str());
 
   recomass = new TH1D("recomass", "recomass", 1000, 0.0, 1);  // root histogram arguments: name,title,bins,minvalx,maxvalx
 
@@ -940,6 +982,13 @@ int KshortReconstruction::End(PHCompositeNode * /**topNode*/)
   recomass->Write();
   fout->Close();
 
+  if (m_unbiased_vertex)
+  {
+    std::cout << PHWHERE << " unbiased vertex: removal failed (original vertex used) for "
+              << m_n_unbiased_track_failed << " of " << m_n_unbiased_track << " single-track DCAs and "
+              << m_n_unbiased_pair_failed << " of " << m_n_unbiased_pair << " pairs" << std::endl;
+  }
+
   return 0;
 }
 
@@ -955,10 +1004,10 @@ int KshortReconstruction::getNodes(PHCompositeNode *topNode)
 
   std::cout << PHWHERE << "Using tracks ffrom node " << m_input_trackMap_node_name << std::endl;
 
-  m_vertexMap = findNode::getClass<SvtxVertexMap>(topNode, "SvtxVertexMap");
+  m_vertexMap = findNode::getClass<SvtxVertexMap>(topNode, m_vertex_map_name);
   if (!m_vertexMap)
   {
-    std::cout << PHWHERE << "No vertexMap on node tree, exiting." << std::endl;
+    std::cout << PHWHERE << "No vertex map " << m_vertex_map_name << " on node tree, exiting." << std::endl;
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
