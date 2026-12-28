@@ -22,7 +22,8 @@ libbcolumicount_la_LIBADD = \
   -lffaobjects \
   -lffarawobjects \
   -lSubsysReco \
-  -lfun4all
+  -lfun4all \
+  -lcalotrigger
 
 ROOTDICTS = \
   BcoInfo_Dict.cc \

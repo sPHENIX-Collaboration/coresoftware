@@ -248,6 +248,9 @@ class SvtxTrack : public PHObject
   virtual void clear_g4hit_id() {}
   virtual const HitIdMap& g4hit_ids() const;
 
+  virtual float get_tpc_dedx() const { return NAN; }
+  virtual void set_tpc_dedx(float) {}
+
  protected:
   SvtxTrack() {}
 

@@ -21,6 +21,8 @@ pkginclude_HEADERS = \
   Fun4AllTriggeredInputManager.h \
   intt_pool.h \
   InputManagerType.h \
+  InttRepairReco.h \
+  InttStrobeRepair.h \
   MicromegasBcoMatchingInformation.h\
   MicromegasBcoMatchingInformation_v1.h\
   MicromegasBcoMatchingInformation_v2.h\
@@ -79,6 +81,7 @@ libfun4allraw_la_SOURCES = \
   Fun4AllStreamingInputManager.cc \
   Fun4AllTriggeredInputManager.cc \
   intt_pool.cc \
+  InttRepairReco.cc \
   MicromegasBcoMatchingInformation_v1.cc\
   MicromegasBcoMatchingInformation_v2.cc\
   mvtx_pool.cc \

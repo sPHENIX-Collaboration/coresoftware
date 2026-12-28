@@ -51,6 +51,7 @@ pkginclude_HEADERS = \
   TriggerRunInfoReco.h \
   TriggerRunInfo.h \
   TriggerRunInfov1.h \
+  TriggerRunInfov2.h \
   TriggerPrimitive.h \
   TriggerPrimitivev1.h \
   TriggerPrimitiveContainer.h \
@@ -62,6 +63,7 @@ ROOTDICTS = \
   LL1Outv1_Dict.cc \
   TriggerRunInfo_Dict.cc \
   TriggerRunInfov1_Dict.cc \
+  TriggerRunInfov2_Dict.cc \
   TriggerPrimitive_Dict.cc \
   TriggerPrimitivev1_Dict.cc \
   TriggerPrimitiveContainer_Dict.cc \
@@ -80,6 +82,7 @@ libcalotrigger_io_la_SOURCES = \
   $(ROOTDICTS) \
   TriggerRunInfo.cc \
   TriggerRunInfov1.cc \
+  TriggerRunInfov2.cc \
   LL1Out.cc \
   LL1Outv1.cc \
   TriggerPrimitive.cc \

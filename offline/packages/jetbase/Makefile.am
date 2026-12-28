@@ -43,6 +43,7 @@ pkginclude_HEADERS = \
   Jet.h \
   JetCalib.h \
   JetSmear.h \
+  JetInsituCalib.h \
   Jetv1.h \
   Jetv2.h \
   Jetv3.h \
@@ -93,6 +94,7 @@ libjetbase_la_SOURCES = \
   FastJetOptions.cc \
   JetCalib.cc \
   JetSmear.cc \
+  JetInsituCalib.cc \
   JetProbeMaker.cc \
   JetProbeInput.cc \
   JetReco.cc \

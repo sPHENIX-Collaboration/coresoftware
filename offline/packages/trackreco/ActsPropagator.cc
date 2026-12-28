@@ -103,7 +103,7 @@ ActsPropagator::makeTrackParams(SvtxTrackState* state,
                                             10 * Acts::UnitConstants::ns);
 
   ActsTransformations transformer;
-  Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state);
+  Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state, trackCharge);
 
   return ActsTrackFittingAlgorithm::TrackParameters::create(
       m_geometry->geometry().getGeoContext(),

@@ -46,7 +46,7 @@ class ActsTransformations
   /// cartesian coordinates to (d0, z0, phi, theta, q/p, time) coordinates for
   /// Acts. The track fitter performs the fitting with respect to the nominal
   /// origin of sPHENIX, so we rotate accordingly
-  Acts::BoundSquareMatrix rotateSvtxTrackCovToActs(const SvtxTrackState*) const;
+  Acts::BoundSquareMatrix rotateSvtxTrackCovToActs(const SvtxTrackState*, const int charge) const;
 
   /// Rotates an Acts covariance matrix from (d0, z0, phi, theta, q/p, time) local curvilinear coordinates
   /// to global cartesian coordinates (x,y,z,px,py,pz) coordinates

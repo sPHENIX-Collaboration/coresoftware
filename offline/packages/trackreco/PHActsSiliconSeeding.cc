@@ -17,6 +17,9 @@
 
 #include <fun4allraw/MvtxRawDefs.h>
 
+#include <cdbobjects/CDBTTree.h>
+#include <ffamodules/CDBInterface.h>
+
 #include <intt/CylinderGeomIntt.h>
 
 #include <g4detectors/PHG4CylinderGeom.h>
@@ -34,6 +37,8 @@
 #include <trackbase_historic/TrackSeedContainer_v1.h>
 #include <trackbase_historic/TrackSeedHelper.h>
 #include <trackbase_historic/TrackSeed_v2.h>
+
+#include <TSystem.h>
 
 #include <Acts/Definitions/Direction.hpp>
 #include <Acts/EventData/SeedContainer2.hpp>
@@ -143,12 +148,46 @@ int PHActsSiliconSeeding::InitRun(PHCompositeNode *topNode)
   {
     m_strobeWidth = defaultStrobe * 10;
   }
+
+  loadBeamSpot(runnumber);
   if (createNodes(topNode) != Fun4AllReturnCodes::EVENT_OK)
   {
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+void PHActsSiliconSeeding::loadBeamSpot(int runnumber)
+{
+  if (!m_beamSpotFromCDB)
+  {
+    std::cout << Name() << ": run " << runnumber << " beam spot (x, y) = ("
+              << m_beamSpotx << ", " << m_beamSpoty << ") cm, set in the macro" << std::endl;
+    return;
+  }
+
+  // CDBInterface returns the <domain>_default payload when the run has none
+  const std::string url = m_beamSpotCDBName.ends_with(".root") ? m_beamSpotCDBName : CDBInterface::instance()->getUrl(m_beamSpotCDBName);
+  if (url.empty())
+  {
+    std::cout << PHWHERE << " no " << m_beamSpotCDBName << " payload (nor "
+              << m_beamSpotCDBName << "_default) for run " << runnumber << std::endl;
+    gSystem->Exit(1);
+  }
+
+  CDBTTree cdbtree(url);
+  cdbtree.LoadCalibrations();
+  m_beamSpotx = cdbtree.GetSingleFloatValue("beamspot_x");
+  m_beamSpoty = cdbtree.GetSingleFloatValue("beamspot_y");
+  if (!std::isfinite(m_beamSpotx) || !std::isfinite(m_beamSpoty))
+  {
+    std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url << std::endl;
+    gSystem->Exit(1);
+  }
+
+  std::cout << Name() << ": run " << runnumber << " beam spot (x, y) = ("
+            << m_beamSpotx << ", " << m_beamSpoty << ") cm from " << url << std::endl;
 }
 
 int PHActsSiliconSeeding::process_event(PHCompositeNode *topNode)
@@ -1501,15 +1540,6 @@ void PHActsSiliconSeeding::configureSeeder()
   m_topDoubletFinder = Acts::DoubletSeedFinder::create(Acts::DoubletSeedFinder::DerivedConfig(m_topDoubletCfg, m_bField));
 
   Acts::TripletSeedFinder::DerivedConfig tripletDerivedCfg(m_tripletCfg, m_bField);
-  if (!m_applyTripletScatteringCuts)
-  {
-    /// The legacy seeder never computed these derived quantities, so they
-    /// were NaN and the min helix diameter and scattering compatibility cuts
-    /// always passed. Reproduce that behavior
-    tripletDerivedCfg.minHelixDiameter2 = std::numeric_limits<float>::quiet_NaN();
-    tripletDerivedCfg.sigmapT2perRadius = std::numeric_limits<float>::quiet_NaN();
-    tripletDerivedCfg.multipleScattering2 = std::numeric_limits<float>::quiet_NaN();
-  }
   m_tripletFinder = Acts::TripletSeedFinder::create(tripletDerivedCfg);
 
   m_seeder = std::make_unique<Acts::TripletSeeder>();

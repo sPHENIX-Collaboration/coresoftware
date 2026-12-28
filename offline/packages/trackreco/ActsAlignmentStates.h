@@ -52,6 +52,10 @@ class ActsAlignmentStates
   void alignmentStateMap (std::string const& name)
   {m_alignmentStateMapName = name;}
 
+  //! cluster container node name, must match the one used by the track fitter
+  void clusterContainerName(std::string const& name)
+  {m_clusterContainerName = name;}
+
  private:
 
   std::pair<Acts::Vector3, Acts::Vector3> get_projectionXY(const Acts::Surface& surface, const Acts::Vector3& tangent);
@@ -77,6 +81,7 @@ class ActsAlignmentStates
 
   //! cluster map
   TrkrClusterContainer* m_clusterMap = nullptr;
+  std::string m_clusterContainerName = "TRKR_CLUSTER";
 
   //! acts geometry
   ActsGeometry* m_tGeometry = nullptr;

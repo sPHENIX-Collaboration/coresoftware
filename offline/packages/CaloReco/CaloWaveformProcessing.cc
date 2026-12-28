@@ -72,6 +72,8 @@ void CaloWaveformProcessing::initialize_processing()
     m_Fitter->set_funcfit_type(static_cast<CaloWaveformFitting::FuncFitType>(_funcfit_type));
     m_Fitter->set_powerlaw_params(_powerlaw_power, _powerlaw_decay);
     m_Fitter->set_doubleexp_params(_doubleexp_power, _doubleexp_peaktime1, _doubleexp_peaktime2, _doubleexp_ratio);
+    m_Fitter->set_fixed_tau(_fixtau);
+    m_Fitter->set_pileup_check(_pileup_minheight, _pileup_frac, _pileup_floor, _pileup_mode);
     if (_bdosoftwarezerosuppression)
     {
       m_Fitter->set_softwarezerosuppression(_bdosoftwarezerosuppression, _nsoftwarezerosuppression);

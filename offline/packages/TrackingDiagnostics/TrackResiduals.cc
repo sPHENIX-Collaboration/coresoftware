@@ -256,7 +256,12 @@ int TrackResiduals::process_event(PHCompositeNode* topNode)
   }
   if (!trackmap || !clustermap || !geometry || (!hitmap && m_doHits))
   {
-    std::cout << "Missing node, can't continue" << std::endl;
+    std::cout << PHWHERE << "Missing node, can't continue" << std::endl;
+    if(!trackmap) { std::cout << "Missing trackmap node " << std::endl; }
+    if(!clustermap) { std::cout << "Missing clustermap node " << m_clusterContainerName << std::endl; }
+    if(!geometry) { std::cout << "Missing geometry node " << std::endl; }
+    if((!hitmap && m_doHits)) { std::cout << "Missing hitmap node and do_Hits flag on " << std::endl; }
+    
     return Fun4AllReturnCodes::ABORTEVENT;
   }
   auto *gl1 = findNode::getClass<Gl1RawHit>(topNode, "GL1RAWHIT");
@@ -393,7 +398,7 @@ void TrackResiduals::fillFailedSeedTree(PHCompositeNode* topNode, std::set<unsig
 
   if (!tpcseedmap || !trackmap || !clustermap || !silseedmap || !svtxseedmap || !geometry)
   {
-    std::cout << "Missing node, can't continue" << std::endl;
+    std::cout << PHWHERE << "Missing node, can't continue" << std::endl;
     return;
   }
 
@@ -1343,7 +1348,7 @@ void TrackResiduals::fillClusterBranchesKF(TrkrDefs::cluskey ckey, SvtxTrack* tr
     }
 
     const auto actscov =
-        transformer.rotateSvtxTrackCovToActs(state);
+        transformer.rotateSvtxTrackCovToActs(state, track->get_charge());
 
     m_statelx.push_back(stateloc(0));
     m_statelz.push_back(stateloc(1));
@@ -1950,6 +1955,8 @@ void TrackResiduals::createBranches()
   m_tree->Branch("Y0", &m_Y0, "m_Y0/F");
   m_tree->Branch("dcaxy", &m_dcaxy, "m_dcaxy/F");
   m_tree->Branch("dcaz", &m_dcaz, "m_dcaz/F");
+  m_tree->Branch("dcaxyerr", &m_dcaxyerr, "m_dcaxyerr/F");
+  m_tree->Branch("dcazerr", &m_dcazerr, "m_dcazerr/F");
 
   m_tree->Branch("cluslayer", &m_cluslayer);
   m_tree->Branch("clusstave", &m_clstave);
@@ -2161,6 +2168,8 @@ void TrackResiduals::fillResidualTreeKF(PHCompositeNode* topNode)
     m_pcaz = track->get_z();
     m_dcaxy = std::numeric_limits<float>::quiet_NaN();
     m_dcaz = std::numeric_limits<float>::quiet_NaN();
+    m_dcaxyerr = std::numeric_limits<float>::quiet_NaN();
+    m_dcazerr = std::numeric_limits<float>::quiet_NaN();
     m_vx = std::numeric_limits<float>::quiet_NaN();
     m_vy = std::numeric_limits<float>::quiet_NaN();
     m_vz = std::numeric_limits<float>::quiet_NaN();
@@ -2181,7 +2190,9 @@ void TrackResiduals::fillResidualTreeKF(PHCompositeNode* topNode)
         Acts::Vector3 v(m_vx, m_vy, m_vz);
         auto dcapair = TrackAnalysisUtils::get_dca(track, v);
         m_dcaxy = dcapair.first.first;
+        m_dcaxyerr = dcapair.first.second;
         m_dcaz = dcapair.second.first;
+        m_dcazerr = dcapair.second.second;
       }
     }
 
@@ -2535,6 +2546,8 @@ void TrackResiduals::fillResidualTreeSeeds(PHCompositeNode* topNode)
     m_pcaz = track->get_z();
     m_dcaxy = std::numeric_limits<float>::quiet_NaN();
     m_dcaz = std::numeric_limits<float>::quiet_NaN();
+    m_dcaxyerr = std::numeric_limits<float>::quiet_NaN();
+    m_dcazerr = std::numeric_limits<float>::quiet_NaN();
     m_vx = std::numeric_limits<float>::quiet_NaN();
     m_vy = std::numeric_limits<float>::quiet_NaN();
     m_vz = std::numeric_limits<float>::quiet_NaN();
@@ -2554,7 +2567,9 @@ void TrackResiduals::fillResidualTreeSeeds(PHCompositeNode* topNode)
         Acts::Vector3 vert(m_vx, m_vy, m_vz);
         auto dcapair = TrackAnalysisUtils::get_dca(track, vert);
         m_dcaxy = dcapair.first.first;
+        m_dcaxyerr = dcapair.first.second;
         m_dcaz = dcapair.second.first;
+        m_dcazerr = dcapair.second.second;
       }
     }
 

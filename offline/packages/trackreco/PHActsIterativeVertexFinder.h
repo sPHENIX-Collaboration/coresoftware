@@ -17,6 +17,7 @@
 #include <Acts/Definitions/Algebra.hpp>
 #include <Acts/EventData/TrackParameters.hpp>
 
+#include <array>
 #include <limits>
 #include <memory>
 #include <string>
@@ -79,6 +80,7 @@ class PHActsIterativeVertexFinder : public SubsysReco
   void setBeamSpot(double x, double y, double z = 0.)
   {
     m_beamSpot = Acts::Vector3(x, y, z);
+    m_useCDB = false;
   }
   void setBeamSpotWidth(double sx, double sy, double sz)
   {
@@ -139,6 +141,22 @@ class PHActsIterativeVertexFinder : public SubsysReco
   /// Use a constant field of this value (Tesla) instead of the field map,
   /// e.g. "0" for zero field running. Same convention as PHActsVertexPropagator
   void fieldMap(const std::string &fieldmap) { m_fieldMap = fieldmap; }
+  void set_beamSpotCDBName(const std::string &name) { m_beamSpotCDBName = name; }
+
+  /// Track covariances that are not positive definite are always diagnosed:
+  /// the eigenvalues of the bound correlation matrix are computed and
+  /// counted (summary in End, per track printout for Verbosity > 1).
+  /// With this flag set, such covariances are repaired instead of the track
+  /// being rejected: the negative and small eigenvalues of the correlation
+  /// matrix are raised to setNonPDEigenvalueFloor, the unit diagonal is
+  /// restored, and the matrix is scaled back with the original sigmas, so
+  /// every parameter variance is unchanged and only the correlations move.
+  /// Workaround for track DSTs on which PHActsVertexPropagator updated only
+  /// the 3x3 position block of the PCA state covariance. Default off
+  void setFixNonPDCovariance(bool set = true) { m_fixNonPDCov = set; }
+  /// Floor for the correlation matrix eigenvalues used by
+  /// setFixNonPDCovariance (dimensionless, default 1e-6)
+  void setNonPDEigenvalueFloor(double floor) { m_nonPDEigenvalueFloor = floor; }
 
  private:
   int getNodes(PHCompositeNode *topNode);
@@ -148,10 +166,15 @@ class PHActsIterativeVertexFinder : public SubsysReco
   bool passTrackSelection(SvtxTrack *track) const;
   unsigned int countSiliconClusters(SvtxTrack *track, uint8_t trkrId) const;
   TrackSeed *getSiliconSeed(SvtxTrack *track) const;
+  void loadBeamSpot();
 
   /// Run the finder on the tracks of one crossing. Returns the number of
   /// vertices written, with ids starting at vertexId
   unsigned int processCrossing(short int crossing, unsigned int vertexId);
+  /// Eigenvalue diagnostic of a covariance that failed the Cholesky check,
+  /// and the repair if setFixNonPDCovariance is set. Returns true if cov
+  /// is usable afterwards
+  bool diagnoseCovariance(Acts::BoundSquareMatrix &cov, unsigned int trackkey);
   void assignUnusedTracks(short int crossing,
                           const std::vector<unsigned int> &vertexIds);
 
@@ -162,6 +185,8 @@ class PHActsIterativeVertexFinder : public SubsysReco
   TrackSeedContainer *m_siliconSeedMap = nullptr;
   ActsGeometry *m_tGeometry = nullptr;
 
+  bool m_useCDB = true;
+  std::string m_beamSpotCDBName = "SILICON_SEEDING_BEAMSPOT";
   std::string m_trackMapName = "SvtxTrackMap";
   std::string m_vertexMapName = "SvtxVertexMap";
 
@@ -197,6 +222,8 @@ class PHActsIterativeVertexFinder : public SubsysReco
   double m_trackMSTermZ0 = 0.;
   bool m_assignUnusedTracks = true;
   std::string m_fieldMap;
+  bool m_fixNonPDCov = false;
+  double m_nonPDEigenvalueFloor = 1e-6;
 
   /// Acts tools, built once in InitRun. The linearizer must outlive the
   /// finder because the finder holds a delegate to it
@@ -216,6 +243,19 @@ class PHActsIterativeVertexFinder : public SubsysReco
   unsigned long m_nRefits = 0;
   unsigned long m_nRefitFailures = 0;
   unsigned long m_nVerticesRejectedOutliers = 0;
+
+  /// covariance diagnostic bookkeeping
+  unsigned long m_nCovChecked = 0;
+  unsigned long m_nCovNotFinite = 0;
+  unsigned long m_nCovNonPD = 0;
+  unsigned long m_nCovBadDiagonal = 0;
+  unsigned long m_nCovFixed = 0;
+  unsigned long m_nCovFixFailed = 0;
+  /// number of non positive correlation eigenvalues per non-PD track
+  std::array<unsigned long, Acts::eBoundSize + 1> m_nCovNegEigenvalues{};
+  /// bound parameter with the largest weight in the lowest eigenvector
+  std::array<unsigned long, Acts::eBoundSize> m_nCovLowestEigenParam{};
+  double m_minCovEigenvalue = std::numeric_limits<double>::max();
 };
 
 #endif  // TRACKRECO_PHACTSITERATIVEVERTEXFINDER_H

@@ -37,6 +37,8 @@ class TrkrTruthTrack;
 class DistortedTrackContainer;
 class TpcClusterBuilder;
 class PHG4TpcGeomContainer;
+class PHG4TpcGeom;
+class PHParameters;
 class ClusHitsVerbose;
 class ActsGeometry;
 class TpcPrimaryIonizationModel;
@@ -71,6 +73,15 @@ class PHG4TpcElectronDrift : public SubsysReco, public PHParameterInterface
   //! setup TPC distortion
   void setTpcDistortion(PHG4TpcDistortion *);
 
+  //! Warning threshold for differing LUT/simulation reference velocities.
+  void set_garfield_max_nominal_time_mismatch(double value)
+  {
+    m_garfield_max_nominal_time_mismatch = value;
+  }
+
+  unsigned long long garfield_policy_discarded_queries() const { return m_garfield_policy_discarded_queries; }
+  unsigned long long garfield_policy_discarded_electrons() const { return m_garfield_policy_discarded_electrons; }
+
   //
   void set_flag_threshold_distortion(bool setflag, float setthreshold);
 
@@ -88,6 +99,8 @@ class PHG4TpcElectronDrift : public SubsysReco, public PHParameterInterface
   ClusHitsVerbosev1 *mClusHitsVerbose{nullptr};
 
  private:
+  bool check_garfield_configuration(PHCompositeNode *runNode, const PHG4TpcGeom &geometry, const PHParameters &parameters) const;
+
   TrkrHitSetContainer *hitsetcontainer{nullptr};
   TrkrHitTruthAssoc *hittruthassoc{nullptr};
   TrkrTruthTrackContainer *truthtracks{nullptr};
@@ -145,6 +158,9 @@ class PHG4TpcElectronDrift : public SubsysReco, public PHParameterInterface
   bool zero_bfield{false};
   bool m_use_primary_cluster_ionization{false};
   bool m_use_PDG_gas_params{false};
+  double m_garfield_max_nominal_time_mismatch{0.02};
+  unsigned long long m_garfield_policy_discarded_queries{0};
+  unsigned long long m_garfield_policy_discarded_electrons{0};
 
   std::unique_ptr<TrkrHitSetContainer> temp_hitsetcontainer;
   std::unique_ptr<TrkrHitSetContainer> single_hitsetcontainer;

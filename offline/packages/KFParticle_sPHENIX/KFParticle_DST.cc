@@ -57,7 +57,7 @@ int KFParticle_DST::createParticleNode(PHCompositeNode *topNode)
   {
     std::cout << "You have asked to put your selection on the node tree but disabled both the SvtxTrackMap and KFParticle_Container\n";
     std::cout << "Check your options" << std::endl;
-    return Fun4AllReturnCodes::ABORTRUN;
+    return Fun4AllReturnCodes::DONOTREGISTERSUBSYSTEM;
   }
 
   PHNodeIterator iter(topNode);

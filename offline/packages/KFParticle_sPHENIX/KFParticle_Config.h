@@ -36,6 +36,8 @@ struct KFParticle_Config
   // PID (dE/dx)
   bool usePID = false;
   bool useLocalPIDFile = false;
+  // line below is commented out as it needs the dedxStabilizer module
+  // std::string stabilizedDedxNode;
   std::string localPIDFilename;
   float dEdxBandWidth = 0.2;  // accepted fraction around the expected dE/dx
 
@@ -64,7 +66,7 @@ struct KFParticle_Config
     std::vector<std::string> fallbacks;
   };
 
-  // Input nodes and primary vertex source. Required, no fallback: InitRun aborts if one is missing (a fake PV needs only the track map)
+  // Required input nodes, no fallback: KFParticle is off for the run if one is missing (a fake PV needs only the track map)
   NodeName trackMapNode{"SvtxTrackMap", {}};  // also the map the DST output copies tracks from
   NodeName vertexMapNode{"SvtxVertexMap", {}};
   NodeName mbdVertexMapNode{"MbdVertexMap", {}};        // with useMbdVertex

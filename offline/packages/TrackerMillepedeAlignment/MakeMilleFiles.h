@@ -61,6 +61,8 @@ class MakeMilleFiles : public SubsysReco
 
   void set_binary(bool bin) { _binary = bin; }
 
+  //! input cluster map name. Default is TRKR_CLUSTER
+  void set_cluster_map_name(const std::string& name) { m_cluster_map_name = name; }
   void set_track_map_name(const std::string& name) {m_track_map_name = name;}
   void set_state_map_name(const std::string& name) {m_state_map_name = name;}
   void set_constraintfile_name(const std::string& file) { m_constraintFileName = file; }
@@ -205,6 +207,7 @@ class MakeMilleFiles : public SubsysReco
   SvtxAlignmentStateMap* _state_map{nullptr};
 
   ActsGeometry* _tGeometry{nullptr};
+  std::string m_cluster_map_name{"TRKR_CLUSTER"};
   TrkrClusterContainer* _cluster_map{nullptr};
   ClusterErrorPara _ClusErrPara;
 

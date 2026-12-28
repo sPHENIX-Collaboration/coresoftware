@@ -424,6 +424,13 @@ void TpcClusterBuilder::addhitset(
   hit->addEnergy(neffelectrons);
 }
 
+void TpcClusterBuilder::discard_event()
+{
+  m_hits->Reset();
+  clear_hitsetkey_cnt();
+  b_collect_hits = false;
+}
+
 void TpcClusterBuilder::clear_hitsetkey_cnt()
 {
   hitsetkey_cnt.clear();

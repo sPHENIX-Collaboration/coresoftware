@@ -188,6 +188,8 @@ libtrack_reco_la_SOURCES = \
 
 libtrack_reco_la_LIBADD = \
   -lActsCore \
+  -lcdbobjects \
+  -lffamodules \
   -lActsExamplesDetectorTGeo \
   -lActsExamplesFramework \
   -lcalo_io \

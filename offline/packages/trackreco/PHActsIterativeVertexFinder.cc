@@ -24,6 +24,9 @@
 #include <phool/getClass.h>
 #include <phool/phool.h>
 
+#include <cdbobjects/CDBTTree.h>
+#include <ffamodules/CDBInterface.h>
+
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/EventData/ParticleHypothesis.hpp>
 #include <Acts/MagneticField/ConstantBField.hpp>
@@ -47,7 +50,11 @@
 #include <Acts/Vertexing/VertexingOptions.hpp>
 #include <Acts/Vertexing/ZScanVertexFinder.hpp>
 
+#include <Eigen/Eigenvalues>
+
+#include <TSystem.h>
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <iomanip>
@@ -70,6 +77,10 @@ namespace
   /// tolerance for the on-surface check. The track position is placed on its
   /// own perigee line, so this only needs to absorb rounding
   const double s_onSurfaceTolerance = 1e-3 * Acts::UnitConstants::mm;
+
+  /// names of the bound parameters, for the covariance diagnostic
+  const std::array<const char*, Acts::eBoundSize> s_boundNames = {
+      "loc0", "loc1", "phi", "theta", "q/p", "time"};
 
   Acts::Logging::Level actsLogLevel(int verbosity)
   {
@@ -101,6 +112,10 @@ PHActsIterativeVertexFinder::~PHActsIterativeVertexFinder() = default;
 //____________________________________________________________________________
 int PHActsIterativeVertexFinder::InitRun(PHCompositeNode* topNode)
 {
+  if(m_useCDB)
+  {
+    loadBeamSpot();
+  }
   int ret = getNodes(topNode);
   if (ret != Fun4AllReturnCodes::EVENT_OK)
   {
@@ -136,7 +151,28 @@ int PHActsIterativeVertexFinder::InitRun(PHCompositeNode* topNode)
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
+void PHActsIterativeVertexFinder::loadBeamSpot()
+{
+  const std::string url = m_beamSpotCDBName.ends_with(".root") ? m_beamSpotCDBName : CDBInterface::instance()->getUrl(m_beamSpotCDBName);
+  if (url.empty())
+  {
+    std::cout << PHWHERE << " no " << m_beamSpotCDBName << " payload (nor "
+              << m_beamSpotCDBName << "_default)" << std::endl;
+    gSystem->Exit(1);
+  }
 
+  CDBTTree cdbtree(url);
+  cdbtree.LoadCalibrations();
+  m_beamSpot.x() = cdbtree.GetSingleFloatValue("beamspot_x");
+  m_beamSpot.y() = cdbtree.GetSingleFloatValue("beamspot_y");
+  if (!std::isfinite(m_beamSpot.x()) || !std::isfinite(m_beamSpot.y()))
+  {
+    std::cout << PHWHERE << " beamspot_x / beamspot_y missing in " << url << std::endl;
+    gSystem->Exit(1);
+  }
+  std::cout << Name() << " beam spot (x, y) = ("
+            << m_beamSpot.x() << ", " << m_beamSpot.y() << ") cm from " << url << std::endl;
+}
 //____________________________________________________________________________
 void PHActsIterativeVertexFinder::setupFinder()
 {
@@ -340,7 +376,7 @@ unsigned int PHActsIterativeVertexFinder::processCrossing(short int crossing,
 
     /// round trip of PHActsTrkFitter's rotateActsCovToSvtxTrack, i.e. this
     /// recovers the fitted perigee covariance
-    Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state);
+    Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state, track->get_charge());
 
     /// optional diagnostic inflation of the track errors
     cov *= m_trackCovScale * m_trackCovScale;
@@ -354,14 +390,30 @@ unsigned int PHActsIterativeVertexFinder::processCrossing(short int crossing,
     }
 
     /// the vertex fitter inverts the covariance, reject ill-defined ones
-    if (!cov.allFinite() || cov.llt().info() != Eigen::Success)
+    /// (or repair them, see setFixNonPDCovariance)
+    ++m_nCovChecked;
+    if (!cov.allFinite())
     {
+      ++m_nCovNotFinite;
       if (Verbosity() > 1)
       {
         std::cout << PHWHERE << " track " << trackkey
-                  << " has a non positive definite covariance, skipping" << std::endl;
+                  << " has a non finite covariance, skipping" << std::endl;
       }
       continue;
+    }
+    if (cov.llt().info() != Eigen::Success)
+    {
+      ++m_nCovNonPD;
+      if (!diagnoseCovariance(cov, trackkey))
+      {
+        if (Verbosity() > 1)
+        {
+          std::cout << PHWHERE << " track " << trackkey
+                    << " has a non positive definite covariance, skipping" << std::endl;
+        }
+        continue;
+      }
     }
 
     /// PHActsTrkFitter's reference surface is a perigee (a line along z)
@@ -836,6 +888,132 @@ TrackSeed* PHActsIterativeVertexFinder::getSiliconSeed(SvtxTrack* track) const
 }
 
 //____________________________________________________________________________
+bool PHActsIterativeVertexFinder::diagnoseCovariance(Acts::BoundSquareMatrix& cov,
+                                                     unsigned int trackkey)
+{
+  /// work with the correlation matrix, the parameters span many orders of
+  /// magnitude (mm, rad, 1/GeV, ns) so the raw eigenvalues are not comparable
+  constexpr int nBound = Acts::eBoundSize;
+  Acts::BoundVector sigma;
+  for (int i = 0; i < nBound; ++i)
+  {
+    const double var = cov(i, i);
+    if (!(var > 0))
+    {
+      ++m_nCovBadDiagonal;
+      if (Verbosity() > 1)
+      {
+        std::cout << PHWHERE << " track " << trackkey << " has variance "
+                  << var << " for " << s_boundNames[i] << std::endl;
+      }
+      return false;
+    }
+    sigma(i) = std::sqrt(var);
+  }
+
+  Acts::BoundSquareMatrix corr;
+  double maxCorr = 0;
+  int maxI = 0;
+  int maxJ = 0;
+  for (int i = 0; i < nBound; ++i)
+  {
+    for (int j = 0; j < nBound; ++j)
+    {
+      corr(i, j) = cov(i, j) / (sigma(i) * sigma(j));
+      if (i < j && std::abs(corr(i, j)) > maxCorr)
+      {
+        maxCorr = std::abs(corr(i, j));
+        maxI = i;
+        maxJ = j;
+      }
+    }
+  }
+
+  const Eigen::SelfAdjointEigenSolver<Acts::BoundSquareMatrix> solver(corr);
+  if (solver.info() != Eigen::Success)
+  {
+    ++m_nCovFixFailed;
+    return false;
+  }
+  /// eigenvalues in increasing order
+  const Acts::BoundVector& evals = solver.eigenvalues();
+  const Acts::BoundSquareMatrix& evecs = solver.eigenvectors();
+
+  int nNonPositive = 0;
+  for (int i = 0; i < nBound; ++i)
+  {
+    if (evals(i) <= 0)
+    {
+      ++nNonPositive;
+    }
+  }
+  ++m_nCovNegEigenvalues[nNonPositive];
+  Eigen::Index lowestParam = 0;
+  evecs.col(0).cwiseAbs().maxCoeff(&lowestParam);
+  ++m_nCovLowestEigenParam[lowestParam];
+  m_minCovEigenvalue = std::min(m_minCovEigenvalue, evals(0));
+
+  if (Verbosity() > 1)
+  {
+    std::cout << PHWHERE << " track " << trackkey << " non positive definite covariance" << std::endl;
+    std::cout << "   sigmas (mm, mm, rad, rad, 1/GeV, ns):";
+    for (int i = 0; i < nBound; ++i)
+    {
+      std::cout << " " << sigma(i);
+    }
+    std::cout << std::endl
+              << "   correlation eigenvalues:";
+    for (int i = 0; i < nBound; ++i)
+    {
+      std::cout << " " << evals(i);
+    }
+    std::cout << std::endl
+              << "   lowest eigenvector:";
+    for (int i = 0; i < nBound; ++i)
+    {
+      std::cout << " " << s_boundNames[i] << " " << evecs(i, 0);
+    }
+    std::cout << std::endl
+              << "   largest correlation: " << s_boundNames[maxI] << "-" << s_boundNames[maxJ]
+              << " " << corr(maxI, maxJ) << std::endl;
+  }
+
+  if (!m_fixNonPDCov)
+  {
+    return false;
+  }
+
+  /// raise the small eigenvalues, then restore the unit diagonal so that the
+  /// variances are unchanged (a congruence with a positive diagonal matrix
+  /// keeps the matrix positive definite)
+  const Acts::BoundVector clipped = evals.cwiseMax(m_nonPDEigenvalueFloor);
+  Acts::BoundSquareMatrix fixedCorr = evecs * clipped.asDiagonal() * evecs.transpose();
+  const Acts::BoundVector norm = fixedCorr.diagonal().cwiseSqrt().cwiseInverse();
+  fixedCorr = norm.asDiagonal() * fixedCorr * norm.asDiagonal();
+
+  Acts::BoundSquareMatrix fixedCov = sigma.asDiagonal() * fixedCorr * sigma.asDiagonal();
+  fixedCov = 0.5 * (fixedCov + fixedCov.transpose());
+  if (!fixedCov.allFinite() || fixedCov.llt().info() != Eigen::Success)
+  {
+    ++m_nCovFixFailed;
+    if (Verbosity() > 1)
+    {
+      std::cout << "   repair failed" << std::endl;
+    }
+    return false;
+  }
+
+  if (Verbosity() > 1)
+  {
+    std::cout << "   repaired, largest correlation change: "
+              << (fixedCorr - corr).cwiseAbs().maxCoeff() << std::endl;
+  }
+  cov = fixedCov;
+  ++m_nCovFixed;
+  return true;
+}
+
+//____________________________________________________________________________
 int PHActsIterativeVertexFinder::End(PHCompositeNode* /*topNode*/)
 {
   std::cout << PHWHERE << " processed " << m_nEvents << " events, "
@@ -844,6 +1022,34 @@ int PHActsIterativeVertexFinder::End(PHCompositeNode* /*topNode*/)
   std::cout << PHWHERE << " outlier pass: " << m_nOutliersRemoved << " tracks removed, "
             << m_nRefits << " refits (" << m_nRefitFailures << " failed), "
             << m_nVerticesRejectedOutliers << " vertices rejected" << std::endl;
+  std::cout << PHWHERE << " track covariance check: " << m_nCovChecked << " tracks, "
+            << m_nCovNotFinite << " not finite, " << m_nCovNonPD << " not positive definite";
+  if (m_fixNonPDCov)
+  {
+    std::cout << " (" << m_nCovFixed << " fixed, " << m_nCovFixFailed << " fix failed, "
+              << m_nCovBadDiagonal << " with a non positive variance)";
+  }
+  else
+  {
+    std::cout << " (all rejected, fix disabled)";
+  }
+  std::cout << std::endl;
+  if (m_nCovNonPD > 0)
+  {
+    std::cout << PHWHERE << "   number of non positive correlation eigenvalues:";
+    for (size_t i = 1; i < m_nCovNegEigenvalues.size(); ++i)
+    {
+      std::cout << " " << i << ": " << m_nCovNegEigenvalues[i];
+    }
+    std::cout << std::endl;
+    std::cout << PHWHERE << "   parameter dominating the lowest eigenvector:";
+    for (size_t i = 0; i < m_nCovLowestEigenParam.size(); ++i)
+    {
+      std::cout << " " << s_boundNames[i] << ": " << m_nCovLowestEigenParam[i];
+    }
+    std::cout << std::endl;
+    std::cout << PHWHERE << "   smallest correlation eigenvalue: " << m_minCovEigenvalue << std::endl;
+  }
   return Fun4AllReturnCodes::EVENT_OK;
 }
 

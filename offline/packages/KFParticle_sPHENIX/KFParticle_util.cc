@@ -15,6 +15,9 @@
 #include <trackbase_historic/TrackSeed.h>
 #include <trackbase_historic/TrackSeedContainer.h>
 
+// dedxStabilizer module is currently not in coresoftware
+// #include <dedxstab/TrackDedxMap.h>  // stabilized dE/dx node (dedxStabilizer)
+
 #include <g4detectors/PHG4TpcGeom.h>
 #include <g4detectors/PHG4TpcGeomContainer.h>
 
@@ -39,18 +42,6 @@
 
 namespace
 {
-  // The node, or nullptr with "<type> node <name>" added to missing
-  template <class T>
-  T *fetchNode(PHCompositeNode *topNode, const std::string &type, const std::string &name, std::vector<std::string> &missing)
-  {
-    T *node = findNode::getClass<T>(topNode, name);
-    if (!node)
-    {
-      missing.push_back(type + " node " + name);
-    }
-    return node;
-  }
-
   // The vertex as a KFParticle (MBD: x = y = 0, only the z error, NDF = chi2 = 0)
   KFParticle makeVertex(const Vertex *vertex)
   {
@@ -240,6 +231,20 @@ TrackSeed *KFParticle_util::findSeed(const TrackSeedContainer *container, unsign
 
 float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
 {
+  // needs the dedxStabilizer module, not currently in coresoftware)
+  /*
+  // stabilized dE/dx from the DedxStabilizer node
+  if (!config.stabilizedDedxNode.empty())
+  {
+    auto *stab = findNode::getClass<TrackDedxMap>(topNode, config.stabilizedDedxNode);
+    if (!stab)
+    {
+      return -1.0;
+    }
+    const float v = stab->stabilized(daughter.Id());
+    return std::isfinite(v) ? v : -1.0F;
+  }
+  */
   SvtxTrackMap *trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, config.trackMapNode);
   auto *clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
   auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
@@ -360,34 +365,6 @@ std::vector<KFParticle> KFParticle_util::makeAllPrimaryVertices(PHCompositeNode 
   const GlobalVertexMap *globalVertexMap = config.dontUseGlobalVertex ? nullptr : KFParticle_util::getNode<GlobalVertexMap>(topNode, config.globalVertexMapNode);
 
   return makeAllPrimaryVertices(vertexById, globalVertexMap, config);
-}
-
-KFParticle_util::EventNodes KFParticle_util::eventNodes(PHCompositeNode *topNode, const KFParticle_Config &config)
-{
-  EventNodes nodes;
-
-  nodes.trackMap = fetchNode<SvtxTrackMap>(topNode, "SvtxTrackMap", config.trackMapNode.name, nodes.missing);
-
-  if (config.useFakePrimaryVertex)
-  {
-    return nodes;
-  }
-
-  if (config.useMbdVertex)
-  {
-    nodes.dstVertices = dstVertices(fetchNode<MbdVertexMap>(topNode, "MbdVertexMap", config.mbdVertexMapNode.name, nodes.missing));
-  }
-  else
-  {
-    nodes.dstVertices = dstVertices(fetchNode<SvtxVertexMap>(topNode, "SvtxVertexMap", config.vertexMapNode.name, nodes.missing));
-  }
-
-  if (!config.dontUseGlobalVertex)
-  {
-    nodes.globalVertexMap = fetchNode<GlobalVertexMap>(topNode, "GlobalVertexMap", config.globalVertexMapNode.name, nodes.missing);
-  }
-
-  return nodes;
 }
 
 int KFParticle_util::getPVCrossing(PHCompositeNode *topNode, const KFParticle &kfpvertex, const KFParticle_Config &config)

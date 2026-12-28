@@ -26,7 +26,11 @@ class StreamingLumiReco : public SubsysReco
 
   virtual const std::array<double, 120> get_bunchnumber_lumi() const { return m_bunchnumber_lumi; }
 
+  virtual const std::array<double, 120> get_bunchnumber_lumi_ZDC() const { return m_bunchnumber_lumi_ZDC; }
+
   virtual double get_lumi() const { return m_lumi; }
+
+  virtual double get_lumi_ZDC() const { return m_lumi_ZDC; }
 
 
  private:
@@ -40,11 +44,17 @@ class StreamingLumiReco : public SubsysReco
 
   std::array<long, 120> m_bunchnumber_MBDNS{0};
 
+  std::array<long, 120> m_bunchnumber_ZDCNS{0};
+
   std::array<long, 120> m_bunchnumber_crossings{0};
 
   std::array<double, 120> m_bunchnumber_lumi{0.};
 
+  std::array<double, 120> m_bunchnumber_lumi_ZDC{0.};
+
   double m_lumi{0.};
+
+  double m_lumi_ZDC{0.};
 
   StreamingLumiInfo *m_streaming_lumi_info = nullptr;
 

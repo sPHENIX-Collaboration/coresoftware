@@ -81,7 +81,7 @@ float TrackSeedHelper::get_phi(TrackSeed const* seed, const TrackSeedHelper::pos
   }
   if (dphi < -M_PI)
   {
-    dphi += M_PI;
+    dphi += 2.0 * M_PI;
   }
 
   // whether we add 180 degrees depends on the angle of the bend
@@ -150,7 +150,7 @@ void TrackSeedHelper::circleFitByTaubin(
   auto dphi = secondphi - firstphi;
   if (dphi > M_PI)
   {
-    dphi = 2.*M_PI-dphi;
+    dphi = dphi - 2 * M_PI;
   }
 
   if (dphi < -M_PI)

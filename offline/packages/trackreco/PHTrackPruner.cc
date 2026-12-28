@@ -155,7 +155,14 @@ int PHTrackPruner::process_event(PHCompositeNode * /*unused*/)
     auto _svtx_seed = std::make_unique<SvtxTrackSeed_v3>();
     _svtx_seed->set_silicon_seed_index(siid);
     _svtx_seed->set_tpc_seed_index(tpcid);
-    _svtx_seed->set_crossing(crossing);
+    if (m_use_silicon_seed_crossing)
+    {
+      _svtx_seed->set_crossing(_si_seed_map->get(siid)->get_crossing());
+    }
+    else
+    {
+      _svtx_seed->set_crossing(crossing);
+    }
     // In pp mode, if a matched track does not have INTT clusters we have to find the crossing geometrically
     // Record the geometrically estimated crossing in the track seeds for later use if needed
     short int crossing_estimate = findCrossingGeometrically(tpcid, siid);

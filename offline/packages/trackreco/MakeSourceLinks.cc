@@ -2,6 +2,7 @@
 
 #include <trackbase/ActsGeometry.h>
 #include <trackbase/ActsSourceLink.h>
+#include <trackbase/ClusterErrorPara.h>
 #include <trackbase/InttDefs.h>
 #include <trackbase/MvtxDefs.h>
 #include <trackbase/TpcDefs.h>
