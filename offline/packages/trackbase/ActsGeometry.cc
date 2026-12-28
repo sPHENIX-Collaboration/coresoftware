@@ -254,8 +254,11 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
     }
   const auto& info = cacheIter->second;
 
-  // With a hint, the surfaces of the requested side within 1.5 phi steps of the hinted surface are tested first (pass 0).
-  // If they give no clear minimum, all surfaces of the side are tested (pass 1), so the result is that of the full search.
+  // With a hint, the surfaces of the requested side within 2.5 phi steps of the hinted surface are tested first (pass 0).
+  // Their result is accepted only if it is below half a phi step and the chosen surface lies within 1.5 steps of the hint,
+  // so that both of its phi neighbours were tested with their own alignment transforms and are farther from the cluster.
+  // A surface beyond those neighbours could only be closer if alignment rotated it by about one phi step relative to them.
+  // In all other cases all surfaces of the side are tested (pass 1).
   const bool have_hint = hint < surf_vec.size() && info[hint].side == side;
 
   double min_dphi = 999.0;
@@ -264,7 +267,14 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
   {
   if(pass == 1 && have_hint)
     {
-      if(min_dphi < 0.5*surfStepPhi) { break; }   // no other surface of this side can be closer
+      double dhint = 999.0;
+      if(min_surf_index < surf_vec.size())
+	{
+	  dhint = info[hint].phi - info[min_surf_index].phi;
+	  if(dhint > M_PI) { dhint -= 2.0*M_PI; }
+	  if(dhint < -M_PI) { dhint += 2.0*M_PI; }
+	}
+      if(min_dphi < 0.5*surfStepPhi && std::abs(dhint) < 1.5*surfStepPhi) { break; }
       min_dphi = 999.0;
       min_surf_index = 999;
     }
@@ -276,7 +286,7 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
 	  double d = info[hint].phi - info[isurf].phi;
 	  if(d > M_PI) { d -= 2.0*M_PI; }
 	  if(d < -M_PI) { d += 2.0*M_PI; }
-	  if(std::abs(d) > 1.5*surfStepPhi) { continue; }
+	  if(std::abs(d) > 2.5*surfStepPhi) { continue; }
 	}
       const Surface& this_surf = surf_vec[isurf];
 
