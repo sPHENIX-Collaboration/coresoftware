@@ -14,6 +14,7 @@
 #include <cmath>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace
@@ -165,10 +166,48 @@ Acts::Vector3 ActsGeometry::getGlobalPositionTpc(TrkrDefs::cluskey key, TrkrClus
   return glob;
 }
 
+std::shared_ptr<const ActsGeometry::TpcSurfCache> ActsGeometry::getTpcSurfaceCache() const
+{
+  auto cache = m_tpcSurfCache.get();
+  if (cache)
+  {
+    return cache;
+  }
+  // Built in full before it is published, so other threads see either no cache or a complete one.
+  auto fresh = std::make_shared<TpcSurfCache>();
+  for (const auto& [layer, surf_vec] : m_surfMaps.m_tpcSurfaceMap)
+  {
+    std::vector<TpcSurfInfo> layer_info(surf_vec.size());
+    for (unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
+    {
+      const Surface& this_surf = surf_vec[isurf];
+      layer_info[isurf].side = (this_surf->center(m_tGeometry.getGeoContext()).z() > 0.0) ? 1 : 0;
+      bool align_flag = alignmentTransformationContainer::use_alignment;
+      alignmentTransformationContainer::use_alignment = false;
+      auto surf_center_noalign = this_surf->center(m_tGeometry.getGeoContext());
+      alignmentTransformationContainer::use_alignment = align_flag;
+      Acts::Vector3 surf_center_envelope = transformTpcWorldToEnvelope(surf_center_noalign / 10.0) * 10.0;
+      layer_info[isurf].phi = atan2(surf_center_envelope[1], surf_center_envelope[0]);
+    }
+    fresh->emplace(layer, std::move(layer_info));
+  }
+  m_tpcSurfCache.set(fresh);
+  return fresh;
+}
+
 Surface ActsGeometry::get_tpc_surface_from_coords(
     TrkrDefs::hitsetkey hitsetkey,
     Acts::Vector3 cluster,
     TrkrDefs::subsurfkey& subsurfkey) const
+{
+  return get_tpc_surface_from_coords(hitsetkey, cluster, subsurfkey, NoSurfaceHint);
+}
+
+Surface ActsGeometry::get_tpc_surface_from_coords(
+    TrkrDefs::hitsetkey hitsetkey,
+    Acts::Vector3 cluster,
+    TrkrDefs::subsurfkey& subsurfkey,
+    unsigned int hint) const
 {
   // This method finds the subsurface for global cluster positions
 
@@ -197,34 +236,26 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
   cluster *= 10.0;
   
   // Tilting the TPC leads to the surfaces not being sorted in phi in some layers, so the index cannot be calculated.
-  // The side and the envelope phi of every surface center do not depend on the cluster. They are computed once per layer.
-  struct SurfInfo { unsigned int side; double phi; };
-  static const ActsGeometry* cache_owner = nullptr;
-  static std::map<unsigned int, std::vector<SurfInfo>> cache;
-  if(cache_owner != this) { cache.clear(); cache_owner = this; }
-  auto cacheIter = cache.find(layer);
-  if(cacheIter == cache.end())
+  // The side and the envelope phi of every surface center do not depend on the cluster and are cached.
+  auto cache = getTpcSurfaceCache();
+  auto cacheIter = cache->find(layer);
+  if(cacheIter == cache->end() || cacheIter->second.size() != surf_vec.size())
     {
-      std::vector<SurfInfo> layer_info(surf_vec.size());
-      for(unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
+      // the surface list was changed without a call of a setter
+      m_tpcSurfCache.set(nullptr);
+      cache = getTpcSurfaceCache();
+      cacheIter = cache->find(layer);
+      if(cacheIter == cache->end() || cacheIter->second.size() != surf_vec.size())
 	{
-	  const Surface& this_surf = surf_vec[isurf];
-	  layer_info[isurf].side = (this_surf->center(m_tGeometry.getGeoContext()).z() > 0.0) ? 1 : 0;
-	  bool align_flag = alignmentTransformationContainer::use_alignment;
-	  alignmentTransformationContainer::use_alignment = false;
-	  auto surf_center_noalign = this_surf->center(m_tGeometry.getGeoContext());
-	  alignmentTransformationContainer::use_alignment = align_flag;
-	  Acts::Vector3 surf_center_envelope = transformTpcWorldToEnvelope(surf_center_noalign/10.0) * 10.0;
-	  layer_info[isurf].phi = atan2(surf_center_envelope[1], surf_center_envelope[0]);
+	  std::cout << "Error: surface cache is inconsistent in ActsGeometry::get_tpc_surface_from_coords, hitsetkey = "
+		    << hitsetkey << std::endl;
+	  return nullptr;
 	}
-      cacheIter = cache.emplace(layer, std::move(layer_info)).first;
     }
   const auto& info = cacheIter->second;
 
-  // The caller passes the present subsurface key of the cluster in subsurfkey. A cluster that is moved to the readout radius
-  // stays at that phi or goes to a neighbour, so the surfaces of the requested side within 1.5 phi steps of it are tested first (pass 0).
-  // If they give no clear minimum, all surfaces of the side are tested as before (pass 1), so the result is that of the full search.
-  const unsigned int hint = subsurfkey;
+  // With a hint, the surfaces of the requested side within 1.5 phi steps of the hinted surface are tested first (pass 0).
+  // If they give no clear minimum, all surfaces of the side are tested (pass 1), so the result is that of the full search.
   const bool have_hint = hint < surf_vec.size() && info[hint].side == side;
 
   double min_dphi = 999.0;
