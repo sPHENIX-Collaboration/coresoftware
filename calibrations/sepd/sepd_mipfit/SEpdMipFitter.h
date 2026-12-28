@@ -66,6 +66,8 @@ class SEpdMipFitter : public SubsysReco
 
   void SetInputFileName(const std::string &filename) { m_inputFileName = filename; }
   void SetOutputFileName(const std::string &filename) { m_outputFileName = filename; }
+  // calibration payload (CDBTTree, CaloTowerCalib convention): tower key TowerInfoDefs::encode_epd(channel) ->
+  // field SEPD_calib_ADC_to_ETower = 1/MPV (nMIP = ADC x constant); 0 for channels without a constant
   void SetCDBFileName(const std::string &filename) { m_cdbFileName = filename; }
   void SetMinStatistics(int minstat) { m_minStatistics = minstat; }
   void SetJointFloorADC(float adc) { m_jointFloorADC = adc; }
@@ -163,7 +165,7 @@ class SEpdMipFitter : public SubsysReco
 
   std::string m_inputFileName = "sepd_mip_histograms.root";
   std::string m_outputFileName = "sepd_mip_fitresults.root";
-  std::string m_cdbFileName = "sepd_nmip_calib.root";
+  std::string m_cdbFileName = "sepd_calib.root";
 
   int m_runNumber = 0;
   float m_minCalibFraction = 0.70;
