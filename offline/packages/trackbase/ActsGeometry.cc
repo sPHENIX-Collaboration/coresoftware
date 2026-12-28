@@ -11,6 +11,11 @@
 #include <Eigen/Geometry>
 #include <Eigen/LU>
 
+#include <cmath>
+#include <iostream>
+#include <map>
+#include <vector>
+
 namespace
 {
   /// square
@@ -191,20 +196,59 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
   // convert global to mm for consistency with surface centers
   cluster *= 10.0;
   
-  // Apparently, tilting the TPC leads to the surfaces not being sorted in phi in some layers
-  // just test all surfaces in each layer for now
+  // Tilting the TPC leads to the surfaces not being sorted in phi in some layers, so the index cannot be calculated.
+  // The side and the envelope phi of every surface center do not depend on the cluster. They are computed once per layer.
+  struct SurfInfo { unsigned int side; double phi; };
+  static const ActsGeometry* cache_owner = nullptr;
+  static std::map<unsigned int, std::vector<SurfInfo>> cache;
+  if(cache_owner != this) { cache.clear(); cache_owner = this; }
+  auto cacheIter = cache.find(layer);
+  if(cacheIter == cache.end())
+    {
+      std::vector<SurfInfo> layer_info(surf_vec.size());
+      for(unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
+	{
+	  const Surface& this_surf = surf_vec[isurf];
+	  layer_info[isurf].side = (this_surf->center(m_tGeometry.getGeoContext()).z() > 0.0) ? 1 : 0;
+	  bool align_flag = alignmentTransformationContainer::use_alignment;
+	  alignmentTransformationContainer::use_alignment = false;
+	  auto surf_center_noalign = this_surf->center(m_tGeometry.getGeoContext());
+	  alignmentTransformationContainer::use_alignment = align_flag;
+	  Acts::Vector3 surf_center_envelope = transformTpcWorldToEnvelope(surf_center_noalign/10.0) * 10.0;
+	  layer_info[isurf].phi = atan2(surf_center_envelope[1], surf_center_envelope[0]);
+	}
+      cacheIter = cache.emplace(layer, std::move(layer_info)).first;
+    }
+  const auto& info = cacheIter->second;
+
+  // The caller passes the present subsurface key of the cluster in subsurfkey. A cluster that is moved to the readout radius
+  // stays at that phi or goes to a neighbour, so the surfaces of the requested side within 1.5 phi steps of it are tested first (pass 0).
+  // If they give no clear minimum, all surfaces of the side are tested as before (pass 1), so the result is that of the full search.
+  const unsigned int hint = subsurfkey;
+  const bool have_hint = hint < surf_vec.size() && info[hint].side == side;
+
   double min_dphi = 999.0;
   unsigned int min_surf_index = 999;
+  for(int pass = (have_hint ? 0 : 1); pass < 2; ++pass)
+  {
+  if(pass == 1 && have_hint)
+    {
+      if(min_dphi < 0.5*surfStepPhi) { break; }   // no other surface of this side can be closer
+      min_dphi = 999.0;
+      min_surf_index = 999;
+    }
   for(unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
     {
-      Surface this_surf = surf_vec[isurf];
+      if(info[isurf].side != side) { continue; }
+      if(pass == 0)
+	{
+	  double d = info[hint].phi - info[isurf].phi;
+	  if(d > M_PI) { d -= 2.0*M_PI; }
+	  if(d < -M_PI) { d += 2.0*M_PI; }
+	  if(std::abs(d) > 1.5*surfStepPhi) { continue; }
+	}
+      const Surface& this_surf = surf_vec[isurf];
 
-      // quick check to eliminate wrong side surfaces 
-      auto surf_center_test = this_surf->center(m_tGeometry.getGeoContext());
-      unsigned int surf_side = 0;
-      if(surf_center_test.z() > 0.0) { surf_side = 1; }
-      if(surf_side != side) { continue; }
-      
       // the cluster coordinates are in the sPHENIX frame, where the TPC is tilted and alignment
       // transforms are implemented. We must convert the cluster  to tpc envelope coordinates,
       // where we know where the fake surfaces are located.
@@ -215,7 +259,6 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
       bool align_flag = alignmentTransformationContainer::use_alignment;
       alignmentTransformationContainer::use_alignment = false;
       Acts::Vector3 cluster_noalign = this_surf->localToGlobalTransform(m_tGeometry.getGeoContext()) * (local);   
-      auto surf_center_noalign = this_surf->center(m_tGeometry.getGeoContext());
       if(align_flag)
 	{
 	  alignmentTransformationContainer::use_alignment = true;
@@ -223,10 +266,9 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
       
       // transform simulation geometry global to envelope coords
       Acts::Vector3 cluster_envelope = transformTpcWorldToEnvelope(cluster_noalign/10.0) * 10.0;  // transform needs cm
-      Acts::Vector3 surf_center_envelope = transformTpcWorldToEnvelope(surf_center_noalign/10.0) * 10.0;  
       
       double cluster_phi_envelope = atan2(cluster_envelope[1], cluster_envelope[0]);
-      double surf_phi_envelope = atan2(surf_center_envelope[1], surf_center_envelope[0]);
+      double surf_phi_envelope = info[isurf].phi;
       const double dphi = std::atan2(std::sin(cluster_phi_envelope - surf_phi_envelope), std::cos(cluster_phi_envelope - surf_phi_envelope));
       
       if(std::abs(dphi) < min_dphi)
@@ -235,6 +277,7 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
 	  min_surf_index = isurf;
 	}
     }
+  }
   
   surf_index = min_surf_index;
   subsurfkey = min_surf_index;
