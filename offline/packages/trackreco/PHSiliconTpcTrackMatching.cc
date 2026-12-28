@@ -30,6 +30,22 @@
 #include <utility>  // for pair
 #include <vector>
 
+namespace
+{
+  int count_mvtx_clusters(TrackSeed *seed)
+  {
+    int n = 0;
+    for (auto it = seed->begin_cluster_keys(); it != seed->end_cluster_keys(); ++it)
+    {
+      if (TrkrDefs::getTrkrId(*it) == TrkrDefs::mvtxId)
+      {
+        ++n;
+      }
+    }
+    return n;
+  }
+}  // namespace
+
 //____________________________________________________________________________..
 PHSiliconTpcTrackMatching::PHSiliconTpcTrackMatching(const std::string &name)
   : SubsysReco(name)
@@ -68,6 +84,13 @@ int PHSiliconTpcTrackMatching::InitRun(PHCompositeNode *topNode)
   window_dz.init_bools("dz", _print_windows || Verbosity()   >0);
   window_dphi.init_bools("dphi", _print_windows || Verbosity() >0);
   window_deta.init_bools("deta", _print_windows || Verbosity() >0);
+  if (_use_few_mvtx_windows)
+  {
+    window_dx_few_mvtx.init_bools("dx (fewer than 3 MVTX clusters)", _print_windows || Verbosity() > 0);
+    window_dy_few_mvtx.init_bools("dy (fewer than 3 MVTX clusters)", _print_windows || Verbosity() > 0);
+    window_dz_few_mvtx.init_bools("dz (fewer than 3 MVTX clusters)", _print_windows || Verbosity() > 0);
+    window_deta_few_mvtx.init_bools("deta (fewer than 3 MVTX clusters)", _print_windows || Verbosity() > 0);
+  }
 
 
   return ret;
@@ -451,6 +474,7 @@ void PHSiliconTpcTrackMatching::findEtaPhiMatches(
     Acts::Vector3 pos{0, 0, 0};
     float px{0}, py{0}, pz{0};
     int q{0};
+    int nmvtx{3};
   };
   std::vector<SiSeedPars> si_pars;
   if (!_zero_field)
@@ -468,6 +492,7 @@ void PHSiliconTpcTrackMatching::findEtaPhiMatches(
       p.py = seed->get_py();
       p.pz = seed->get_pz();
       p.q = seed->get_charge();
+      p.nmvtx = _use_few_mvtx_windows ? count_mvtx_clusters(seed) : 3;
     }
   }
 
@@ -610,12 +635,18 @@ void PHSiliconTpcTrackMatching::findEtaPhiMatches(
         _tree->Fill(data);
       }
 
+      // silicon seeds with fewer than three MVTX clusters can have their own windows
+      const bool few_mvtx = _use_few_mvtx_windows && (_zero_field ? count_mvtx_clusters(_tracklet_si) : si_pars[phtrk_iter_si].nmvtx) < 3;
+      auto &wdeta = few_mvtx ? window_deta_few_mvtx : window_deta;
+      auto &wdx = few_mvtx ? window_dx_few_mvtx : window_dx;
+      auto &wdy = few_mvtx ? window_dy_few_mvtx : window_dy;
+      const double deta_min = few_mvtx ? _deltaeta_min_few_mvtx : _deltaeta_min;
       bool eta_match = false;
-      if (window_deta.in_window(is_posQ, tpc_pt, tpc_eta, si_eta))
+      if (wdeta.in_window(is_posQ, tpc_pt, tpc_eta, si_eta))
       { // NOLINT(bugprone-branch-clone)
         eta_match = true;
       }
-      else if (std::abs(tpc_eta-si_eta) < _deltaeta_min)
+      else if (std::abs(tpc_eta-si_eta) < deta_min)
       {
 	eta_match = true;
       }
@@ -625,8 +656,8 @@ void PHSiliconTpcTrackMatching::findEtaPhiMatches(
       }
 
       bool position_match = false;
-      if (window_dx.in_window(is_posQ, tpc_pt, tpc_pos.x(), si_pos.x())
-       && window_dy.in_window(is_posQ, tpc_pt, tpc_pos.y(), si_pos.y()))
+      if (wdx.in_window(is_posQ, tpc_pt, tpc_pos.x(), si_pos.x())
+       && wdy.in_window(is_posQ, tpc_pt, tpc_pos.y(), si_pos.y()))
       {
         position_match = true;
       }
@@ -748,6 +779,7 @@ void PHSiliconTpcTrackMatching::checkZMatches(
 
     bool is_posQ = (tpc_q>0.);
 
+    auto &wdz = (_use_few_mvtx_windows && count_mvtx_clusters(si_track) < 3) ? window_dz_few_mvtx : window_dz;
     bool z_match = false;
 
     std::vector<short int> crossing_list = getBestCrossing(tpcid, si_id);
@@ -760,7 +792,7 @@ void PHSiliconTpcTrackMatching::checkZMatches(
     
     if(_pp_mode)
       {
-	if (window_dz.in_window(is_posQ, tpc_pt, tpc_z_corrected, si_z) && (std::abs(z_mismatch_corrected) < _crossing_deltaz_max))
+	if (wdz.in_window(is_posQ, tpc_pt, tpc_z_corrected, si_z) && (std::abs(z_mismatch_corrected) < _crossing_deltaz_max))
 	{ //NOLINT(bugprone-branch-clone)
 	    z_match = true;
 	  }
@@ -771,7 +803,7 @@ void PHSiliconTpcTrackMatching::checkZMatches(
       }
     else
       {
-	if (window_dz.in_window(is_posQ, tpc_pt, tpc_z, si_z) && (std::abs(z_mismatch) < _crossing_deltaz_max))
+	if (wdz.in_window(is_posQ, tpc_pt, tpc_z, si_z) && (std::abs(z_mismatch) < _crossing_deltaz_max))
 	  { //NOLINT(bugprone-branch-clone)
 	    z_match = true;
 	  }
