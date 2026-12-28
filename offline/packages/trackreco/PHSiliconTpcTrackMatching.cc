@@ -28,6 +28,7 @@
 #include <memory>
 #include <set>      // for _Rb_tree_const_iterator
 #include <utility>  // for pair
+#include <vector>
 
 //____________________________________________________________________________..
 PHSiliconTpcTrackMatching::PHSiliconTpcTrackMatching(const std::string &name)
@@ -443,6 +444,33 @@ void PHSiliconTpcTrackMatching::findEtaPhiMatches(
     std::set<unsigned int> &tpc_unmatched_set,
     std::multimap<unsigned int, unsigned int> &tpc_matches)
 {
+  // silicon seed quantities, computed once per event
+  struct SiSeedPars
+  {
+    double eta{0}, phi{0};
+    Acts::Vector3 pos{0, 0, 0};
+    float px{0}, py{0}, pz{0};
+    int q{0};
+  };
+  std::vector<SiSeedPars> si_pars;
+  if (!_zero_field)
+  {
+    si_pars.resize(_track_map_silicon->size());
+    for (unsigned int i = 0; i < _track_map_silicon->size(); ++i)
+    {
+      TrackSeed *seed = _track_map_silicon->get(i);
+      if (!seed) { continue; }
+      auto &p = si_pars[i];
+      p.eta = seed->get_eta();
+      p.phi = seed->get_phi();
+      p.pos = TrackSeedHelper::get_xyz(seed);
+      p.px = seed->get_px();
+      p.py = seed->get_py();
+      p.pz = seed->get_pz();
+      p.q = seed->get_charge();
+    }
+  }
+
   // loop over the TPC track seeds
   for (unsigned int phtrk_iter = 0;
        phtrk_iter < _track_map->size();
@@ -559,14 +587,14 @@ void PHSiliconTpcTrackMatching::findEtaPhiMatches(
         si_pz = mom.z();
         si_q = -100;
       } else {
-        si_eta = _tracklet_si->get_eta();
-        si_phi = _tracklet_si->get_phi();
-
-        si_pos = TrackSeedHelper::get_xyz(_tracklet_si);
-        si_px = _tracklet_si->get_px();
-        si_py = _tracklet_si->get_py();
-        si_pz = _tracklet_si->get_pz();
-        si_q = _tracklet_si->get_charge();
+        const auto &p = si_pars[phtrk_iter_si];
+        si_eta = p.eta;
+        si_phi = p.phi;
+        si_pos = p.pos;
+        si_px = p.px;
+        si_py = p.py;
+        si_pz = p.pz;
+        si_q = p.q;
       }
       int si_crossing = _tracklet_si->get_crossing();
       unsigned int siid = phtrk_iter_si;
