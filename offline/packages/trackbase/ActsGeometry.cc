@@ -15,6 +15,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace
@@ -200,7 +201,7 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
     Acts::Vector3 cluster,
     TrkrDefs::subsurfkey& subsurfkey) const
 {
-  return get_tpc_surface_from_coords(hitsetkey, cluster, subsurfkey, NoSurfaceHint);
+  return get_tpc_surface_from_coords(hitsetkey, std::move(cluster), subsurfkey, NoSurfaceHint);
 }
 
 Surface ActsGeometry::get_tpc_surface_from_coords(

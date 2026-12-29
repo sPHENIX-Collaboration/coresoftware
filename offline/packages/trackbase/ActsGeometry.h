@@ -132,6 +132,8 @@ class ActsGeometry
   {
    public:
     TpcSurfCacheHolder() = default;
+    // a copy starts with an empty cache on purpose
+    // cppcheck-suppress missingMemberCopy
     TpcSurfCacheHolder(const TpcSurfCacheHolder& /*unused*/) {}
     TpcSurfCacheHolder& operator=(const TpcSurfCacheHolder& /*unused*/)
     {
