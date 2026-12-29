@@ -61,8 +61,9 @@ class KshortReconstruction : public SubsysReco
   //! The single-track DCA cuts use the vertex without that track; the pair
   //! ntuple (vertex, path length, both DCAs) uses the vertex without both
   //! tracks, and gets a vertex_unbiased column: the number of tracks removed
-  //! (0 if neither was in the fit), or -1 if the removal failed and the
-  //! original vertex was used
+  //! (0 if neither was in the fit), -1 if the removal failed and the
+  //! original vertex was used, or -2 if track 1 has no vertex (the fallback
+  //! vertex (0, 0, z1) is used for the path length and both DCAs)
   void setUnbiasedVertex(bool set = true) { m_unbiased_vertex = set; }
   //! must match PHActsIterativeVertexFinder::setTrackCovarianceScale
   void setIVFTrackCovarianceScale(double scale) { m_ivf_cov_scale = scale; }
@@ -137,6 +138,7 @@ class KshortReconstruction : public SubsysReco
   unsigned long m_n_unbiased_track_failed {0};
   unsigned long m_n_unbiased_pair {0};
   unsigned long m_n_unbiased_pair_failed {0};
+  unsigned long m_n_unbiased_pair_novertex {0};
 
   //Truth matching code
   bool m_truth_match {false};

@@ -54,7 +54,10 @@ namespace TrackAnalysisUtils
   };
 
   /// 3x3 position covariance (cm^2) of the track at its PCA as used by the
-  /// vertex fit: the stored covariance with the model's scale and MS terms
+  /// vertex fit: the stored covariance with the model's scale and MS terms,
+  /// in the convention of the stored covariance (ActsTransformations), where
+  /// the perigee d0 lies along the dca_xy direction and z0 along
+  /// (-cos(phi) cos(theta), -sin(phi) cos(theta), sin(theta))
   Acts::ActsSquareMatrix<3> get_vertex_fit_track_covariance(const SvtxTrack* track,
                                                             const VertexFitTrackModel& model = {});
 
@@ -62,12 +65,18 @@ namespace TrackAnalysisUtils
   /// to get the vertex they did not bias. Linearized removal, each track
   /// treated as a straight line at its stored PCA position:
   ///   C' = (C^-1 - sum W_i)^-1,  V' = C' (C^-1 V - sum W_i x_i)
-  /// with W_i the weight of track i in the two directions transverse to its
-  /// momentum. Only tracks in the vertex track list are removed, the others
-  /// did not take part in the fit and are skipped, so passing no fitted track
-  /// returns the vertex itself with nremoved = 0. The result is not valid if
-  /// the vertex is unconstrained without the tracks (e.g. one track left and
-  /// no beam spot constraint) or a removed track has no usable covariance.
+  /// with W_i = J^T C_b^-1 J the weight of track i in the vertex fit: C_b its
+  /// (d0, z0) covariance as used by the IVF and J the derivative of (d0, z0)
+  /// with respect to the vertex position (dz0/dV has length 1/sin(theta)),
+  /// as in Acts::HelicalTrackLinearizer. Only tracks in the vertex track list
+  /// are removed, the others did not take part in the fit and are skipped, so
+  /// passing no fitted track returns the vertex itself with nremoved = 0. The
+  /// result is not valid if the vertex is unconstrained without the tracks
+  /// (less than 1e-4 of the vertex information left in some direction, e.g.
+  /// one track left and no beam spot constraint), a removed track has no
+  /// usable covariance, or a removed track's covariance is not positive
+  /// definite as the IVF sees it (the IVF skips such tracks or, with
+  /// setFixNonPDCovariance, repairs their covariance, which is not stored).
   /// Valid for vertices from PHActsIterativeVertexFinder only, whose stored
   /// covariance is the fit covariance (not for PHSimpleVertexFinder).
   /// Unreliable when only one or two fitted tracks remain

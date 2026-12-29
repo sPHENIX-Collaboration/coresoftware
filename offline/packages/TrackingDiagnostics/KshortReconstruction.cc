@@ -519,6 +519,20 @@ void KshortReconstruction::fillNtp(SvtxTrack *track1, SvtxTrack *track2, float m
       dcavals2 = dcaToPoint(mom2, pos2, vertex);
     }
   }
+  else if (m_unbiased_vertex)
+  {
+    // no vertex: flag the row, and give both DCAs relative to the fallback
+    // vertex used for the path length
+    vertex_unbiased = -2;
+    ++m_n_unbiased_pair;
+    ++m_n_unbiased_pair_novertex;
+    const Acts::Vector3 pos1(track1->get_x(), track1->get_y(), track1->get_z());
+    const Acts::Vector3 mom1(track1->get_px(), track1->get_py(), track1->get_pz());
+    const Acts::Vector3 pos2(track2->get_x(), track2->get_y(), track2->get_z());
+    const Acts::Vector3 mom2(track2->get_px(), track2->get_py(), track2->get_pz());
+    dcavals1 = dcaToPoint(mom1, pos1, vertex);
+    dcavals2 = dcaToPoint(mom2, pos2, vertex);
+  }
 
   Acts::Vector3 pathLength = (pca_rel1 + pca_rel2) * 0.5 - vertex;
   Acts::Vector3 pathLength_proj = (pca_rel1_proj + pca_rel2_proj) * 0.5 - vertex;
@@ -908,19 +922,13 @@ Acts::Vector3 KshortReconstruction::calculateDca(SvtxTrack *track, const Acts::V
 
 Acts::Vector3 KshortReconstruction::dcaToPoint(const Acts::Vector3 &momentum, const Acts::Vector3 &position, const Acts::Vector3 &vertex)
 {
+  // the phi stored in the ntuple (phi1, phi2) is unchanged
   Acts::Vector3 r = momentum.cross(Acts::Vector3(0., 0., 1.));
   float phi = std::atan2(r(1), r(0));
 
-  Acts::RotationMatrix3 rot;
-  rot(0, 0) = std::cos(phi);
-  rot(0, 1) = -std::sin(phi);
-  rot(0, 2) = 0;
-  rot(1, 0) = std::sin(phi);
-  rot(1, 1) = std::cos(phi);
-  rot(1, 2) = 0;
-  rot(2, 0) = 0;
-  rot(2, 1) = 0;
-  rot(2, 2) = 1;
+  // same frame as TrackAnalysisUtils::get_dca: row 0 is the transverse
+  // direction perpendicular to the momentum, (py, -px) / pt, row 2 is z
+  const Acts::RotationMatrix3 rot = TrackAnalysisUtils::rotationMatrixToLocal(momentum);
 
   Acts::Vector3 pos_R = rot * (position - vertex);
   return {pos_R(0), pos_R(2), phi};
@@ -986,7 +994,8 @@ int KshortReconstruction::End(PHCompositeNode * /**topNode*/)
   {
     std::cout << PHWHERE << " unbiased vertex: removal failed (original vertex used) for "
               << m_n_unbiased_track_failed << " of " << m_n_unbiased_track << " single-track DCAs and "
-              << m_n_unbiased_pair_failed << " of " << m_n_unbiased_pair << " pairs" << std::endl;
+              << m_n_unbiased_pair_failed << " of " << m_n_unbiased_pair << " pairs; "
+              << m_n_unbiased_pair_novertex << " pairs without a vertex" << std::endl;
   }
 
   return 0;

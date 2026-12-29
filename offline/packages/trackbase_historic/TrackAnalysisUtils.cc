@@ -1,6 +1,8 @@
 #include "TrackAnalysisUtils.h"
 
+#include "ActsTransformations.h"
 #include "SvtxTrack.h"
+#include "SvtxTrackState.h"
 #include "TrackSeed.h"
 
 #include <globalvertex/GlobalVertex.h>
@@ -14,7 +16,10 @@
 #include <phool/PHCompositeNode.h>
 #include <phool/getClass.h>
 
+#include <Acts/Definitions/Units.hpp>
+
 #include <Eigen/Cholesky>
+#include <Eigen/Eigenvalues>
 
 #include <cmath>
 #include <set>
@@ -271,6 +276,35 @@ namespace TrackAnalysisUtils
 
     return pair;
   }
+  namespace
+  {
+    // the check PHActsIterativeVertexFinder::processCrossing makes before
+    // using a track: its bound covariance at pathlength 0, with the IVF's
+    // scale and MS terms, must be finite and positive definite. Otherwise
+    // the IVF skipped the track or (setFixNonPDCovariance) repaired its
+    // covariance, which is not stored, so its weight cannot be reproduced
+    bool ivf_sees_positive_definite(const SvtxTrack* track, const VertexFitTrackModel& model)
+    {
+      const SvtxTrackState* state = track->get_state(0.0);
+      if (!state)
+      {
+        return false;
+      }
+      const ActsTransformations transformer;
+      Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state, track->get_charge());
+      cov *= model.cov_scale * model.cov_scale;
+      const double pt = std::hypot(state->get_px(), state->get_py());
+      if (pt > 0)
+      {
+        const double bD0 = model.ms_d0 * Acts::UnitConstants::cm / pt;
+        const double bZ0 = model.ms_z0 * Acts::UnitConstants::cm / pt;
+        cov(Acts::eBoundLoc0, Acts::eBoundLoc0) += bD0 * bD0;
+        cov(Acts::eBoundLoc1, Acts::eBoundLoc1) += bZ0 * bZ0;
+      }
+      return cov.allFinite() && cov.llt().info() == Eigen::Success;
+    }
+  }  // namespace
+
   Acts::ActsSquareMatrix<3> get_vertex_fit_track_covariance(const SvtxTrack* track,
                                                             const VertexFitTrackModel& model)
   {
@@ -284,14 +318,18 @@ namespace TrackAnalysisUtils
     }
     cov *= model.cov_scale * model.cov_scale;
 
-    // MS terms as in PHActsIterativeVertexFinder: on the perigee d0 is along
-    // the dca_xy direction and z0 along global z
+    // MS terms as in PHActsIterativeVertexFinder, which adds them to the
+    // bound loc0 (d0) and loc1 (z0) variances. The stored covariance maps
+    // loc0 to the dca_xy direction and loc1 to the theta direction
+    // (ActsTransformations::rotateSvtxTrackCovToActs), so the terms are added
+    // along those directions
     const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
+    const double p = mom.norm();
     const double pt = std::hypot(mom.x(), mom.y());
     if (pt > 0)
     {
       const Acts::Vector3 ud0 = rotationMatrixToLocal(mom).row(0).transpose();
-      const Acts::Vector3 uz0(0., 0., 1.);
+      const Acts::Vector3 uz0 = (mom / p).cross(ud0).normalized();
       const double msD0 = model.ms_d0 / pt;
       const double msZ0 = model.ms_z0 / pt;
       cov += msD0 * msD0 * ud0 * ud0.transpose() + msZ0 * msZ0 * uz0 * uz0.transpose();
@@ -337,13 +375,17 @@ namespace TrackAnalysisUtils
       }
 
       // the track constrains the vertex only in the two directions
-      // transverse to its momentum: u1 is the dca_xy direction, u2 completes
-      // the frame
+      // transverse to its momentum: u1 is the dca_xy (d0) direction, u2 the
+      // theta direction, along which the stored covariance holds z0
       const Acts::Vector3 pos(track->get_x(), track->get_y(), track->get_z());
       const Acts::Vector3 mom(track->get_px(), track->get_py(), track->get_pz());
       const double p = mom.norm();
       const double pt = std::hypot(mom.x(), mom.y());
       if (!(p > 0) || !(pt > 0))
+      {
+        return out;
+      }
+      if (!ivf_sees_positive_definite(track, model))
       {
         return out;
       }
@@ -353,14 +395,18 @@ namespace TrackAnalysisUtils
       proj.row(0) = u1.transpose();
       proj.row(1) = u2.transpose();
 
-      // the fit's track covariance in that frame
+      // the (d0, z0) covariance the IVF uses
       const Eigen::Matrix2d trackCov2 = proj * get_vertex_fit_track_covariance(track, model) * proj.transpose();
       const Eigen::LLT<Eigen::Matrix2d> trackLLT(trackCov2);
       if (trackLLT.info() != Eigen::Success)
       {
         return out;
       }
-      const Matrix3 weight = proj.transpose() * trackLLT.solve(Eigen::Matrix2d::Identity()) * proj;
+      // derivative of (d0, z0) with respect to the vertex position, as in
+      // Acts::HelicalTrackLinearizer: d0 moves with u1, z0 with u2 / sin(theta)
+      Matrix23 jac = proj;
+      jac.row(1) /= pt / p;
+      const Matrix3 weight = jac.transpose() * trackLLT.solve(Eigen::Matrix2d::Identity()) * jac;
       weightSum += weight;
       weightPosSum += weight * pos;
     }
@@ -380,10 +426,23 @@ namespace TrackAnalysisUtils
       return out;
     }
     const Matrix3 vertexInfo = vertexLLT.solve(Matrix3::Identity());
-    const Eigen::LLT<Matrix3> newLLT(vertexInfo - weightSum);
-    if (newLLT.info() != Eigen::Success)
+    const Matrix3 newInfo = vertexInfo - weightSum;
+
+    // fraction of the vertex information left in each direction (the
+    // generalized eigenvalues of the new and the original information). An
+    // unconstrained direction has exactly 0, but rounding of the stored
+    // (float) covariances can leave a small positive value, so require a
+    // fraction well above that
+    constexpr double minInfoFraction = 1e-4;
+    const Eigen::GeneralizedSelfAdjointEigenSolver<Matrix3> infoFraction(newInfo, vertexInfo, Eigen::EigenvaluesOnly);
+    if (infoFraction.info() != Eigen::Success || !(infoFraction.eigenvalues().minCoeff() > minInfoFraction))
     {
       // the vertex is not constrained without these tracks
+      return out;
+    }
+    const Eigen::LLT<Matrix3> newLLT(newInfo);
+    if (newLLT.info() != Eigen::Success)
+    {
       return out;
     }
     const Matrix3 newCov = newLLT.solve(Matrix3::Identity());
