@@ -1,5 +1,7 @@
-#ifndef INTTREPAIR_INTTSTROBEREPAIR_H
-#define INTTREPAIR_INTTSTROBEREPAIR_H
+// rules of the INTT bit shift repair, for the raw hit words of one half-ladder
+// hit word: 31-29 ADC, 28-23 chip, 22-16 channel, 14-9 amplitude, 8 full_ROC, 7 full_FPHX, 6-0 FPHX_BCO
+#ifndef FUN4ALLRAW_INTTBITSHIFTRULES_H
+#define FUN4ALLRAW_INTTBITSHIFTRULES_H
 
 #include <algorithm>
 #include <array>
@@ -8,8 +10,9 @@
 #include <cstdlib>
 #include <vector>
 
-namespace inttrepair
+namespace inttbitshift
 {
+  // MASK_T: bits that are shifted by one word (ADC, amplitude, flags, FPHX_BCO). MASK_C: chip and channel
   constexpr uint32_t MASK_T = 0xE000FFFFU;
   constexpr uint32_t MASK_C = 0x1FFF0000U;
 
@@ -18,6 +21,7 @@ namespace inttrepair
   inline int chip(uint32_t w) { return (w >> 23U) & 0x3fU; }
   inline bool neighbours(uint32_t a, uint32_t b) { return chip(a) == chip(b) && std::abs(chan(a) - chan(b)) == 1; }
 
+  // two consecutive words on neighbouring channels of one chip
   struct Pair
   {
     long word{0};
@@ -49,6 +53,7 @@ namespace inttrepair
     return pairs;
   }
 
+  // shift of one half-ladder: -1, 0, +1 word
   class StateTracker
   {
    public:
@@ -189,6 +194,7 @@ namespace inttrepair
     double m_rate{0};
   };
 
+  // shifted bits back to their word, for a list of words
   enum HitFlag : unsigned char
   {
     HIT_OK = 0,
@@ -203,7 +209,7 @@ namespace inttrepair
     unsigned char flag{HIT_OK};
   };
 
-  inline std::vector<Hit> step1(const std::vector<uint32_t> &words, int state, const std::vector<char> &lost)
+  inline std::vector<Hit> fix_shift(const std::vector<uint32_t> &words, int state, const std::vector<char> &lost)
   {
     const long n = words.size();
     std::vector<Hit> hits(n);
@@ -233,6 +239,7 @@ namespace inttrepair
     return hits;
   }
 
+  // hits written after the next strobe header
   constexpr int CARRY_DELTA = 40;
   constexpr double CHIP_LAT = 2.0;
   constexpr double CHIP_DT = 0.5;
@@ -268,7 +275,7 @@ namespace inttrepair
     uint32_t w{0};
   };
 
-  inline std::vector<Moved> step2(const std::vector<uint32_t> &prev, const std::vector<uint32_t> &cur, const Context &ctx, const std::vector<char> &hot)
+  inline std::vector<Moved> move_carryover(const std::vector<uint32_t> &prev, const std::vector<uint32_t> &cur, const Context &ctx, const std::vector<char> &hot)
   {
     const size_t n = cur.size();
     std::vector<Moved> out(n);
@@ -421,6 +428,7 @@ namespace inttrepair
     unsigned long m_total{0};
   };
 
+  // repeated FPHX_BCO: a value with a hit word in more than 30% of the strobes
   class RepeatedFphx
   {
    public:
@@ -476,6 +484,6 @@ namespace inttrepair
     double m_npairs{0};
     double m_nsame{0};
   };
-}  // namespace inttrepair
+}  // namespace inttbitshift
 
 #endif

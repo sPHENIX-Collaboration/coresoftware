@@ -1,7 +1,7 @@
 #ifndef INTTREPAIR_INTTREPAIRRECO_H
 #define INTTREPAIR_INTTREPAIRRECO_H
 
-#include "InttStrobeRepair.h"
+#include "InttBitShiftRules.h"
 
 #include <fun4all/SubsysReco.h>
 
@@ -22,25 +22,25 @@ class InttRepairReco : public SubsysReco
   int process_event(PHCompositeNode *topNode) override;
   int End(PHCompositeNode *topNode) override;
 
-  void SetDoStep1(const bool b) { m_do_step1 = b; }
-  void SetDoStep2(const bool b) { m_do_step2 = b; }
-  void SetDoStep3(const bool b) { m_do_step3 = b; }
+  void SetFixBitShift(const bool b) { m_fix_bitshift = b; }
+  void SetMoveCarryOver(const bool b) { m_move_carryover = b; }
+  void SetRemoveRepeatedBco(const bool b) { m_remove_repeated_bco = b; }
   void SetLearnOnly(const bool b);
   int NLearned() const { return m_nlearned; }
 
  private:
-  bool m_do_step1{true};
-  bool m_do_step2{true};
-  bool m_do_step3{true};
+  bool m_fix_bitshift{true};
+  bool m_move_carryover{true};
+  bool m_remove_repeated_bco{true};
   bool m_learn{false};
   bool m_nonode_warned{false};
   int m_nlearned{0};
   long m_nevent{0};
 
-  std::array<inttrepair::StateTracker, NHL> m_tracker;
-  std::array<inttrepair::HotFinder, NHL> m_hot;
-  std::array<inttrepair::RepeatFinder, NHL> m_repeat;
-  std::array<inttrepair::RepeatedFphx, NHL> m_rfphx;
+  std::array<inttbitshift::StateTracker, NHL> m_tracker;
+  std::array<inttbitshift::HotFinder, NHL> m_hot;
+  std::array<inttbitshift::RepeatFinder, NHL> m_repeat;
+  std::array<inttbitshift::RepeatedFphx, NHL> m_rfphx;
   std::array<uint64_t, NHL> m_word_bco{};
   std::array<uint64_t, NHL> m_pair_bco{};
   std::array<int, NHL> m_state{};
