@@ -1,6 +1,6 @@
 #include "SingleInttPoolInput.h"
 #include "intt_pool.h"
-#include "InttStrobeRepairRaw.h"
+#include "InttBitShiftRepair.h"
 
 #include "Fun4AllStreamingInputManager.h"
 #include "InputManagerType.h"
@@ -78,7 +78,7 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
       fileclose();
       if (OpenNextFile() == InputFileHandlerReturnCodes::FAILURE)
       {
-        FlushStrobeRepair(minBCO);
+        FlushBitShiftRepair(minBCO);
         AllDone(1);
         return;
       }
@@ -112,7 +112,7 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
       {
         std::cout << "End run flag for INTT found, remaining INTT data is corrupted" << std::endl;
         delete evt;
-        FlushStrobeRepair(minBCO);
+        FlushBitShiftRepair(minBCO);
         AllDone(1);
         return;
       }
@@ -166,11 +166,11 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
           std::cout << "starting new intt pool for packet " << pkt->getIdentifier() << std::endl;
         }
         poolmap[pkt->getIdentifier()] = new intt_pool(1000, 100);
-        if (m_StrobeRepairFlag)
+        if (m_BitShiftRepairFlag)
         {
-          auto repair = std::make_unique<InttStrobeRepairRaw>();
-          repair->SetDoStep3(m_StrobeRepairStep3Flag);
-          poolmap[pkt->getIdentifier()]->SetStrobeRepair(std::move(repair));
+          auto repair = std::make_unique<InttBitShiftRepair>();
+          repair->SetRemoveRepeatedBco(m_RemoveRepeatedBcoFlag);
+          poolmap[pkt->getIdentifier()]->SetBitShiftRepair(std::move(repair));
         }
         poolmap[pkt->getIdentifier()]->Verbosity(Verbosity());
         poolmap[pkt->getIdentifier()]->Name(std::to_string(pkt->getIdentifier()));
@@ -194,16 +194,16 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
   }
 }
 
-void SingleInttPoolInput::FlushStrobeRepair(const uint64_t minBCO)
+void SingleInttPoolInput::FlushBitShiftRepair(const uint64_t minBCO)
 {
-  if (!m_StrobeRepairFlag)
+  if (!m_BitShiftRepairFlag)
   {
     return;
   }
   for (auto iter : poolmap)
   {
     intt_pool *pool = iter.second;
-    pool->FlushStrobeRepair();
+    pool->FlushBitShiftRepair();
     AddPoolHits(pool, minBCO, -1);
     pool->next();
   }
@@ -408,7 +408,7 @@ void SingleInttPoolInput::Print(const std::string &what) const
   {
     for (const auto &[packetid, pool] : poolmap)
     {
-      pool->PrintStrobeRepair();
+      pool->PrintBitShiftRepair();
     }
   }
   if (what == "ALL" || what == "STACK")

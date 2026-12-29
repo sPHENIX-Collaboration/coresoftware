@@ -1,5 +1,5 @@
 #include "intt_pool.h"
-#include "InttStrobeRepairRaw.h"
+#include "InttBitShiftRepair.h"
 
 #include <Event/packet.h>
 
@@ -540,35 +540,35 @@ int intt_pool::intt_decode ()
 
   currentpos = index;
 
-  if (m_strobe_repair)
+  if (m_bitshift_repair)
   {
-    m_strobe_repair->Process(fee_data);
+    m_bitshift_repair->Process(fee_data);
   }
   return decode_fee_data();
 }
 
-void intt_pool::SetStrobeRepair(std::unique_ptr<InttStrobeRepairRaw> repair)
+void intt_pool::SetBitShiftRepair(std::unique_ptr<InttBitShiftRepair> repair)
 {
-  static_assert(InttStrobeRepairRaw::NFEE == MAX_FEECOUNT);
-  m_strobe_repair = std::move(repair);
+  static_assert(InttBitShiftRepair::NFEE == MAX_FEECOUNT);
+  m_bitshift_repair = std::move(repair);
 }
 
-int intt_pool::FlushStrobeRepair()
+int intt_pool::FlushBitShiftRepair()
 {
-  if (!m_strobe_repair)
+  if (!m_bitshift_repair)
   {
     return 0;
   }
   _is_decoded = 1;
-  m_strobe_repair->Flush(fee_data);
+  m_bitshift_repair->Flush(fee_data);
   return decode_fee_data();
 }
 
-void intt_pool::PrintStrobeRepair() const
+void intt_pool::PrintBitShiftRepair() const
 {
-  if (m_strobe_repair)
+  if (m_bitshift_repair)
   {
-    m_strobe_repair->Print("packet " + std::to_string(_myPacketid));
+    m_bitshift_repair->Print("packet " + std::to_string(_myPacketid));
   }
 }
 

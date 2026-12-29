@@ -1,4 +1,4 @@
-#include "InttStrobeRepairRaw.h"
+#include "InttBitShiftRepair.h"
 
 #include <algorithm>
 #include <iostream>
@@ -29,7 +29,7 @@ namespace
 
   uint32_t join(const uint32_t channel_word, const uint32_t timing_word)
   {
-    return (channel_word & inttrepair::MASK_C) | (timing_word & inttrepair::MASK_T);
+    return (channel_word & inttbitshift::MASK_C) | (timing_word & inttbitshift::MASK_T);
   }
 
   template <class Strobes>
@@ -67,7 +67,7 @@ namespace
   }
 }  // namespace
 
-void InttStrobeRepairRaw::Process(std::vector<unsigned int> *words)
+void InttBitShiftRepair::Process(std::vector<unsigned int> *words)
 {
   for (int fee = 0; fee < NFEE; fee++)
   {
@@ -87,7 +87,7 @@ void InttStrobeRepairRaw::Process(std::vector<unsigned int> *words)
   repair(words, false);
 }
 
-void InttStrobeRepairRaw::Flush(std::vector<unsigned int> *words)
+void InttBitShiftRepair::Flush(std::vector<unsigned int> *words)
 {
   if (!m_learned)
   {
@@ -97,7 +97,7 @@ void InttStrobeRepairRaw::Flush(std::vector<unsigned int> *words)
 }
 
 // take the whole strobes out of the buffer
-void InttStrobeRepairRaw::read_strobes(HalfLadder &hl)
+void InttBitShiftRepair::read_strobes(HalfLadder &hl)
 {
   const std::vector<uint32_t> &buffer = hl.buffer;
   size_t pos = 0;
@@ -123,7 +123,7 @@ void InttStrobeRepairRaw::read_strobes(HalfLadder &hl)
   hl.buffer.erase(hl.buffer.begin(), hl.buffer.begin() + (long) pos);
 }
 
-void InttStrobeRepairRaw::add_strobe(HalfLadder &hl, const size_t begin, const size_t end)
+void InttBitShiftRepair::add_strobe(HalfLadder &hl, const size_t begin, const size_t end)
 {
   const auto header = hl.buffer.begin() + (long) begin;
   const auto last = hl.buffer.begin() + (long) end;
@@ -165,7 +165,7 @@ void InttStrobeRepairRaw::add_strobe(HalfLadder &hl, const size_t begin, const s
 }
 
 // first state of each half-ladder from the first held strobes
-void InttStrobeRepairRaw::learn()
+void InttBitShiftRepair::learn()
 {
   uint64_t last_bco = std::numeric_limits<uint64_t>::max();
   if (m_learn_bcos.size() >= LEARN_STROBES)
@@ -182,12 +182,12 @@ void InttStrobeRepairRaw::learn()
         break;
       }
       strobe.learned = true;
-      hl.repeated_step1.add_strobe(strobe.raw_words);
-      hl.repeated_step3.add_strobe(strobe.raw_words);
+      hl.repeated_shift.add_strobe(strobe.raw_words);
+      hl.repeated_remove.add_strobe(strobe.raw_words);
       hit_words.insert(hit_words.end(), strobe.raw_words.begin(), strobe.raw_words.end());
     }
-    inttrepair::StateTracker first_state;
-    for (const inttrepair::Pair &pair : inttrepair::find_pairs(hit_words, hl.repeated_step1.value()))
+    inttbitshift::StateTracker first_state;
+    for (const inttbitshift::Pair &pair : inttbitshift::find_pairs(hit_words, hl.repeated_shift.value()))
     {
       first_state.add(pair);
       if (first_state.known())
@@ -201,11 +201,11 @@ void InttStrobeRepairRaw::learn()
   m_learn_bcos.clear();
 }
 
-void InttStrobeRepairRaw::repair(std::vector<unsigned int> *words, const bool end_of_data)
+void InttBitShiftRepair::repair(std::vector<unsigned int> *words, const bool end_of_data)
 {
   for (HalfLadder &hl : m_half_ladders)
   {
-    step1_ready_strobes(hl, end_of_data);
+    shift_ready_strobes(hl, end_of_data);
   }
 
   const uint64_t ready_bco = end_of_data ? m_max_bco + STROBE : complete_bco();
@@ -214,7 +214,7 @@ void InttStrobeRepairRaw::repair(std::vector<unsigned int> *words, const bool en
   {
     for (const Strobe &strobe : hl.strobes)
     {
-      if (strobe.bco > m_step2_bco && strobe.bco <= ready_bco)
+      if (strobe.bco > m_carry_bco && strobe.bco <= ready_bco)
       {
         bcos.insert(strobe.bco);
       }
@@ -222,9 +222,9 @@ void InttStrobeRepairRaw::repair(std::vector<unsigned int> *words, const bool en
   }
   for (const uint64_t bco : bcos)
   {
-    step2(bco);
+    move_carryover(bco);
   }
-  m_step2_bco = std::max(m_step2_bco, ready_bco);
+  m_carry_bco = std::max(m_carry_bco, ready_bco);
 
   for (int fee = 0; fee < NFEE; fee++)
   {
@@ -232,13 +232,13 @@ void InttStrobeRepairRaw::repair(std::vector<unsigned int> *words, const bool en
   }
 }
 
-uint64_t InttStrobeRepairRaw::reached_bco(const HalfLadder &hl) const
+uint64_t InttBitShiftRepair::reached_bco(const HalfLadder &hl) const
 {
   const uint64_t max_lag = MAX_LAG_STROBES * STROBE;
   return (m_max_bco > max_lag) ? std::max(hl.last_bco, m_max_bco - max_lag) : hl.last_bco;
 }
 
-uint64_t InttStrobeRepairRaw::complete_bco() const
+uint64_t InttBitShiftRepair::complete_bco() const
 {
   uint64_t bco = std::numeric_limits<uint64_t>::max();
   for (const HalfLadder &hl : m_half_ladders)
@@ -253,20 +253,20 @@ uint64_t InttStrobeRepairRaw::complete_bco() const
   return bco;
 }
 
-// step 1
+// bit shift
 
-void InttStrobeRepairRaw::step1_ready_strobes(HalfLadder &hl, const bool end_of_data)
+void InttBitShiftRepair::shift_ready_strobes(HalfLadder &hl, const bool end_of_data)
 {
   for (size_t i = 0; i < hl.strobes.size(); i++)
   {
     Strobe &strobe = hl.strobes[i];
-    if (strobe.step1_done)
+    if (strobe.shift_done)
     {
       continue;
     }
     if (strobe.raw_words.empty())
     {
-      strobe.step1_done = true;
+      strobe.shift_done = true;
       strobe.complete = true;
       continue;
     }
@@ -276,11 +276,11 @@ void InttStrobeRepairRaw::step1_ready_strobes(HalfLadder &hl, const bool end_of_
     {
       return;
     }
-    step1(hl, i, next_words);
+    fix_shift(hl, i, next_words);
   }
 }
 
-void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::vector<uint32_t> &next_words)
+void InttBitShiftRepair::fix_shift(HalfLadder &hl, const size_t index, const std::vector<uint32_t> &next_words)
 {
   Strobe &strobe = hl.strobes[index];
   const std::vector<uint32_t> &raw_words = strobe.raw_words;
@@ -292,7 +292,7 @@ void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::v
   }
   if (!strobe.learned)
   {
-    hl.repeated_step1.add_strobe(raw_words);
+    hl.repeated_shift.add_strobe(raw_words);
   }
 
   update_state(hl, raw_words, next_words);
@@ -302,18 +302,18 @@ void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::v
   if (hl.have_last_word)
   {
     const uint32_t first = raw_words.front();
-    const bool old = hl.first_words.recent(first) || (!next_words.empty() && ((next_words[0] ^ first) & inttrepair::MASK_C) == 0);
+    const bool old = hl.first_words.recent(first) || (!next_words.empty() && ((next_words[0] ^ first) & inttbitshift::MASK_C) == 0);
     hl.first_words.add(first);
     first_word_repeated = old && hl.first_words.repeated();
   }
 
   if (state == 1)
   {
-    step1_late_timing(strobe, next_words);
+    shift_late_timing(strobe, next_words);
   }
   else if (state == -1)
   {
-    step1_early_timing(hl, strobe, previous, first_word_repeated);
+    shift_early_timing(hl, strobe, previous, first_word_repeated);
   }
   else
   {
@@ -328,13 +328,13 @@ void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::v
   {
     previous->complete = true;
   }
-  strobe.step1_done = true;
+  strobe.shift_done = true;
   strobe.complete = next_words.empty();
   hl.have_last_word = !next_words.empty();
   hl.last_word = raw_words.back();
 }
 
-void InttStrobeRepairRaw::update_state(HalfLadder &hl, const std::vector<uint32_t> &raw_words, const std::vector<uint32_t> &next_words)
+void InttBitShiftRepair::update_state(HalfLadder &hl, const std::vector<uint32_t> &raw_words, const std::vector<uint32_t> &next_words)
 {
   std::vector<uint32_t> window;
   if (hl.have_last_word)
@@ -345,7 +345,7 @@ void InttStrobeRepairRaw::update_state(HalfLadder &hl, const std::vector<uint32_
   window.insert(window.end(), raw_words.begin(), raw_words.end());
   const long end = (long) window.size();
   window.insert(window.end(), next_words.begin(), next_words.end());
-  for (const inttrepair::Pair &pair : inttrepair::find_pairs(window, hl.repeated_step1.value()))
+  for (const inttbitshift::Pair &pair : inttbitshift::find_pairs(window, hl.repeated_shift.value()))
   {
     if (pair.word >= begin && pair.word < end)
     {
@@ -355,7 +355,7 @@ void InttStrobeRepairRaw::update_state(HalfLadder &hl, const std::vector<uint32_
 }
 
 // state +1: timing part in the word after
-void InttStrobeRepairRaw::step1_late_timing(Strobe &strobe, const std::vector<uint32_t> &next_words)
+void InttBitShiftRepair::shift_late_timing(Strobe &strobe, const std::vector<uint32_t> &next_words)
 {
   const std::vector<uint32_t> &raw_words = strobe.raw_words;
   for (size_t i = 0; i < raw_words.size(); i++)
@@ -363,44 +363,44 @@ void InttStrobeRepairRaw::step1_late_timing(Strobe &strobe, const std::vector<ui
     const bool last = (i + 1 == raw_words.size());
     if (last && next_words.empty())
     {
-      m_counters.step1_no_partner++;
+      m_counters.shift_no_partner++;
       break;
     }
     const uint32_t word = join(raw_words[i], last ? next_words[0] : raw_words[i + 1]);
-    m_counters.step1_changed += (inttrepair::fphx(word) != inttrepair::fphx(raw_words[i]));
+    m_counters.shift_changed += (inttbitshift::fphx(word) != inttbitshift::fphx(raw_words[i]));
     strobe.words.push_back(word);
   }
 }
 
 // state -1: timing part in the word before
-void InttStrobeRepairRaw::step1_early_timing(HalfLadder &hl, Strobe &strobe, Strobe *previous, const bool first_word_repeated)
+void InttBitShiftRepair::shift_early_timing(HalfLadder &hl, Strobe &strobe, Strobe *previous, const bool first_word_repeated)
 {
   const std::vector<uint32_t> &raw_words = strobe.raw_words;
   if (first_word_repeated)
   {
-    m_counters.step1_repeated++;
+    m_counters.shift_repeated++;
   }
   else if (!previous)
   {
-    m_counters.step1_no_partner++;
+    m_counters.shift_no_partner++;
   }
   else
   {
-    m_counters.step1_changed++;
+    m_counters.shift_changed++;
     previous->words.push_back(join(raw_words[0], hl.last_word));
     previous->hot.push_back(hl.hot_channels.hot(raw_words[0]));
   }
   for (size_t i = 1; i < raw_words.size(); i++)
   {
     const uint32_t word = join(raw_words[i], raw_words[i - 1]);
-    m_counters.step1_changed += (inttrepair::fphx(word) != inttrepair::fphx(raw_words[i]));
+    m_counters.shift_changed += (inttbitshift::fphx(word) != inttbitshift::fphx(raw_words[i]));
     strobe.words.push_back(word);
   }
 }
 
-// step 2
+// hits after the next strobe header
 
-void InttStrobeRepairRaw::step2(const uint64_t bco)
+void InttBitShiftRepair::move_carryover(const uint64_t bco)
 {
   std::array<Strobe *, NFEE> strobes{};
   FphxMap current{};
@@ -418,7 +418,7 @@ void InttStrobeRepairRaw::step2(const uint64_t bco)
     {
       if (!strobe->hot[i])
       {
-        current[inttrepair::fphx(strobe->words[i])][fee] = true;
+        current[inttbitshift::fphx(strobe->words[i])][fee] = true;
       }
     }
   }
@@ -439,7 +439,7 @@ void InttStrobeRepairRaw::step2(const uint64_t bco)
     {
       continue;
     }
-    inttrepair::Context context;
+    inttbitshift::Context context;
     if (have_previous)
     {
       const FphxMap &previous = it->second;
@@ -455,28 +455,28 @@ void InttStrobeRepairRaw::step2(const uint64_t bco)
   }
 }
 
-void InttStrobeRepairRaw::move_words(HalfLadder &hl, Strobe &strobe, const inttrepair::Context &context)
+void InttBitShiftRepair::move_words(HalfLadder &hl, Strobe &strobe, const inttbitshift::Context &context)
 {
   const uint64_t bco = strobe.bco;
   if (hl.stay_bco + STROBE != bco)
   {
     hl.stay_words.clear();
   }
-  const std::vector<inttrepair::Moved> moves = inttrepair::step2(hl.stay_words, strobe.words, context, strobe.hot);
+  const std::vector<inttbitshift::Moved> moves = inttbitshift::move_carryover(hl.stay_words, strobe.words, context, strobe.hot);
 
   const bool can_move = (bco % BCO_ROLLOVER) >= STROBE;
   Strobe stay;
   Strobe moved;
   for (size_t i = 0; i < strobe.words.size(); i++)
   {
-    const bool move = can_move && moves[i].kind != inttrepair::STAYS;
+    const bool move = can_move && moves[i].kind != inttbitshift::STAYS;
     Strobe &target = move ? moved : stay;
     target.words.push_back(move ? moves[i].w : strobe.words[i]);
     target.hot.push_back(strobe.hot[i]);
     if (move)
     {
-      m_counters.step2_moved[moves[i].rule]++;
-      m_counters.step2_restored += (moves[i].kind == inttrepair::MOVED_RESTORED);
+      m_counters.carry_moved[moves[i].rule]++;
+      m_counters.carry_restored += (moves[i].kind == inttbitshift::MOVED_RESTORED);
     }
   }
   hl.stay_words = stay.words;
@@ -498,17 +498,17 @@ void InttStrobeRepairRaw::move_words(HalfLadder &hl, Strobe &strobe, const inttr
   // make the strobe before
   moved.bco = bco - STROBE;
   moved.event_counter = strobe.event_counter;
-  moved.step1_done = true;
+  moved.shift_done = true;
   moved.complete = true;
   const auto position = std::lower_bound(hl.strobes.begin(), hl.strobes.end(), moved.bco, [](const Strobe &s, const uint64_t b) { return s.bco < b; });
   hl.strobes.insert(position, std::move(moved));
 }
 
-// step 3 and release
+// repeated FPHX_BCO and release
 
-void InttStrobeRepairRaw::step3(HalfLadder &hl, Strobe &strobe)
+void InttBitShiftRepair::remove_repeated(HalfLadder &hl, Strobe &strobe)
 {
-  inttrepair::RepeatedFphx &repeated = hl.repeated_step3;
+  inttbitshift::RepeatedFphx &repeated = hl.repeated_remove;
   if (!strobe.learned)
   {
     repeated.add_strobe(strobe.raw_words);
@@ -521,7 +521,7 @@ void InttStrobeRepairRaw::step3(HalfLadder &hl, Strobe &strobe)
   std::vector<char> others_hot;
   for (size_t i = 0; i < strobe.words.size(); i++)
   {
-    if (inttrepair::fphx(strobe.words[i]) != repeated.value())
+    if (inttbitshift::fphx(strobe.words[i]) != repeated.value())
     {
       others.push_back(strobe.words[i]);
       others_hot.push_back(strobe.hot[i]);
@@ -529,31 +529,31 @@ void InttStrobeRepairRaw::step3(HalfLadder &hl, Strobe &strobe)
   }
   for (size_t i = 0; i + 1 < others.size(); i++)
   {
-    if (inttrepair::neighbours(others[i], others[i + 1]) && !others_hot[i] && !others_hot[i + 1])
+    if (inttbitshift::neighbours(others[i], others[i + 1]) && !others_hot[i] && !others_hot[i + 1])
     {
       repeated.add_pair(others[i], others[i + 1]);
     }
   }
   if (repeated.remove_all())
   {
-    m_counters.step3_all += (long) strobe.words.size();
+    m_counters.removed_all += (long) strobe.words.size();
     strobe.words.clear();
     return;
   }
-  m_counters.step3_value += (long) (strobe.words.size() - others.size());
+  m_counters.removed_value += (long) (strobe.words.size() - others.size());
   strobe.words = std::move(others);
 }
 
-void InttStrobeRepairRaw::release(HalfLadder &hl, std::vector<unsigned int> &out)
+void InttBitShiftRepair::release(HalfLadder &hl, std::vector<unsigned int> &out)
 {
   out.insert(out.end(), hl.bad_strobes.begin(), hl.bad_strobes.end());
   hl.bad_strobes.clear();
-  while (!hl.strobes.empty() && hl.strobes.front().complete && hl.strobes.front().bco + STROBE <= m_step2_bco)
+  while (!hl.strobes.empty() && hl.strobes.front().complete && hl.strobes.front().bco + STROBE <= m_carry_bco)
   {
     Strobe &strobe = hl.strobes.front();
-    if (m_do_step3)
+    if (m_remove_repeated_bco)
     {
-      step3(hl, strobe);
+      remove_repeated(hl, strobe);
     }
     out.push_back(make_header(strobe.bco));
     out.push_back(make_bco_word(strobe.bco));
@@ -565,7 +565,7 @@ void InttStrobeRepairRaw::release(HalfLadder &hl, std::vector<unsigned int> &out
   }
 }
 
-void InttStrobeRepairRaw::Print(const std::string &name) const
+void InttBitShiftRepair::Print(const std::string &name) const
 {
   std::array<int, 4> states{};  // state -1, 0, +1, not known
   for (const HalfLadder &hl : m_half_ladders)
@@ -576,13 +576,13 @@ void InttStrobeRepairRaw::Print(const std::string &name) const
     }
   }
   const Counters &n = m_counters;
-  std::cout << "InttStrobeRepairRaw " << name << ": strobes " << n.strobes << ", with a bad BCO (not repaired) " << n.bad_strobes
+  std::cout << "InttBitShiftRepair " << name << ": strobes " << n.strobes << ", with a bad BCO (not repaired) " << n.bad_strobes
             << ", hit words in " << n.words_in << ", out " << n.words_out << std::endl;
   std::cout << "  half-ladders in state -1: " << states[0] << ", 0: " << states[1] << ", +1: " << states[2] << ", not known: " << states[3] << std::endl;
-  std::cout << "  step 1: FPHX_BCO or strobe changed " << n.step1_changed << ", dropped without a partner " << n.step1_no_partner
-            << ", dropped with a repeated chip/channel part " << n.step1_repeated << std::endl;
-  std::cout << "  step 2: moved by rule 1-4: " << n.step2_moved[1] << " " << n.step2_moved[2] << " " << n.step2_moved[3] << " " << n.step2_moved[4]
-            << ", with FPHX_BCO restored " << n.step2_restored << std::endl;
-  std::cout << "  step 3 " << (m_do_step3 ? "on" : "off") << ": removed at a repeated FPHX_BCO " << n.step3_value
-            << ", with all hits of their half-ladder " << n.step3_all << std::endl;
+  std::cout << "  bit shift: FPHX_BCO or strobe changed " << n.shift_changed << ", dropped without a partner " << n.shift_no_partner
+            << ", dropped with a repeated chip/channel part " << n.shift_repeated << std::endl;
+  std::cout << "  hits after the strobe header: moved by rule 1-4: " << n.carry_moved[1] << " " << n.carry_moved[2] << " " << n.carry_moved[3] << " " << n.carry_moved[4]
+            << ", with FPHX_BCO restored " << n.carry_restored << std::endl;
+  std::cout << "  repeated FPHX_BCO removal " << (m_remove_repeated_bco ? "on" : "off") << ": removed at a repeated FPHX_BCO " << n.removed_value
+            << ", with all hits of their half-ladder " << n.removed_all << std::endl;
 }

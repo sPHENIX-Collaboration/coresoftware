@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-class InttStrobeRepairRaw;
+class InttBitShiftRepair;
 
 class  intt_pool  {
 
@@ -55,9 +55,9 @@ public:
   const std::string &Name() const {return name;}
 
   // optional repair of the raw words before they are decoded
-  void SetStrobeRepair(std::unique_ptr<InttStrobeRepairRaw> repair);
-  int FlushStrobeRepair();
-  void PrintStrobeRepair() const;
+  void SetBitShiftRepair(std::unique_ptr<InttBitShiftRepair> repair);
+  int FlushBitShiftRepair();
+  void PrintBitShiftRepair() const;
 
 
 protected:
@@ -117,7 +117,7 @@ protected:
 
 
  private:
-  std::unique_ptr<InttStrobeRepairRaw> m_strobe_repair;
+  std::unique_ptr<InttBitShiftRepair> m_bitshift_repair;
 };
 
  
