@@ -55,6 +55,30 @@ int TpcSiliconQA::process_event(PHCompositeNode* topNode)
     return Fun4AllReturnCodes::ABORTEVENT;
   }
 
+  // TPC seed quantities, computed once per event
+  struct TpcSeedPars
+  {
+    decltype(m_tpcseedx) x{0}, y{0}, z{0};
+    decltype(m_tpcseedphi) phi{0};
+    decltype(m_tpcseedeta) eta{0};
+  };
+  std::vector<TpcSeedPars> tpc_pars;
+  tpc_pars.reserve(tpcseedmap->size());
+  for (const auto& tpcseed : *tpcseedmap)
+  {
+    TpcSeedPars p;
+    if (tpcseed)
+    {
+      const auto position = TrackSeedHelper::get_xyz(tpcseed);
+      p.x = position.x();
+      p.y = position.y();
+      p.z = position.z();
+      p.phi = tpcseed->get_phi();
+      p.eta = tpcseed->get_eta();
+    }
+    tpc_pars.push_back(p);
+  }
+
   for (const auto& silseed : *silseedmap)
   {
     if (!silseed)
@@ -74,19 +98,20 @@ int TpcSiliconQA::process_event(PHCompositeNode* topNode)
       m_silseedeta = silseed->get_eta();
     }
 
+    unsigned int itpc = 0;
     for (const auto& tpcseed : *tpcseedmap)
     {
+      const auto& p = tpc_pars[itpc++];
       if (!tpcseed)
       {
         continue;
       }
 
-      const auto position = TrackSeedHelper::get_xyz(tpcseed);
-      m_tpcseedx = position.x();
-      m_tpcseedy = position.y();
-      m_tpcseedz = position.z();
-      m_tpcseedphi = tpcseed->get_phi();
-      m_tpcseedeta = tpcseed->get_eta();
+      m_tpcseedx = p.x;
+      m_tpcseedy = p.y;
+      m_tpcseedz = p.z;
+      m_tpcseedphi = p.phi;
+      m_tpcseedeta = p.eta;
 
     if(std::fabs(m_tpcseedx - m_silseedx) < 2 && std::fabs(m_tpcseedy - m_silseedy) < 2)
     {
