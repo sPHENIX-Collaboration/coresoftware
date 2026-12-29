@@ -559,7 +559,7 @@ int intt_pool::FlushStrobeRepair()
   {
     return 0;
   }
-  _is_decoded = 1;  // the hits of the flush are read without another decoder call
+  _is_decoded = 1;
   m_strobe_repair->Flush(fee_data);
   return decode_fee_data();
 }

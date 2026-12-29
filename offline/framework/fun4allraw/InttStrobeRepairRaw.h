@@ -1,21 +1,5 @@
-// InttStrobeRepairRaw: repair of the raw INTT words of one server inside the decoder, with the
-// steps 1, 2 and 3 of InttStrobeRepair.h. intt_pool gives it the words of the 14 half-ladders
-// (FELIX channels) of its server before they are decoded. The repair keeps the words it cannot
-// finish yet and gives back only whole strobes.
-//
-// Switch it on in a macro, for each input (it is off by default):
-//   auto *intt = new SingleInttPoolInput("INTT_0");
-//   intt->SetStrobeRepair(true);
-//
-// Order of work for each half-ladder and strobe:
-//   step 1  when the half-ladder has 2 hit words after the strobe, or has sent none for WAIT_STROBES
-//           strobes. The strobe is complete when the next strobe with hit words has done step 1:
-//           in state -1 the first word of that strobe belongs to this one.
-//   step 2  for all half-ladders together, when the strobe is complete on all of them. The other
-//           half-ladders that step 2 looks at are the 13 others of the same server.
-//   step 3  when step 2 is done for the next strobe. Then the strobe goes to the decoder.
-// At the start the first LEARN_STROBES strobes are held. They give the first state of each half-ladder.
-// At the end of the data Flush gives back the strobes that are still held.
+// repair of the raw INTT words of one server inside the decoder, steps of InttStrobeRepair.h
+// on per input: intt->SetStrobeRepair(true);
 #ifndef FUN4ALLRAW_INTTSTROBEREPAIRRAW_H
 #define FUN4ALLRAW_INTTSTROBEREPAIRRAW_H
 
@@ -34,45 +18,43 @@
 class InttStrobeRepairRaw
 {
  public:
-  static constexpr int NFEE = 14;  // half-ladders of one server
+  static constexpr int NFEE = 14;
 
-  // words: NFEE vectors, words[fee] has the new words of half-ladder fee. On return it has only whole
-  // strobes that are ready to decode (header, BCO word, event counter word, hit words, footer).
+  // words[fee]: new words of half-ladder fee in, whole repaired strobes out
   void Process(std::vector<unsigned int> *words);
-  // end of the data: words gets all strobes that are still held
+  // end of the data: gives back the held strobes
   void Flush(std::vector<unsigned int> *words);
 
-  // step 3 must be off for runs with only a few filled bunches (see InttStrobeRepair.h)
+  // off for runs with only a few filled bunches
   void SetDoStep3(const bool b) { m_do_step3 = b; }
 
   void Print(const std::string &name) const;
 
  private:
-  static constexpr uint64_t STROBE = 120;  // length of a strobe in BCOs
+  static constexpr uint64_t STROBE = 120;
   static constexpr size_t LEARN_STROBES = 300;
   static constexpr uint64_t WAIT_STROBES = 10;
-  // a half-ladder this many strobes behind the latest strobe of the server is not waited for
   static constexpr uint64_t MAX_LAG_STROBES = 40;
 
   struct Strobe
   {
-    uint64_t bco{0};  // 40-bit BCO plus the rollovers
+    uint64_t bco{0};
     uint32_t event_counter{0};
     std::vector<uint32_t> raw_words;  // hit words as read
     std::vector<uint32_t> words;      // hit words after steps 1 and 2
     std::vector<char> hot;            // for each of words: 1 for a busy channel
-    bool learned{false};              // learn has counted its raw words for the repeated FPHX_BCO
+    bool learned{false};
     bool step1_done{false};
-    bool complete{false};  // step 1 of the next strobe cannot add a word any more
+    bool complete{false};
   };
 
   struct HalfLadder
   {
-    std::vector<uint32_t> buffer;       // words of a strobe that is not whole yet
-    std::vector<uint32_t> bad_strobes;  // strobes with a bad BCO, given back unchanged
-    std::deque<Strobe> strobes;         // whole strobes that are held, in BCO order
+    std::vector<uint32_t> buffer;
+    std::vector<uint32_t> bad_strobes;  // strobes with a bad BCO
+    std::deque<Strobe> strobes;
 
-    bool active{false};  // a strobe was read
+    bool active{false};
     uint64_t last_bco{0};
     uint64_t last_raw_bco{0};
     uint64_t rollover{0};
@@ -81,16 +63,16 @@ class InttStrobeRepairRaw
     inttrepair::StateTracker state;
     inttrepair::HotFinder hot_channels;
     inttrepair::RepeatFinder first_words;
-    inttrepair::RepeatedFphx repeated_step1;  // repeated FPHX_BCO, counted when a strobe does step 1
-    bool have_last_word{false};               // the last hit word before the next strobe that does step 1
+    inttrepair::RepeatedFphx repeated_step1;
+    bool have_last_word{false};
     uint32_t last_word{0};
 
-    // step 2: the words that stayed in the last strobe with hit words
+    // step 2
     std::vector<uint32_t> stay_words;
     uint64_t stay_bco{0};
 
     // step 3
-    inttrepair::RepeatedFphx repeated_step3;  // repeated FPHX_BCO, counted when a strobe goes to the decoder
+    inttrepair::RepeatedFphx repeated_step3;
   };
 
   struct Counters
@@ -108,7 +90,6 @@ class InttStrobeRepairRaw
     long step3_all{0};
   };
 
-  // for each FPHX_BCO the half-ladders that have a hit word with it
   using FphxMap = std::array<std::bitset<NFEE>, 128>;
 
   void read_strobes(HalfLadder &hl);
@@ -134,8 +115,8 @@ class InttStrobeRepairRaw
   bool m_do_step3{true};
   bool m_learned{false};
   std::set<uint64_t> m_learn_bcos;
-  uint64_t m_max_bco{0};    // latest strobe of the server
-  uint64_t m_step2_bco{0};  // step 2 is done up to this BCO
+  uint64_t m_max_bco{0};
+  uint64_t m_step2_bco{0};
   std::map<uint64_t, FphxMap> m_fphx_maps;
   std::array<HalfLadder, NFEE> m_half_ladders;
   Counters m_counters;

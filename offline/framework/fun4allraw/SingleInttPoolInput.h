@@ -47,12 +47,9 @@ class SingleInttPoolInput : public SingleStreamingInput
   void streamingMode(const bool isStreaming);
   bool IsStreaming(int runnumber);
 
-  // Repair of the raw INTT words inside the decoder (see InttStrobeRepairRaw.h), off by default.
-  // Call it for each input before the run starts:
-  //   intt->SetStrobeRepair(true);
-  // Print("REPAIR") prints what it did.
+  // repair of the raw INTT words inside the decoder, off by default
   void SetStrobeRepair(const bool b) { m_StrobeRepairFlag = b; }
-  // step 3 of the repair, on by default. It must be off for runs with only a few filled bunches.
+  // off for runs with only a few filled bunches
   void SetStrobeRepairStep3(const bool b) { m_StrobeRepairStep3Flag = b; }
 
  private:

@@ -134,8 +134,7 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
           {
             continue;
           }
-          // a BCO far after minBCO comes from a bad FEE header (seen: 0xfb00000001 in run 79516).
-          // It must not end the skip of the early events.
+          // a bad header BCO must not end the skip of the early events
           if (minBCO > 0 && bco > minBCO + (1ULL << 24U))
           {
             continue;
@@ -195,7 +194,6 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
   }
 }
 
-// give the strobes that the repair still holds to the combiner, at the end of the data
 void SingleInttPoolInput::FlushStrobeRepair(const uint64_t minBCO)
 {
   if (!m_StrobeRepairFlag)
@@ -211,7 +209,6 @@ void SingleInttPoolInput::FlushStrobeRepair(const uint64_t minBCO)
   }
 }
 
-// give the decoded hits of one pool to the combiner
 void SingleInttPoolInput::AddPoolHits(intt_pool *pool, const uint64_t minBCO, const int EventSequence)
 {
   auto packet_id = pool->getIdentifier();

@@ -12,13 +12,11 @@ namespace
   constexpr uint32_t HEADER = 0xad00cadeU;
   constexpr uint32_t FOOTER = 0xcafeff80U;
   constexpr uint64_t BCO_ROLLOVER = 1ULL << 40U;
-  // A strobe this far after the latest strobe of the server, or this far before the latest strobe of its
-  // half-ladder, has a bad BCO (seen: 0xfb00000001 in run 79516).
+  // a strobe BCO this far off is bad
   constexpr uint64_t BAD_BCO_JUMP = 1ULL << 24U;
 
   bool is_header(const uint32_t word) { return (word & HEADER_MASK) == HEADER; }
 
-  // the BCO in the header and the BCO word, as in intt_pool::calcBCO
   uint64_t decode_bco(const uint32_t header, const uint32_t bco_word)
   {
     const uint64_t high = (header >> 16U) & 0xffU;
@@ -34,7 +32,6 @@ namespace
     return (channel_word & inttrepair::MASK_C) | (timing_word & inttrepair::MASK_T);
   }
 
-  // the last strobe with this BCO, nullptr if there is none
   template <class Strobes>
   auto *find_strobe(Strobes &strobes, const uint64_t bco)
   {
@@ -43,7 +40,6 @@ namespace
     return found ? &*std::prev(it) : nullptr;
   }
 
-  // the last strobe with hit words before strobes[index], nullptr if there is none
   template <class Strobes>
   auto *previous_strobe(Strobes &strobes, const size_t index)
   {
@@ -52,7 +48,6 @@ namespace
     return it != strobes.rend() ? &*it : nullptr;
   }
 
-  // the first two hit words after strobes[index], up to last_bco
   template <class Strobes>
   std::vector<uint32_t> two_words_after(const Strobes &strobes, const size_t index, const uint64_t last_bco)
   {
@@ -101,8 +96,7 @@ void InttStrobeRepairRaw::Flush(std::vector<unsigned int> *words)
   repair(words, true);
 }
 
-// Take the whole strobes out of the buffer: header, BCO word, event counter word, hit words, and a footer
-// or the next header. Words outside a strobe are dropped, as the decoder does before the first header.
+// take the whole strobes out of the buffer
 void InttStrobeRepairRaw::read_strobes(HalfLadder &hl)
 {
   const std::vector<uint32_t> &buffer = hl.buffer;
@@ -121,7 +115,7 @@ void InttStrobeRepairRaw::read_strobes(HalfLadder &hl)
     }
     if (end >= buffer.size())
     {
-      break;  // the rest of this strobe comes later
+      break;
     }
     add_strobe(hl, pos, end);
     pos = (buffer[end] == FOOTER) ? end + 1 : end;
@@ -129,7 +123,6 @@ void InttStrobeRepairRaw::read_strobes(HalfLadder &hl)
   hl.buffer.erase(hl.buffer.begin(), hl.buffer.begin() + (long) pos);
 }
 
-// add the strobe with its header at buffer[begin] and its last hit word before buffer[end]
 void InttStrobeRepairRaw::add_strobe(HalfLadder &hl, const size_t begin, const size_t end)
 {
   const auto header = hl.buffer.begin() + (long) begin;
@@ -171,8 +164,7 @@ void InttStrobeRepairRaw::add_strobe(HalfLadder &hl, const size_t begin, const s
   hl.strobes.push_back(std::move(strobe));
 }
 
-// Find the first state of each half-ladder with the held strobes, and count the repeated FPHX_BCO on them.
-// Only the first LEARN_STROBES strobes are used: the result does not depend on the size of the decoder calls.
+// first state of each half-ladder from the first held strobes
 void InttStrobeRepairRaw::learn()
 {
   uint64_t last_bco = std::numeric_limits<uint64_t>::max();
@@ -209,7 +201,6 @@ void InttStrobeRepairRaw::learn()
   m_learn_bcos.clear();
 }
 
-// all steps for the held strobes that are ready; at the end of the data for all held strobes
 void InttStrobeRepairRaw::repair(std::vector<unsigned int> *words, const bool end_of_data)
 {
   for (HalfLadder &hl : m_half_ladders)
@@ -241,14 +232,12 @@ void InttStrobeRepairRaw::repair(std::vector<unsigned int> *words, const bool en
   }
 }
 
-// the half-ladder sends no strobe up to this BCO any more, or it is too far behind to wait for it
 uint64_t InttStrobeRepairRaw::reached_bco(const HalfLadder &hl) const
 {
   const uint64_t max_lag = MAX_LAG_STROBES * STROBE;
   return (m_max_bco > max_lag) ? std::max(hl.last_bco, m_max_bco - max_lag) : hl.last_bco;
 }
 
-// all strobes up to this BCO are complete on all half-ladders
 uint64_t InttStrobeRepairRaw::complete_bco() const
 {
   uint64_t bco = std::numeric_limits<uint64_t>::max();
@@ -264,7 +253,7 @@ uint64_t InttStrobeRepairRaw::complete_bco() const
   return bco;
 }
 
-// ---------------------------------------------------------------- step 1
+// step 1
 
 void InttStrobeRepairRaw::step1_ready_strobes(HalfLadder &hl, const bool end_of_data)
 {
@@ -285,13 +274,12 @@ void InttStrobeRepairRaw::step1_ready_strobes(HalfLadder &hl, const bool end_of_
     const std::vector<uint32_t> next_words = two_words_after(hl.strobes, i, last_bco);
     if (next_words.size() < 2 && reached_bco(hl) <= last_bco && !end_of_data)
     {
-      return;  // wait for more words
+      return;
     }
     step1(hl, i, next_words);
   }
 }
 
-// step 1 for strobes[index], which has hit words. next_words: up to 2 hit words after it.
 void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::vector<uint32_t> &next_words)
 {
   Strobe &strobe = hl.strobes[index];
@@ -310,7 +298,6 @@ void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::v
   update_state(hl, raw_words, next_words);
   const int state = hl.state.known() ? hl.state.state() : 0;
 
-  // the first word after a strobe change can repeat an old chip/channel part
   bool first_word_repeated = false;
   if (hl.have_last_word)
   {
@@ -342,13 +329,11 @@ void InttStrobeRepairRaw::step1(HalfLadder &hl, const size_t index, const std::v
     previous->complete = true;
   }
   strobe.step1_done = true;
-  // without a next word the next strobe with hit words starts anew
   strobe.complete = next_words.empty();
   hl.have_last_word = !next_words.empty();
   hl.last_word = raw_words.back();
 }
 
-// follow the state with the pairs whose first word is in this strobe
 void InttStrobeRepairRaw::update_state(HalfLadder &hl, const std::vector<uint32_t> &raw_words, const std::vector<uint32_t> &next_words)
 {
   std::vector<uint32_t> window;
@@ -369,7 +354,7 @@ void InttStrobeRepairRaw::update_state(HalfLadder &hl, const std::vector<uint32_
   }
 }
 
-// state +1: the timing part of each hit is in the word after it
+// state +1: timing part in the word after
 void InttStrobeRepairRaw::step1_late_timing(Strobe &strobe, const std::vector<uint32_t> &next_words)
 {
   const std::vector<uint32_t> &raw_words = strobe.raw_words;
@@ -387,8 +372,7 @@ void InttStrobeRepairRaw::step1_late_timing(Strobe &strobe, const std::vector<ui
   }
 }
 
-// state -1: the timing part of each hit is in the word before it. The hit of the first word belongs to the
-// previous strobe with hit words.
+// state -1: timing part in the word before
 void InttStrobeRepairRaw::step1_early_timing(HalfLadder &hl, Strobe &strobe, Strobe *previous, const bool first_word_repeated)
 {
   const std::vector<uint32_t> &raw_words = strobe.raw_words;
@@ -414,9 +398,8 @@ void InttStrobeRepairRaw::step1_early_timing(HalfLadder &hl, Strobe &strobe, Str
   }
 }
 
-// ---------------------------------------------------------------- step 2
+// step 2
 
-// step 2 for the strobes with this BCO on all half-ladders
 void InttStrobeRepairRaw::step2(const uint64_t bco)
 {
   std::array<Strobe *, NFEE> strobes{};
@@ -472,13 +455,12 @@ void InttStrobeRepairRaw::step2(const uint64_t bco)
   }
 }
 
-// move the words of a strobe that belong to the strobe before
 void InttStrobeRepairRaw::move_words(HalfLadder &hl, Strobe &strobe, const inttrepair::Context &context)
 {
   const uint64_t bco = strobe.bco;
   if (hl.stay_bco + STROBE != bco)
   {
-    hl.stay_words.clear();  // the last strobe with hit words is not the strobe before
+    hl.stay_words.clear();
   }
   const std::vector<inttrepair::Moved> moves = inttrepair::step2(hl.stay_words, strobe.words, context, strobe.hot);
 
@@ -513,7 +495,7 @@ void InttStrobeRepairRaw::move_words(HalfLadder &hl, Strobe &strobe, const inttr
     previous->hot.insert(previous->hot.end(), moved.hot.begin(), moved.hot.end());
     return;
   }
-  // the half-ladder did not send the strobe before: make it
+  // make the strobe before
   moved.bco = bco - STROBE;
   moved.event_counter = strobe.event_counter;
   moved.step1_done = true;
@@ -522,7 +504,7 @@ void InttStrobeRepairRaw::move_words(HalfLadder &hl, Strobe &strobe, const inttr
   hl.strobes.insert(position, std::move(moved));
 }
 
-// ---------------------------------------------------------------- step 3 and release
+// step 3 and release
 
 void InttStrobeRepairRaw::step3(HalfLadder &hl, Strobe &strobe)
 {
@@ -562,7 +544,6 @@ void InttStrobeRepairRaw::step3(HalfLadder &hl, Strobe &strobe)
   strobe.words = std::move(others);
 }
 
-// step 3 and output of the strobes that step 2 cannot change any more
 void InttStrobeRepairRaw::release(HalfLadder &hl, std::vector<unsigned int> &out)
 {
   out.insert(out.end(), hl.bad_strobes.begin(), hl.bad_strobes.end());
