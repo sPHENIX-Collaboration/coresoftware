@@ -90,7 +90,6 @@ namespace
   }
 }  // namespace
 
-/// KFParticle constructor
 KFParticle_eventReconstruction::KFParticle_eventReconstruction(const KFParticle_Config &config)
   : KFParticle_candidateSelection(config)
   , m_config(config)
@@ -230,8 +229,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     requiredChargeMassSum += m_config.daughterCharges[i] * KFParticle_util::getParticleMass(m_config.daughterNames[i]);
   }
 
-  // PDG codes of the mother's decay products, one row per distinct assignment of its own tracks. Built the first time
-  // a pairing of intermediates gets that far (the permutations grow factorially with the mother's own tracks), then reused
   auto makeUniqueCombinations = [&]()
   {
     std::vector<std::vector<int>> uniqueCombinations;
@@ -261,7 +258,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
   };
   std::vector<std::vector<int>> uniqueCombinations;  // never empty once built
 
-  // Next combination of one index per list, counting like an odometer (last index fastest); false after the last one
   auto nextCombination = [](std::vector<unsigned int> &indices, const std::vector<std::vector<KFParticle>> &lists)
   {
     for (std::size_t i = indices.size(); i-- > 0;)
@@ -275,12 +271,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     return false;
   };
 
-  // Checks the charge and the particle species given to the final-state tracks against the decay descriptor. 'assigned'
-  // holds (charge, |PDG ID|) for each final-state track, ordered as the daughters of the descriptor: the tracks of each
-  // intermediate state in turn, then the tracks coming straight from the mother. Within one parent the tracks can be in
-  // any order, as the PID permutations are tried per track. Either every charge is as in the descriptor or, if the
-  // charge conjugate is requested, every charge is flipped. Mixing the two (e.g. Lambda0 -> p- pi+ in
-  // Xi- -> Lambda0 pi-) is rejected.
   auto finalStateMatchesDecay = [this](const std::vector<std::pair<int, int>> &assigned)
   {
     if (assigned.size() != m_config.daughterNames.size() || m_config.daughterCharges.size() != m_config.daughterNames.size())
@@ -327,7 +317,6 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
     return matchesDescriptor || matchesConjugate;
   };
 
-  // Every combination of one candidate per intermediate (each list is non-empty, see above), the last intermediate fastest
   std::vector<unsigned int> matchIterators(m_config.numIntermediateStates, 0);
   do
   {
@@ -389,49 +378,71 @@ void KFParticle_eventReconstruction::buildChain(std::vector<KFParticle> &selecte
       {
         uniqueCombinations = makeUniqueCombinations();
       }
+      // With no PV constraint every vertex gives the same candidate, and selecting by mass error the first vertex that passes the
+      // constraint gives the same mass error as any later one (and wins the tie), so one vertex is enough in both cases
+      const bool oneVertexIsEnough = !m_config.constrainToPrimaryVertex || m_config.selectMotherByMassError;
+
       for (auto &uniqueCombination : uniqueCombinations)
       {
+        if (primaryVerticesAdv.empty())
+        {
+          continue;  // no vertex, no candidate
+        }
+
+        // The mother does not depend on the vertex, so it is built once and then tested against each vertex
+        auto [candidate, isGood] = buildMother(motherDecayProducts.data(), uniqueCombination.data(),
+                                               false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, requiredChargeMassSum, topNode);
+
+        if (isGood)
+        {
+          // The charge and species of every final-state track must match the decay descriptor. The mother
+          // check only sees the intermediate states (e.g. a neutral Lambda0), so on its own it cannot tell
+          // Xi- -> Lambda0 (p+ pi-) pi- from Xi- -> Lambda0 (p- pi+) pi-
+          std::vector<std::pair<int, int>> assigned;  // (charge, |PDG ID|) of each final-state track
+          assigned.reserve(m_config.numTracks);
+          for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
+          {
+            assigned.emplace_back((int) finalTracks[k].GetQ(), std::abs(finalTracks[k].GetPDG()));
+          }
+          for (int k = 0; k < num_remaining_tracks; ++k)
+          {
+            const int slot = m_config.numIntermediateStates + k;
+            assigned.emplace_back((int) motherDecayProducts[slot].GetQ(), std::abs(uniqueCombination[slot]));
+          }
+          isGood = finalStateMatchesDecay(assigned);
+        }
+
+        if (!isGood)
+        {
+          continue;
+        }
+
         for (const auto &i_pv : primaryVerticesAdv)
         {
-          auto [candidate, isGood] = getCombination(motherDecayProducts.data(), uniqueCombination.data(), i_pv,
-                                                    false, 0, num_mother_decay_products, m_config.constrainIntermediateMasses, requiredChargeMassSum, topNode);
-
-          if (isGood)
+          if (!passesVertexConstraint(candidate, motherDecayProducts.data(), num_mother_decay_products, i_pv, false))
           {
-            // The charge and species of every final-state track must match the decay descriptor. The mother
-            // check only sees the intermediate states (e.g. a neutral Lambda0), so on its own it cannot tell
-            // Xi- -> Lambda0 (p+ pi-) pi- from Xi- -> Lambda0 (p- pi+) pi-
-            std::vector<std::pair<int, int>> assigned;  // (charge, |PDG ID|) of each final-state track
-            assigned.reserve(m_config.numTracks);
-            for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
-            {
-              assigned.emplace_back((int) finalTracks[k].GetQ(), std::abs(finalTracks[k].GetPDG()));
-            }
-            for (int k = 0; k < num_remaining_tracks; ++k)
-            {
-              const int slot = m_config.numIntermediateStates + k;
-              assigned.emplace_back((int) motherDecayProducts[slot].GetQ(), std::abs(uniqueCombination[slot]));
-            }
-            isGood = finalStateMatchesDecay(assigned);
+            continue;
           }
 
-          if (isGood)
+          goodCandidates.push_back(candidate);
+          goodVertex.push_back(i_pv);  // one per candidate, as selectBestCombination indexes it alongside goodCandidates
+          for (int k = 0; k < m_config.numIntermediateStates; ++k)
           {
-            goodCandidates.push_back(candidate);
-            goodVertex.push_back(i_pv);  // one per candidate, as selectBestCombination indexes it alongside goodCandidates
-            for (int k = 0; k < m_config.numIntermediateStates; ++k)
-            {
-              goodIntermediates[k].push_back(motherDecayProducts[k]);
-            }
-            for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
-            {
-              goodDaughters[k].push_back(finalTracks[k]);
-            }
-            for (int k = 0; k < num_remaining_tracks; ++k)
-            {  // Need to deal with track mass and PID assignment for extra tracks
-              int trackArrayID = k + m_config.numIntermediateStates;
-              goodDaughters[k + num_tracks_used_by_intermediates].push_back(withAssignedPID(motherDecayProducts[trackArrayID], uniqueCombination[trackArrayID]));
-            }
+            goodIntermediates[k].push_back(motherDecayProducts[k]);
+          }
+          for (int k = 0; k < num_tracks_used_by_intermediates; ++k)
+          {
+            goodDaughters[k].push_back(finalTracks[k]);
+          }
+          for (int k = 0; k < num_remaining_tracks; ++k)
+          {  // Need to deal with track mass and PID assignment for extra tracks
+            int trackArrayID = k + m_config.numIntermediateStates;
+            goodDaughters[k + num_tracks_used_by_intermediates].push_back(withAssignedPID(motherDecayProducts[trackArrayID], uniqueCombination[trackArrayID]));
+          }
+
+          if (oneVertexIsEnough)
+          {
+            break;
           }
         }
       }
@@ -504,36 +515,60 @@ void KFParticle_eventReconstruction::getCandidateDecay(std::vector<KFParticle> &
       daughterTracks[i_track] = daughterParticlesCand[i_comb[i_track]];
     }  // Build array of the good tracks in that combination
 
+    // With no PV constraint every vertex gives the same candidate, and selecting by mass error the first vertex that passes the
+    // constraint gives the same mass error as any later one (and wins the tie), so one vertex is enough in both cases
+    const bool oneVertexIsEnough = !fixToPV || m_config.selectMotherByMassError;
+
     for (auto &uniqueCombination : uniqueCombinations)  // Loop over unique track PID assignments
     {
+      if (primaryVerticesCand.empty())
+      {
+        continue;  // no vertex, no candidate
+      }
+
+      int *PDGIDofFirstParticleInCombination = uniqueCombination.data();
+
+      // The mother does not depend on the vertex, so it is built once and then tested against each vertex
+      auto [candidate, isGood] = buildMother(daughterTracks.data(), PDGIDofFirstParticleInCombination,
+                                             isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, topNode);
+
+      if (isIntermediate && isGood)
+      {
+        float min_PV_dca = 0;
+        float min_PV_dca_stddev = 0;
+        float min_PV_dca_xy = 0;
+        float min_PV_dca_stddev_xy = 0;
+        calcMinPV_DCA(candidate, primaryVerticesCand, min_PV_dca, min_PV_dca_stddev);
+        calcMinPV_DCA(candidate, primaryVerticesCand, min_PV_dca_xy, min_PV_dca_stddev_xy, false);
+        const int n = intermediateNumber;
+        isGood = KFParticle_util::isInRange(m_config.intermediateMinPVDCA[n], min_PV_dca, m_config.intermediateMaxPVDCA[n]) &&
+                 KFParticle_util::isInRange(m_config.intermediateMinPVDCAStdDev[n], min_PV_dca_stddev, m_config.intermediateMaxPVDCAStdDev[n]) &&
+                 KFParticle_util::isInRange(m_config.intermediateMinPVDCAXY[n], min_PV_dca_xy, m_config.intermediateMaxPVDCAXY[n]) &&
+                 KFParticle_util::isInRange(m_config.intermediateMinPVDCAStdDevXY[n], min_PV_dca_stddev_xy, m_config.intermediateMaxPVDCAStdDevXY[n]);
+      }
+
+      if (!isGood)
+      {
+        continue;
+      }
+
       for (const auto &pv : primaryVerticesCand)  // Loop over all PVs in the event
       {
-        int *PDGIDofFirstParticleInCombination = uniqueCombination.data();
-        auto [candidate, isGood] = getCombination(daughterTracks.data(), PDGIDofFirstParticleInCombination, pv,
-                                                  isIntermediate, intermediateNumber, nTracks, constrainMass, requiredChargeMassSum, topNode);
-        if (isIntermediate && isGood)
+        if (!passesVertexConstraint(candidate, daughterTracks.data(), nTracks, pv, isIntermediate))
         {
-          float min_PV_dca = 0;
-          float min_PV_dca_stddev = 0;
-          float min_PV_dca_xy = 0;
-          float min_PV_dca_stddev_xy = 0;
-          calcMinPV_DCA(candidate, primaryVerticesCand, min_PV_dca, min_PV_dca_stddev);
-          calcMinPV_DCA(candidate, primaryVerticesCand, min_PV_dca_xy, min_PV_dca_stddev_xy, false);
-          const int n = intermediateNumber;
-          isGood = KFParticle_util::isInRange(m_config.intermediateMinPVDCA[n], min_PV_dca, m_config.intermediateMaxPVDCA[n]) &&
-                   KFParticle_util::isInRange(m_config.intermediateMinPVDCAStdDev[n], min_PV_dca_stddev, m_config.intermediateMaxPVDCAStdDev[n]) &&
-                   KFParticle_util::isInRange(m_config.intermediateMinPVDCAXY[n], min_PV_dca_xy, m_config.intermediateMaxPVDCAXY[n]) &&
-                   KFParticle_util::isInRange(m_config.intermediateMinPVDCAStdDevXY[n], min_PV_dca_stddev_xy, m_config.intermediateMaxPVDCAStdDevXY[n]);
+          continue;
         }
 
-        if (isGood)
+        goodCandidates.push_back(candidate);
+        goodVertex.push_back(pv);
+        for (int i = 0; i < nTracks; ++i)
         {
-          goodCandidates.push_back(candidate);
-          goodVertex.push_back(pv);
-          for (int i = 0; i < nTracks; ++i)
-          {
-            goodDaughters[i].push_back(withAssignedPID(daughterTracks[i], PDGIDofFirstParticleInCombination[i]));
-          }
+          goodDaughters[i].push_back(withAssignedPID(daughterTracks[i], PDGIDofFirstParticleInCombination[i]));
+        }
+
+        if (oneVertexIsEnough)
+        {
+          break;
         }
       }
     }

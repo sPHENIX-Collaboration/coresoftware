@@ -42,25 +42,16 @@ class PHCompositeNode;
 class SvtxTrack;
 class SvtxTrackMap;
 
-/**
- * Track, vertex and candidate building blocks for KFParticle_eventReconstruction, which is the only class that
- * derives from this one (KFParticle_sPHENIX inherits it through KFParticle_eventReconstruction).
- *
- *   protected: what the derived classes call
- *   private:   helpers used only inside this class
- */
 class KFParticle_candidateSelection
 {
  public:
-  /// Used by KFParticle_sPHENIX. The config is owned there and is not yet constructed when this runs:
-  /// store the reference only, never read through it here.
   explicit KFParticle_candidateSelection(const KFParticle_Config &config);
   KFParticle_candidateSelection(const KFParticle_Config &&) = delete;  // the config must outlive this object, so no temporary
 
   virtual ~KFParticle_candidateSelection() = default;
 
  protected:
-  /// The DST nodes the reconstruction reads, fetched each event by createDecay. InitRun checks them, so the pointers are not checked again.
+  // The DST nodes the reconstruction reads, fetched each event by createDecay. InitRun checks them, so the pointers are not checked again.
   struct EventNodes
   {
     const SvtxTrackMap *trackMap{nullptr};
@@ -70,14 +61,12 @@ class KFParticle_candidateSelection
   };
   EventNodes eventNodes(PHCompositeNode *topNode) const;
 
-  /// Starts a new event: keeps its nodes and forgets the intermediates of the previous event
   void startEvent(const EventNodes &nodes);
 
   std::vector<KFParticle> makeAllDaughterParticles(const SvtxTrackMap *trackMap) const;
 
   void calcMinPV_DCA(const KFParticle &track, const std::vector<KFParticle> &primaryVertices, float &minimumPV_DCA, float &minimumPV_DCA_stddev, bool do3D = true) const;
 
-  /// Every set of nTracks tracks that passes the two-prong selection and then each N-prong step up to nTracks
   std::vector<std::vector<int>> findAllProngs(const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int nTracks, const std::vector<KFParticle> &primaryVertices) const;
 
   std::vector<std::vector<int>> appendTracksToIntermediates(KFParticle intermediateResonances[], const std::vector<KFParticle> &daughterParticles, const std::vector<int> &goodTrackIndex, int num_remaining_tracks, const std::vector<KFParticle> &primaryVertices) const;
@@ -85,7 +74,10 @@ class KFParticle_candidateSelection
   std::tuple<KFParticle, bool> getCombination(KFParticle vDaughters[], int daughterOrder[], const KFParticle &vertex,
                                               bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode);
 
-  /// Loads the dE/dx bands for the PID cut; false if the file can't be opened or a band is missing
+  std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode);
+
+  bool passesVertexConstraint(const KFParticle &candidate, KFParticle vDaughters[], int nTracks, const KFParticle &vertex, bool isIntermediate) const;
+
   bool init_dEdx_fits();
 
  private:
@@ -102,27 +94,32 @@ class KFParticle_candidateSelection
                                             const std::vector<std::vector<int>> &goodTracksThatMeet,
                                             int nRequiredTracks, unsigned int nProngs, const std::vector<KFParticle> &primaryVertices) const;
 
-  std::tuple<KFParticle, bool> buildMother(KFParticle vDaughters[], int daughterOrder[], bool isIntermediate, int intermediateNumber, int nTracks, bool constrainMass, float requiredChargeMassSum, PHCompositeNode *topNode);
-
   bool constrainToVertex(const KFParticle &particle, const KFParticle &vertex) const;
 
   double get_dEdx_fitValue(float momentum, int PID) const;
 
   bool checkTrackAndVertexMatch(KFParticle vDaughters[], int nTracks, const KFParticle &vertex) const;
 
+  struct VertexCrossing
+  {
+    bool valid{false};  // false: the vertex has no entry in the maps, so no track can match it
+    int crossing{0};
+  };
+  VertexCrossing findVertexCrossing(const KFParticle &vertex) const;
+
+  bool crossingsMatchVertex(const std::vector<int> &crossings, const KFParticle &vertex) const;
+
   std::vector<int> getParticleCrossings(const KFParticle &particle) const;
 
-  /// Vertex quality (chi2/nDoF) and radius selection, then isGoodTrack on every track; printout at verbosity >= 10
   bool passesSVselection(const KFVertex &vertex, const std::vector<KFParticle> &tracks, const std::string &label, const std::vector<KFParticle> &primaryVertices) const;
 
   const KFParticle_Config &m_config;
 
-  // The event being reconstructed, set by startEvent
   EventNodes m_nodes;
   std::map<int, std::vector<int>> m_intermediate_crossings;  // each accepted intermediate (ids -2, -3, ...): its daughters' crossings
   int m_next_intermediate_id{-2};
+  mutable std::map<std::tuple<int, float, float, float>, VertexCrossing> m_vertexCrossingCache;  // by (id, x, y, z) of the PV, emptied by startEvent
 
-  // dE/dx fit bands, loaded by init_dEdx_fits (usePID)
   TF1 *f_pion_plus{nullptr};
   TF1 *f_kaon_plus{nullptr};
   TF1 *f_proton_plus{nullptr};
@@ -131,6 +128,9 @@ class KFParticle_candidateSelection
   TF1 *f_proton_minus{nullptr};
 
   std::map<int, TF1 *> pidMap;
+  // commented out until dedxStabilizer is in coresoftware)
+  // std::map<int, std::pair<TF1 *, TF1 *>> gateMap;  // |PDG| -> (lower, upper)
+  // bool m_explicitGates = false;
 };
 
 #endif  // KFPARTICLESPHENIX_KFPARTICLECANDIDATESELECTION_H
