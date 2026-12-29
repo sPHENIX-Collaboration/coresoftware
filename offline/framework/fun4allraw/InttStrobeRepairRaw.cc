@@ -536,18 +536,20 @@ void InttStrobeRepairRaw::step3(HalfLadder &hl, Strobe &strobe)
     return;
   }
   std::vector<uint32_t> others;
-  for (const uint32_t word : strobe.words)
+  std::vector<char> others_hot;
+  for (size_t i = 0; i < strobe.words.size(); i++)
   {
-    if (inttrepair::fphx(word) != repeated.value())
+    if (inttrepair::fphx(strobe.words[i]) != repeated.value())
     {
-      others.push_back(word);
+      others.push_back(strobe.words[i]);
+      others_hot.push_back(strobe.hot[i]);
     }
   }
   for (size_t i = 0; i + 1 < others.size(); i++)
   {
-    if (inttrepair::neighbours(others[i], others[i + 1]))
+    if (inttrepair::neighbours(others[i], others[i + 1]) && !others_hot[i] && !others_hot[i + 1])
     {
-      repeated.add_pair(inttrepair::fphx(others[i]) == inttrepair::fphx(others[i + 1]));
+      repeated.add_pair(others[i], others[i + 1]);
     }
   }
   if (repeated.remove_all())
