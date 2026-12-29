@@ -194,6 +194,51 @@ namespace inttbitshift
     double m_rate{0};
   };
 
+  // shifted bits back to their word, for a list of words
+  enum HitFlag : unsigned char
+  {
+    HIT_OK = 0,
+    HIT_NO_PARTNER = 2,
+    HIT_LOST = 3
+  };
+
+  struct Hit
+  {
+    uint32_t w{0};
+    long strobe{0};
+    unsigned char flag{HIT_OK};
+  };
+
+  inline std::vector<Hit> fix_shift(const std::vector<uint32_t> &words, int state, const std::vector<char> &lost)
+  {
+    const long n = words.size();
+    std::vector<Hit> hits(n);
+    for (long j = 0; j < n; j++)
+    {
+      Hit &h = hits[j];
+      h.w = words[j];
+      h.strobe = j;
+      if (state == -1 && lost[j])
+      {
+        h.flag = HIT_LOST;
+      }
+      else if (state != 0)
+      {
+        const long k = j + state;
+        if (k < 0 || k >= n)
+        {
+          h.flag = HIT_NO_PARTNER;
+        }
+        else
+        {
+          h.w = (words[j] & MASK_C) | (words[k] & MASK_T);
+          h.strobe = std::min(j, k);
+        }
+      }
+    }
+    return hits;
+  }
+
   // hits written after the next strobe header
   constexpr int CARRY_DELTA = 40;
   constexpr double CHIP_LAT = 2.0;
