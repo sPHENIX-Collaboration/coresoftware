@@ -62,7 +62,7 @@ class PHActsSiliconSeeding : public SubsysReco
     searchInIntt();
     set_track_map_name("SiliconTrackSeedContainerIt1");
     iteration(2);
-    setStrobeRange(-1, 2);
+    setStrobeRange(-5, 5);
     checkTiming();
     strobeWindowLowSearch(-1);
     strobeWindowHighSearch(2);

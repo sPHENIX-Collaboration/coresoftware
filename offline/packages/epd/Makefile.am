@@ -19,6 +19,7 @@ libepd_io_la_LIBADD = \
 
 libepd_la_LIBADD = \
   libepd_io.la \
+  -lcalo_reco \
   -lcdbobjects \
   -lffamodules \
   -lfun4all \
