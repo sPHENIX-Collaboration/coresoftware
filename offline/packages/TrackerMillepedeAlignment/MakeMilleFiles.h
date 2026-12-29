@@ -144,10 +144,10 @@ class MakeMilleFiles : public SubsysReco
                                 ActsPropagator& propagator,
                                 const Acts::Vector3& vertex,
                                 float lclvtx_derivative[SvtxAlignmentState::NRES][SvtxAlignmentState::NLOC],
-                                Acts::BoundSquareMatrix* perigeeCov = nullptr);
+                                Acts::BoundMatrix* perigeeCov = nullptr);
   bool getLocalVtxDerivativesXYpsuedo(SvtxTrack* track,
                                       const SvtxVertex* vertex,
-                                      const Acts::BoundSquareMatrix& perigeeCov,
+                                      const Acts::BoundMatrix& perigeeCov,
                                       float localderpsuedo[SvtxAlignmentState::NLOC][SvtxAlignmentState::NLOC],
                                       float localmeaserrpsuedo[SvtxAlignmentState::NLOC]);
   std::pair<float,float> getRotatedVtxCovarianceDiagonalPerigee(SvtxTrack* track,

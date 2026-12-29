@@ -129,7 +129,7 @@ class PHCosmicsTrkFitter : public SubsysReco
                          ActsTrackFittingAlgorithm::TrackContainer& tracks,
                          const ActsTrackFittingAlgorithm::MeasurementContainer& measurements);
 
-  Acts::BoundSquareMatrix setDefaultCovariance() const;
+  Acts::BoundMatrix setDefaultCovariance() const;
   void printTrackSeed(const ActsTrackFittingAlgorithm::TrackParameters& seed) const;
   void makeBranches();
 

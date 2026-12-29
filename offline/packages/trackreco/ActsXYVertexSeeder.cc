@@ -1,7 +1,7 @@
 #include "ActsXYVertexSeeder.h"
 
 #include <Acts/Definitions/Algebra.hpp>
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/Vertexing/Vertex.hpp>
 #include <Acts/Vertexing/VertexingOptions.hpp>
 

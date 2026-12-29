@@ -4,12 +4,14 @@
 
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/MagneticField/BFieldMapUtils.hpp>
+#include <Acts/MagneticField/ConstantBField.hpp>
 #include <Acts/MagneticField/MagneticFieldProvider.hpp>
+#include <Acts/MagneticField/NullBField.hpp>
 #include <Acts/MagneticField/SolenoidBField.hpp>
 #include <Acts/Utilities/Logger.hpp>
 #include <Acts/MagneticField/TextMagneticFieldIo.hpp>
 #include <ActsPlugins/Root/RootMagneticFieldIo.hpp>
-#include <ActsExamples/MagneticField/ScalableBFieldService.hpp>
+#include <ActsExamples/MagneticField/ScalableBField.hpp>
 #include <ActsExamples/Utilities/Options.hpp>
 
 #include <filesystem>

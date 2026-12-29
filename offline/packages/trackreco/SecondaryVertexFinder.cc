@@ -727,7 +727,7 @@ void SecondaryVertexFinder::get_dca(SvtxTrack* track,
 
   pos -= vertex;
 
-  Acts::ActsSquareMatrix<3> posCov;
+  Acts::SquareMatrix<3> posCov;
   for (int i = 0; i < 3; ++i)
   {
     for (int j = 0; j < 3; ++j)
@@ -755,7 +755,7 @@ void SecondaryVertexFinder::get_dca(SvtxTrack* track,
   rot_T = rot.transpose();
 
   Acts::Vector3 pos_R = rot * pos;
-  Acts::ActsSquareMatrix<3> rotCov = rot * posCov * rot_T;
+  Acts::SquareMatrix<3> rotCov = rot * posCov * rot_T;
 
   dca3dxy = pos_R(0);
   dca3dz = pos_R(2);

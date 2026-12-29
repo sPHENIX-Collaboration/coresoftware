@@ -22,7 +22,7 @@
 #include <Acts/Propagator/Propagator.hpp>
 //#pragma GCC diagnostic pop
 
-#include <Acts/EventData/TrackParameters.hpp>
+#include <Acts/EventData/BoundTrackParameters.hpp>
 #include <Acts/Surfaces/CylinderSurface.hpp>
 #include <Acts/Utilities/Result.hpp>
 #include <ActsExamples/EventData/Trajectories.hpp>

@@ -9,11 +9,11 @@
 #include <Acts/Definitions/Algebra.hpp>
 #include <Acts/Definitions/Units.hpp>
 #include <Acts/Geometry/GeometryIdentifier.hpp>
-#include <Acts/Seeding2/BroadTripletSeedFilter.hpp>
-#include <Acts/Seeding2/CylindricalSpacePointGrid2.hpp>
-#include <Acts/Seeding2/DoubletSeedFinder.hpp>
-#include <Acts/Seeding2/TripletSeedFinder.hpp>
-#include <Acts/Seeding2/TripletSeeder.hpp>
+#include <Acts/Seeding/BroadTripletSeedFilter.hpp>
+#include <Acts/Seeding/CylindricalSpacePointGrid.hpp>
+#include <Acts/Seeding/DoubletSeedFinder.hpp>
+#include <Acts/Seeding/TripletSeedFinder.hpp>
+#include <Acts/Seeding/TripletSeeder.hpp>
 
 #include <trackbase/SpacePoint.h>
 
@@ -227,7 +227,7 @@ class PHActsSiliconSeeding : public SubsysReco
   int m_lowStrobeIndex = 0;
   int m_highStrobeIndex = 1;
   /// Configuration classes for Acts seeding
-  Acts::CylindricalSpacePointGrid2::Config m_gridCfg;
+  Acts::CylindricalSpacePointGrid::Config m_gridCfg;
   Acts::DoubletSeedFinder::Config m_bottomDoubletCfg;
   Acts::DoubletSeedFinder::Config m_topDoubletCfg;
   Acts::TripletSeedFinder::Config m_tripletCfg;

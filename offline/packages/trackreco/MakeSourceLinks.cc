@@ -237,13 +237,13 @@ SourceLinkVec MakeSourceLinks::getSourceLinks(
 
     Surface surf = tGeometry->maps().getSurface(cluskey, cluster);
 
-    Acts::ActsVector<2> loc;
+    Acts::Vector<2> loc;
     loc[Acts::eBoundLoc0] = localPos(0) * Acts::UnitConstants::cm;  // mm
     loc[Acts::eBoundLoc1] = localPos(1) * Acts::UnitConstants::cm;
 
     std::array<Acts::BoundIndices, 2> indices =
         {Acts::BoundIndices::eBoundLoc0, Acts::BoundIndices::eBoundLoc1};
-    Acts::ActsSquareMatrix<2> cov = Acts::ActsSquareMatrix<2>::Zero();
+    Acts::SquareMatrix<2> cov = Acts::SquareMatrix<2>::Zero();
 
     // get errors
     Acts::Vector3 global = tGeometry->getGlobalPosition(cluskey, cluster);
@@ -518,13 +518,13 @@ SourceLinkVec MakeSourceLinks::getSourceLinksClusterMover(
       std::cout << "MakeSourceLinks::getSourceLinksClusterMover - global from new local: " << Acts::Vector3(globalNew / Acts::UnitConstants::cm) << std::endl;
     }
 
-    Acts::ActsVector<2> loc;
+    Acts::Vector<2> loc;
     loc[Acts::eBoundLoc0] = localPos(0) * Acts::UnitConstants::cm;
     loc[Acts::eBoundLoc1] = localPos(1) * Acts::UnitConstants::cm;
     std::array<Acts::BoundIndices, 2> indices =
         {Acts::BoundIndices::eBoundLoc0, Acts::BoundIndices::eBoundLoc1};
 
-    Acts::ActsSquareMatrix<2> cov = Acts::ActsSquareMatrix<2>::Zero();
+    Acts::SquareMatrix<2> cov = Acts::SquareMatrix<2>::Zero();
     double clusRadius = sqrt(global[0] * global[0] + global[1] * global[1]);
     auto para_errors = ClusterErrorPara::get_clusterv5_modified_error(cluster, clusRadius, cluskey);
 

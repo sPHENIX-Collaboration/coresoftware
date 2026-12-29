@@ -309,9 +309,9 @@ ActsAlignmentStates::makeLocalDerivativesPsuedo(const auto& state, SvtxAlignment
 {
   SvtxAlignmentState::LocalMatrixPsuedo localderpsuedo = SvtxAlignmentState::LocalMatrixPsuedo::Zero();
   localmeaserrpsuedo.setZero();
-  Acts::ActsDynamicMatrix updatedCovariance{SvtxAlignmentState::NLOC,
+  Acts::DynamicMatrix updatedCovariance{SvtxAlignmentState::NLOC,
                                         SvtxAlignmentState::NLOC};
-  Acts::ActsDynamicMatrix updatedProjection{SvtxAlignmentState::NRES,
+  Acts::DynamicMatrix updatedProjection{SvtxAlignmentState::NRES,
                                         SvtxAlignmentState::NLOC};
 
   const auto H = state.projectorSubspaceHelper().fullProjector().topLeftCorner(
@@ -326,25 +326,25 @@ ActsAlignmentStates::makeLocalDerivativesPsuedo(const auto& state, SvtxAlignment
     }
   }
 
-  const Acts::ActsDynamicMatrix weightMatMeasurements =
+  const Acts::DynamicMatrix weightMatMeasurements =
       updatedProjection.transpose() * state.effectiveCalibratedCovariance().inverse() *
       updatedProjection;
 
-  const Acts::ActsDynamicMatrix regularisedCov =
+  const Acts::DynamicMatrix regularisedCov =
       regulariseCovariance(updatedCovariance, -1, -1, 1.e-9);
 
-  const Acts::ActsDynamicMatrix correlationTerm =
+  const Acts::DynamicMatrix correlationTerm =
       getInverseComplement(regularisedCov, weightMatMeasurements);
 
   
-  Eigen::SelfAdjointEigenSolver<Acts::ActsDynamicMatrix> eigenSolver(
+  Eigen::SelfAdjointEigenSolver<Acts::DynamicMatrix> eigenSolver(
       correlationTerm);
   if (eigenSolver.info() != Eigen::Success) {
     std::cout << " FAILED to find decompose correlation term" << std::endl;
     return localderpsuedo;
   }
-  const Acts::ActsDynamicVector& eigenVals = eigenSolver.eigenvalues();
-  const Acts::ActsDynamicMatrix& eigenVecs = eigenSolver.eigenvectors();
+  const Acts::DynamicVector& eigenVals = eigenSolver.eigenvalues();
+  const Acts::DynamicMatrix& eigenVecs = eigenSolver.eigenvectors();
 
   /// convert each EV to a pseudo-measurement. Row iMeas is the local
   /// derivative of pseudo-measurement iMeas (its eigenvector), as read
@@ -398,22 +398,22 @@ std::pair<Acts::Vector3, Acts::Vector3> ActsAlignmentStates::get_projectionXY(co
   return std::make_pair(projx, projy);
 }
 
-Acts::ActsDynamicMatrix ActsAlignmentStates::regulariseCovariance(const Acts::ActsDynamicMatrix& inputCov,
+Acts::DynamicMatrix ActsAlignmentStates::regulariseCovariance(const Acts::DynamicMatrix& inputCov,
                                                  double conditionCutOff,
                                                  double removeHugeLeading,
                                                  double stabilisationDiag)
 {
-  Acts::ActsDynamicMatrix out =
-      Acts::ActsDynamicMatrix::Zero(inputCov.rows(), inputCov.cols());
+  Acts::DynamicMatrix out =
+      Acts::DynamicMatrix::Zero(inputCov.rows(), inputCov.cols());
 
   /// optionally add a tiny diagonal matrix for additional stabilisation
-  Acts::ActsDynamicMatrix regularisation =
-      Acts::ActsDynamicMatrix::Zero(inputCov.rows(), inputCov.cols());
+  Acts::DynamicMatrix regularisation =
+      Acts::DynamicMatrix::Zero(inputCov.rows(), inputCov.cols());
   if (stabilisationDiag > 0) {
-    regularisation = stabilisationDiag * Acts::ActsDynamicMatrix::Identity(
+    regularisation = stabilisationDiag * Acts::DynamicMatrix::Identity(
                                              inputCov.rows(), inputCov.cols());
   }
-  auto eigensolver = Eigen::SelfAdjointEigenSolver<Acts::ActsDynamicMatrix>(
+  auto eigensolver = Eigen::SelfAdjointEigenSolver<Acts::DynamicMatrix>(
       inputCov + regularisation);
 
   if (eigensolver.info() != Eigen::Success) {
@@ -446,15 +446,15 @@ Acts::ActsDynamicMatrix ActsAlignmentStates::regulariseCovariance(const Acts::Ac
   return out;
 }
 
-Acts::ActsDynamicMatrix ActsAlignmentStates::getInverseComplement(const Acts::ActsDynamicMatrix& target,
-                                           const Acts::ActsDynamicMatrix& existing_sol)
+Acts::DynamicMatrix ActsAlignmentStates::getInverseComplement(const Acts::DynamicMatrix& target,
+                                           const Acts::DynamicMatrix& existing_sol)
 {
-  Acts::ActsDynamicMatrix Rhs =
-      Acts::ActsDynamicMatrix::Identity(target.rows(), target.cols()) -
+  Acts::DynamicMatrix Rhs =
+      Acts::DynamicMatrix::Identity(target.rows(), target.cols()) -
       target * existing_sol;
   // call decomposition from Eigen (prefer over llt for semi-def. matrices)
   auto LDLT = target.ldlt();
-  Acts::ActsDynamicMatrix solution = LDLT.solve(Rhs);
+  Acts::DynamicMatrix solution = LDLT.solve(Rhs);
   // finally, symmetrise to correct for floating point effects
   solution = 0.5 * (solution + solution.transpose());
   return solution;

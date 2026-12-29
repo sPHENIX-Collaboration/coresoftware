@@ -103,7 +103,7 @@ ActsPropagator::makeTrackParams(SvtxTrackState* state,
                                             10 * Acts::UnitConstants::ns);
 
   ActsTransformations transformer;
-  Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(state, trackCharge);
+  Acts::BoundMatrix cov = transformer.rotateSvtxTrackCovToActs(state, trackCharge);
 
   return ActsTrackFittingAlgorithm::TrackParameters::create(
       m_geometry->geometry().getGeoContext(),
@@ -143,7 +143,7 @@ ActsPropagator::makeTrackParams(SvtxTrack* track,
 
   ActsTransformations transformer;
 
-  Acts::BoundSquareMatrix cov = transformer.rotateSvtxTrackCovToActs(track);
+  Acts::BoundMatrix cov = transformer.rotateSvtxTrackCovToActs(track);
 
   return ActsTrackFittingAlgorithm::TrackParameters::create(
       m_geometry->geometry().getGeoContext(), perigee,
@@ -210,7 +210,7 @@ ActsPropagator::propagateTrack(const Acts::BoundTrackParameters& params, const S
 
   auto intersect = surface.get()->intersect(m_geometry->geometry().getGeoContext(), params.position(m_geometry->geometry().getGeoContext()), params.momentum(), Acts::BoundaryTolerance::None(), 0.1 * Acts::UnitConstants::mm).closest();
   options.direction = Acts::Direction::fromScalarZeroAsPositive(intersect.pathLength());
-  auto result = propagator.template propagate<Acts::BoundTrackParameters, SphenixPropagator::Options<>, Acts::ForcedSurfaceReached, Acts::PathLimitReached>(params, *surface, options);
+  auto result = propagator.template propagate<SphenixPropagator::Options<>, Acts::ForcedSurfaceReached, Acts::PathLimitReached>(params, *surface, options);
   if (result.ok())
   {
     auto finalparams = *result.value().endParameters; // NOLINT(bugprone-unchecked-optional-access)

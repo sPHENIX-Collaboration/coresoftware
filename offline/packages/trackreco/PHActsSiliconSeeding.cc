@@ -41,8 +41,8 @@
 #include <TSystem.h>
 
 #include <Acts/Definitions/Direction.hpp>
-#include <Acts/EventData/SeedContainer2.hpp>
-#include <Acts/EventData/SpacePointContainer2.hpp>
+#include <Acts/EventData/SeedContainer.hpp>
+#include <Acts/EventData/SpacePointContainer.hpp>
 #include <Acts/EventData/Types.hpp>
 
 #include <algorithm>
@@ -268,7 +268,7 @@ void PHActsSiliconSeeding::runSeeder()
     /// already relative to the beam spot (see makeSpacePoint)
     std::vector<std::array<float, 4>> spCoords;  // x, y, z, r
     spCoords.reserve(spVec.size());
-    Acts::CylindricalSpacePointGrid2 grid(m_gridCfg);
+    Acts::CylindricalSpacePointGrid grid(m_gridCfg);
     for (std::size_t i = 0; i < spVec.size(); ++i)
     {
       const auto *sp = spVec[i];
@@ -277,31 +277,31 @@ void PHActsSiliconSeeding::runSeeder()
       const float z = static_cast<float>(sp->z());
       const float r = std::sqrt(x * x + y * y);
       spCoords.push_back({x, y, z, r});
-      grid.insert(static_cast<Acts::SpacePointIndex2>(i), std::atan2(y, x), z, r);
+      grid.insert(static_cast<Acts::SpacePointIndex>(i), std::atan2(y, x), z, r);
     }
 
     /// The doublet finders require the space points sorted in radius
     for (std::size_t i = 0; i < grid.numberOfBins(); ++i)
     {
-      std::ranges::sort(grid.at(i), {}, [&](const Acts::SpacePointIndex2 index)
+      std::ranges::sort(grid.at(i), {}, [&](const Acts::SpacePointIndex index)
                         { return spCoords[index][3]; });
     }
 
     /// Copy the space points into the Acts container in grid order so
     /// that each grid bin is a contiguous range. coreToSp maps the Acts
     /// space point index back to the sPHENIX space point
-    Acts::SpacePointContainer2 coreSpacePoints(
-        Acts::SpacePointColumns::XY | Acts::SpacePointColumns::ZR |
+    Acts::SpacePointContainer coreSpacePoints(
+        Acts::SpacePointColumns::PackedXY | Acts::SpacePointColumns::PackedZR |
         Acts::SpacePointColumns::VarianceZ | Acts::SpacePointColumns::VarianceR);
     coreSpacePoints.reserve(grid.numberOfSpacePoints());
     std::vector<const SpacePoint *> coreToSp;
     coreToSp.reserve(grid.numberOfSpacePoints());
-    std::vector<Acts::SpacePointIndexRange2> gridSpacePointRanges;
+    std::vector<Acts::SpacePointIndexRange> gridSpacePointRanges;
     gridSpacePointRanges.reserve(grid.numberOfBins());
     for (std::size_t i = 0; i < grid.numberOfBins(); ++i)
     {
-      const auto begin = static_cast<Acts::SpacePointIndex2>(coreSpacePoints.size());
-      for (const Acts::SpacePointIndex2 spIndex : grid.at(i))
+      const auto begin = static_cast<Acts::SpacePointIndex>(coreSpacePoints.size());
+      for (const Acts::SpacePointIndex spIndex : grid.at(i))
       {
         const auto &coords = spCoords[spIndex];
         auto newSp = coreSpacePoints.createSpacePoint();
@@ -311,7 +311,7 @@ void PHActsSiliconSeeding::runSeeder()
         newSp.varianceR() = static_cast<float>(spVec[spIndex]->varianceR());
         coreToSp.push_back(spVec[spIndex]);
       }
-      const auto end = static_cast<Acts::SpacePointIndex2>(coreSpacePoints.size());
+      const auto end = static_cast<Acts::SpacePointIndex>(coreSpacePoints.size());
       gridSpacePointRanges.emplace_back(begin, end);
     }
 
@@ -319,14 +319,14 @@ void PHActsSiliconSeeding::runSeeder()
 
     /// The filter state holds the best seed quality per space point,
     /// so it must persist across all groups of a strobe
-    Acts::SeedContainer2 actsSeeds;
+    Acts::SeedContainer actsSeeds;
     Acts::BroadTripletSeedFilter::State filterState;
     Acts::BroadTripletSeedFilter::Cache filterCache;
     Acts::BroadTripletSeedFilter seedFilter(m_seedFilterCfg, filterState, filterCache, Acts::getDummyLogger());
 
     const auto &constSpacePoints = std::as_const(coreSpacePoints);
-    std::vector<Acts::SpacePointContainer2::ConstRange> bottomSpRanges;
-    std::vector<Acts::SpacePointContainer2::ConstRange> topSpRanges;
+    std::vector<Acts::SpacePointContainer::ConstRange> bottomSpRanges;
+    std::vector<Acts::SpacePointContainer::ConstRange> topSpRanges;
     const std::pair<float, float> radiusRangeForMiddle{m_rMinMiddle, m_rMaxMiddle};
     for (const auto [bottom, middle, top] : grid.binnedGroup())
     {
@@ -1378,14 +1378,14 @@ SpacePointPtr PHActsSiliconSeeding::makeSpacePoint(const Surface &surf, const Tr
 
   Acts::RotationMatrix3 rotLocalToGlobal = surf->referenceFrame(m_tGeometry->geometry().getGeoContext(), globalPos, mom);
   auto scale = 2 / std::hypot(x, y);
-  Acts::ActsMatrix<2, 3> jacXyzToRhoZ = Acts::ActsMatrix<2, 3>::Zero();
+  Acts::Matrix<2, 3> jacXyzToRhoZ = Acts::Matrix<2, 3>::Zero();
   jacXyzToRhoZ(0, Acts::ePos0) = scale * x;
   jacXyzToRhoZ(0, Acts::ePos1) = scale * y;
   jacXyzToRhoZ(1, Acts::ePos2) = 1;
   // compute Jacobian from local coordinates to rho/z
-  Acts::ActsMatrix<2, 2> jac = jacXyzToRhoZ * rotLocalToGlobal.block<3, 2>(Acts::ePos0, Acts::ePos0);
+  Acts::Matrix<2, 2> jac = jacXyzToRhoZ * rotLocalToGlobal.block<3, 2>(Acts::ePos0, Acts::ePos0);
   // compute rho/z variance
-  Acts::ActsVector<2> var = (jac * localCov * jac.transpose()).diagonal();
+  Acts::Vector<2> var = (jac * localCov * jac.transpose()).diagonal();
 
   /*
    * From Acts v17 to v19 the scattering uncertainty value allowed was changed.
@@ -1491,8 +1491,8 @@ void PHActsSiliconSeeding::configureSPGrid()
   }
 
   // vector containing the map of z bins in the top and bottom layers
-  m_gridCfg.bottomBinFinder.emplace(nphineighbors, zBinNeighborsBottom, 0);
-  m_gridCfg.topBinFinder.emplace(nphineighbors, zBinNeighborsTop, 0);
+  m_gridCfg.bottomBinFinder = Acts::GridBinFinder<3ul>(nphineighbors, zBinNeighborsBottom, 0);
+  m_gridCfg.topBinFinder = Acts::GridBinFinder<3ul>(nphineighbors, zBinNeighborsTop, 0);
 }
 
 void PHActsSiliconSeeding::configureSeedFilter()
@@ -1804,7 +1804,7 @@ void PHActsSiliconSeeding::printSeedConfigs() const
             << "rMinMiddle = " << m_rMinMiddle << std::endl
             << "rMaxMiddle = " << m_rMaxMiddle << std::endl;
 
-  std::cout << " --------------- CylindricalSpacePointGrid2::Config ------------------ " << std::endl;
+  std::cout << " --------------- CylindricalSpacePointGrid::Config ------------------ " << std::endl;
 
   std::cout << "minpt = " << m_gridCfg.minPt << std::endl
             << "rMax = " << m_gridCfg.rMax << std::endl
