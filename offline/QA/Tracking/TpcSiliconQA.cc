@@ -39,6 +39,13 @@ int TpcSiliconQA::InitRun(PHCompositeNode* /*topNode*/)
 //____________________________________________________________________________..
 int TpcSiliconQA::process_event(PHCompositeNode* topNode)
 {
+  // optional prescale: the histograms are filled for one event out of m_prescale
+  if (m_prescale > 1 && m_event % m_prescale != 0)
+  {
+    m_event++;
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
   auto* hm = QAHistManagerDef::getHistoManager();
   assert(hm);
 
