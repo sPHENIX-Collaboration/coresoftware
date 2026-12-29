@@ -484,7 +484,8 @@ namespace inttrepair
   // most 22% (a noisy one), most of them 2-3%. Counted on the hit words before step 1, over about the
   // last 1000 strobes (weights fall by e for every 1000 strobes), from 50 strobes on.
   // While there is a repeated FPHX_BCO, the pairs of the hit words without it are counted, over about
-  // the last 1000 pairs. If less than 0.98 of them have the same FPHX_BCO, all hit words of the
+  // the last 1000 pairs, without the pairs with a busy channel. If less than 0.98 of them have the same
+  // FPHX_BCO or differ by 1 (two hits of one track can be one crossing apart), all hit words of the
   // half-ladder are removed. This is also done until 100 pairs are counted.
   // The share counts only the strobes in which the half-ladder has hit words, so that a repeated value
   // is also found on a half-ladder with few hits. This needs many filled bunches: with only a few,
@@ -521,8 +522,9 @@ namespace inttrepair
     }
 
     // one pair of hit words after steps 1 and 2, without the hit words at the repeated FPHX_BCO
-    void add_pair(bool same)
+    void add_pair(uint32_t a, uint32_t b)
     {
+      const bool same = std::abs(fphx(a) - fphx(b)) <= 1;
       m_npairs = m_npairs * PAIR_DECAY + 1;
       m_nsame = m_nsame * PAIR_DECAY + (same ? 1 : 0);
     }

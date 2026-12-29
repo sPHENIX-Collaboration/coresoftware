@@ -427,7 +427,8 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       // hits of the half-ladder in data order
       std::vector<unsigned int> order = streams[hl].idx;
       std::sort(order.begin(), order.end());
-      // pairs of each strobe not counted before, without the hits at the repeated FPHX_BCO
+      // pairs of each strobe not counted before, without the hits at the repeated FPHX_BCO; a pair with
+      // a busy channel is not counted
       std::map<uint64_t, std::vector<uint32_t>> bystrobe;
       for (const unsigned int i : order)
       {
@@ -446,9 +447,9 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
         m_pair_bco[hl] = bco;
         for (size_t j = 0; j + 1 < w.size(); j++)
         {
-          if (inttrepair::neighbours(w[j], w[j + 1]))
+          if (inttrepair::neighbours(w[j], w[j + 1]) && !m_hot[hl].hot(w[j]) && !m_hot[hl].hot(w[j + 1]))
           {
-            r.add_pair(inttrepair::fphx(w[j]) == inttrepair::fphx(w[j + 1]));
+            r.add_pair(w[j], w[j + 1]);
           }
         }
       }
