@@ -11,6 +11,13 @@
 #include <Eigen/Geometry>
 #include <Eigen/LU>
 
+#include <cmath>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <utility>
+#include <vector>
+
 namespace
 {
   /// square
@@ -160,10 +167,48 @@ Acts::Vector3 ActsGeometry::getGlobalPositionTpc(TrkrDefs::cluskey key, TrkrClus
   return glob;
 }
 
+std::shared_ptr<const ActsGeometry::TpcSurfCache> ActsGeometry::getTpcSurfaceCache() const
+{
+  auto cache = m_tpcSurfCache.get();
+  if (cache)
+  {
+    return cache;
+  }
+  // Built in full before it is published, so other threads see either no cache or a complete one.
+  auto fresh = std::make_shared<TpcSurfCache>();
+  for (const auto& [layer, surf_vec] : m_surfMaps.m_tpcSurfaceMap)
+  {
+    std::vector<TpcSurfInfo> layer_info(surf_vec.size());
+    for (unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
+    {
+      const Surface& this_surf = surf_vec[isurf];
+      layer_info[isurf].side = (this_surf->center(m_tGeometry.getGeoContext()).z() > 0.0) ? 1 : 0;
+      bool align_flag = alignmentTransformationContainer::use_alignment;
+      alignmentTransformationContainer::use_alignment = false;
+      auto surf_center_noalign = this_surf->center(m_tGeometry.getGeoContext());
+      alignmentTransformationContainer::use_alignment = align_flag;
+      Acts::Vector3 surf_center_envelope = transformTpcWorldToEnvelope(surf_center_noalign / 10.0) * 10.0;
+      layer_info[isurf].phi = atan2(surf_center_envelope[1], surf_center_envelope[0]);
+    }
+    fresh->emplace(layer, std::move(layer_info));
+  }
+  m_tpcSurfCache.set(fresh);
+  return fresh;
+}
+
 Surface ActsGeometry::get_tpc_surface_from_coords(
     TrkrDefs::hitsetkey hitsetkey,
     Acts::Vector3 cluster,
     TrkrDefs::subsurfkey& subsurfkey) const
+{
+  return get_tpc_surface_from_coords(hitsetkey, std::move(cluster), subsurfkey, NoSurfaceHint);
+}
+
+Surface ActsGeometry::get_tpc_surface_from_coords(
+    TrkrDefs::hitsetkey hitsetkey,
+    Acts::Vector3 cluster,
+    TrkrDefs::subsurfkey& subsurfkey,
+    unsigned int hint) const
 {
   // This method finds the subsurface for global cluster positions
 
@@ -191,20 +236,81 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
   // convert global to mm for consistency with surface centers
   cluster *= 10.0;
   
-  // Apparently, tilting the TPC leads to the surfaces not being sorted in phi in some layers
-  // just test all surfaces in each layer for now
+  // Tilting the TPC leads to the surfaces not being sorted in phi in some layers, so the index cannot be calculated.
+  // The side and the envelope phi of every surface center do not depend on the cluster and are cached.
+  auto cache = getTpcSurfaceCache();
+  auto cacheIter = cache->find(layer);
+  if(cacheIter == cache->end() || cacheIter->second.size() != surf_vec.size())
+    {
+      // the surface list was changed without a call of a setter
+      m_tpcSurfCache.set(nullptr);
+      cache = getTpcSurfaceCache();
+      cacheIter = cache->find(layer);
+      if(cacheIter == cache->end() || cacheIter->second.size() != surf_vec.size())
+	{
+	  std::cout << "Error: surface cache is inconsistent in ActsGeometry::get_tpc_surface_from_coords, hitsetkey = "
+		    << hitsetkey << std::endl;
+	  return nullptr;
+	}
+    }
+  const auto& info = cacheIter->second;
+
+  // With a hint, the surfaces of the requested side within 2.5 phi steps of the hinted surface are tested first (pass 0).
+  // Their result is accepted only if it is below half a phi step and the chosen surface lies within 1.5 steps of the hint,
+  // so that both of its phi neighbours were tested with their own alignment transforms and are farther from the cluster.
+  // A surface beyond those neighbours could only be closer if alignment rotated it by about one phi step relative to them.
+  // In all other cases all surfaces of the side are tested (pass 1).
+  // A caller without a hint gets one here: the surface of the requested side whose cached envelope phi is closest to
+  // the cluster phi. It only selects which surfaces are tested first. The acceptance test below is the same as for a
+  // hint from the caller, and all surfaces of the side are tested whenever it fails, so the result does not change.
+  if(!(hint < surf_vec.size() && info[hint].side == side))
+    {
+      const double cluster_phi = std::atan2(cluster[1], cluster[0]);
+      double best_dphi = 999.0;
+      for(unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
+	{
+	  if(info[isurf].side != side) { continue; }
+	  double d = cluster_phi - info[isurf].phi;
+	  if(d > M_PI) { d -= 2.0*M_PI; }
+	  if(d < -M_PI) { d += 2.0*M_PI; }
+	  if(std::abs(d) < best_dphi)
+	    {
+	      best_dphi = std::abs(d);
+	      hint = isurf;
+	    }
+	}
+    }
+  const bool have_hint = hint < surf_vec.size() && info[hint].side == side;
+
   double min_dphi = 999.0;
   unsigned int min_surf_index = 999;
+  for(int pass = (have_hint ? 0 : 1); pass < 2; ++pass)
+  {
+  if(pass == 1 && have_hint)
+    {
+      double dhint = 999.0;
+      if(min_surf_index < surf_vec.size())
+	{
+	  dhint = info[hint].phi - info[min_surf_index].phi;
+	  if(dhint > M_PI) { dhint -= 2.0*M_PI; }
+	  if(dhint < -M_PI) { dhint += 2.0*M_PI; }
+	}
+      if(min_dphi < 0.5*surfStepPhi && std::abs(dhint) < 1.5*surfStepPhi) { break; }
+      min_dphi = 999.0;
+      min_surf_index = 999;
+    }
   for(unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
     {
-      Surface this_surf = surf_vec[isurf];
+      if(info[isurf].side != side) { continue; }
+      if(pass == 0)
+	{
+	  double d = info[hint].phi - info[isurf].phi;
+	  if(d > M_PI) { d -= 2.0*M_PI; }
+	  if(d < -M_PI) { d += 2.0*M_PI; }
+	  if(std::abs(d) > 2.5*surfStepPhi) { continue; }
+	}
+      const Surface& this_surf = surf_vec[isurf];
 
-      // quick check to eliminate wrong side surfaces 
-      auto surf_center_test = this_surf->center(m_tGeometry.getGeoContext());
-      unsigned int surf_side = 0;
-      if(surf_center_test.z() > 0.0) { surf_side = 1; }
-      if(surf_side != side) { continue; }
-      
       // the cluster coordinates are in the sPHENIX frame, where the TPC is tilted and alignment
       // transforms are implemented. We must convert the cluster  to tpc envelope coordinates,
       // where we know where the fake surfaces are located.
@@ -215,7 +321,6 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
       bool align_flag = alignmentTransformationContainer::use_alignment;
       alignmentTransformationContainer::use_alignment = false;
       Acts::Vector3 cluster_noalign = this_surf->localToGlobalTransform(m_tGeometry.getGeoContext()) * (local);   
-      auto surf_center_noalign = this_surf->center(m_tGeometry.getGeoContext());
       if(align_flag)
 	{
 	  alignmentTransformationContainer::use_alignment = true;
@@ -223,10 +328,9 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
       
       // transform simulation geometry global to envelope coords
       Acts::Vector3 cluster_envelope = transformTpcWorldToEnvelope(cluster_noalign/10.0) * 10.0;  // transform needs cm
-      Acts::Vector3 surf_center_envelope = transformTpcWorldToEnvelope(surf_center_noalign/10.0) * 10.0;  
       
       double cluster_phi_envelope = atan2(cluster_envelope[1], cluster_envelope[0]);
-      double surf_phi_envelope = atan2(surf_center_envelope[1], surf_center_envelope[0]);
+      double surf_phi_envelope = info[isurf].phi;
       const double dphi = std::atan2(std::sin(cluster_phi_envelope - surf_phi_envelope), std::cos(cluster_phi_envelope - surf_phi_envelope));
       
       if(std::abs(dphi) < min_dphi)
@@ -235,6 +339,7 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
 	  min_surf_index = isurf;
 	}
     }
+  }
   
   surf_index = min_surf_index;
   subsurfkey = min_surf_index;
