@@ -191,7 +191,8 @@ TpcClusterMover::processTrack(
       {
 	TrkrDefs::subsurfkey check_subsurfkey = new_subsurfkey;
 	TrkrDefs::hitsetkey hkey = TrkrDefs::getHitSetKeyFromClusKey(cluskey);
-	auto check_surf = _tGeometry->get_tpc_surface_from_coords(hkey, global_new, check_subsurfkey, new_subsurfkey);
+	const unsigned int surface_hint = new_subsurfkey;
+	auto check_surf = _tGeometry->get_tpc_surface_from_coords(hkey, global_new, check_subsurfkey, surface_hint);
 	if(check_subsurfkey != new_subsurfkey)
 	  {
 	    std::cout << "Warning - subsurface key check is inconsistent: original sskey " << sskey

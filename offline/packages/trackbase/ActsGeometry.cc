@@ -260,6 +260,26 @@ Surface ActsGeometry::get_tpc_surface_from_coords(
   // so that both of its phi neighbours were tested with their own alignment transforms and are farther from the cluster.
   // A surface beyond those neighbours could only be closer if alignment rotated it by about one phi step relative to them.
   // In all other cases all surfaces of the side are tested (pass 1).
+  // A caller without a hint gets one here: the surface of the requested side whose cached envelope phi is closest to
+  // the cluster phi. It only selects which surfaces are tested first. The acceptance test below is the same as for a
+  // hint from the caller, and all surfaces of the side are tested whenever it fails, so the result does not change.
+  if(!(hint < surf_vec.size() && info[hint].side == side))
+    {
+      const double cluster_phi = std::atan2(cluster[1], cluster[0]);
+      double best_dphi = 999.0;
+      for(unsigned int isurf = 0; isurf < surf_vec.size(); ++isurf)
+	{
+	  if(info[isurf].side != side) { continue; }
+	  double d = cluster_phi - info[isurf].phi;
+	  if(d > M_PI) { d -= 2.0*M_PI; }
+	  if(d < -M_PI) { d += 2.0*M_PI; }
+	  if(std::abs(d) < best_dphi)
+	    {
+	      best_dphi = std::abs(d);
+	      hint = isurf;
+	    }
+	}
+    }
   const bool have_hint = hint < surf_vec.size() && info[hint].side == side;
 
   double min_dphi = 999.0;
