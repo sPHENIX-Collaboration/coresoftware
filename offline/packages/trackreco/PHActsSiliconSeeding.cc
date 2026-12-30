@@ -212,6 +212,9 @@ int PHActsSiliconSeeding::process_event(PHCompositeNode *topNode)
     std::cout << "Processing PHActsSiliconSeeding event " << m_event << std::endl;
   }
 
+  // the surfaces with clusters change from event to event
+  m_siliconSurfaceCache.clear();
+
   runSeeder();
 
   if (Verbosity() > 0)
@@ -966,11 +969,11 @@ std::vector<TrkrDefs::cluskey> PHActsSiliconSeeding::findMatches(std::vector<Act
       {
         approximatephi = approximate_phi2;
       }
-      for (const auto &hitsetkey : m_clusterMap->getHitSetKeys(det, layer))
+      for (const auto &surfinfo : getSiliconSurfaces(det, layer))
       {
-        auto surf = m_tGeometry->maps().getSiliconSurface(hitsetkey);
-        auto surfcenter = surf->center(m_tGeometry->geometry().geoContext);
-        float surfphi = getPhiFromBeamSpot(surfcenter.y(), surfcenter.x());
+        const auto hitsetkey = surfinfo.hitsetkey;
+        const auto &surf = surfinfo.surface;
+        const float surfphi = surfinfo.phi;
 
         float dphi = normPhi2Pi(approximatephi - surfphi);
         /// Check that the projection is within some reasonable amount of the segment
@@ -1224,11 +1227,11 @@ std::vector<std::vector<TrkrDefs::cluskey>> PHActsSiliconSeeding::iterateLayers(
     {
       approximatephi = approximate_phi2;
     }
-    for (const auto &hitsetkey : m_clusterMap->getHitSetKeys(TrkrDefs::TrkrId::inttId, layer))
+    for (const auto &surfinfo : getSiliconSurfaces(TrkrDefs::TrkrId::inttId, layer))
     {
-      auto surf = m_tGeometry->maps().getSiliconSurface(hitsetkey);
-      auto surfcenter = surf->center(m_tGeometry->geometry().geoContext);
-      float surfphi = getPhiFromBeamSpot(surfcenter.y(), surfcenter.x());
+      const auto hitsetkey = surfinfo.hitsetkey;
+      const auto &surf = surfinfo.surface;
+      const float surfphi = surfinfo.phi;
       if (Verbosity() > 5)
       {
         std::cout << "approximate phis " << approximate_phi1 << " " << approximate_phi2 << " using " << approximatephi << " and surfphi " << surfphi << std::endl;
@@ -1728,6 +1731,24 @@ float PHActsSiliconSeeding::zAtOriginPCA(const float zBeam, const TrackSeed &see
   const float phi = seed.get_phi();
   const float cotTheta = std::sinh(seed.get_eta());
   return zBeam - (m_beamSpotx * std::cos(phi) + m_beamSpoty * std::sin(phi)) * cotTheta;
+}
+
+const std::vector<PHActsSiliconSeeding::SiliconSurfaceInfo> &PHActsSiliconSeeding::getSiliconSurfaces(TrkrDefs::TrkrId det, int layer)
+{
+  const auto id = std::make_pair(static_cast<int>(det), layer);
+  auto iter = m_siliconSurfaceCache.find(id);
+  if (iter == m_siliconSurfaceCache.end())
+  {
+    std::vector<SiliconSurfaceInfo> surfaces;
+    for (const auto &hitsetkey : m_clusterMap->getHitSetKeys(det, layer))
+    {
+      auto surf = m_tGeometry->maps().getSiliconSurface(hitsetkey);
+      auto surfcenter = surf->center(m_tGeometry->geometry().geoContext);
+      surfaces.push_back({hitsetkey, surf, getPhiFromBeamSpot(surfcenter.y(), surfcenter.x())});
+    }
+    iter = m_siliconSurfaceCache.emplace(id, std::move(surfaces)).first;
+  }
+  return iter->second;
 }
 
 float PHActsSiliconSeeding::getPhiFromBeamSpot(float clusy, float clusx) const
