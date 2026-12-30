@@ -136,6 +136,15 @@ class PHSiliconTpcTrackMatching : public SubsysReco, public PHParameterInterface
   WindowMatcher window_dphi { {-0.25, 0., 0.},  {0.05, 0., 0.} };
   WindowMatcher window_deta { {100.,0.,0.}, {0.050, 0.0064, 1.1}, {100,0.,0.,}, {0.045, 0.0031, 1.0} };
 
+  // optional second set of windows for silicon seeds with fewer than three MVTX clusters
+  // (used only after set_use_few_mvtx_windows(true), the phi window is common)
+  WindowMatcher window_dx_few_mvtx   { {100.,0.,0.}, {5.3, 0., 0.} };
+  WindowMatcher window_dy_few_mvtx   { {100.,0.,0.}, {5.2, 0., 0.} };
+  WindowMatcher window_dz_few_mvtx   { {100.,0.,0.}, {0., 2.6, 0.38}, {100,0.,0.,}, {0., 1.45, 0.49} };
+  WindowMatcher window_deta_few_mvtx { {100.,0.,0.}, {0.050, 0.0064, 1.1}, {100,0.,0.,}, {0.045, 0.0031, 1.0} };
+  void set_use_few_mvtx_windows(const bool flag) { _use_few_mvtx_windows = flag; }
+  void set_deltaeta_min_few_mvtx(const double deta) { _deltaeta_min_few_mvtx = deta; }
+
   bool _print_windows = false;
   void print_windows(bool print=true) { _print_windows = print; }
 
@@ -218,6 +227,8 @@ class PHSiliconTpcTrackMatching : public SubsysReco, public PHParameterInterface
   float _crossing_deltaz_max {10.0};
   float _crossing_deltaz_min {1.5};
   float _deltaeta_min {0.03};
+  float _deltaeta_min_few_mvtx {0.03};
+  bool _use_few_mvtx_windows {false};
 
   //  double _collision_rate {50e3};  // input rate for phi correction
   //  double _reference_collision_rate {50e3};  // reference rate for phi correction
