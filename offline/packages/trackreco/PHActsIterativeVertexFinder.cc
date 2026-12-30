@@ -892,35 +892,38 @@ bool PHActsIterativeVertexFinder::diagnoseCovariance(Acts::BoundSquareMatrix& co
                                                      unsigned int trackkey)
 {
   /// work with the correlation matrix, the parameters span many orders of
-  /// magnitude (mm, rad, 1/GeV, ns) so the raw eigenvalues are not comparable
+  /// magnitude (mm, rad, 1/GeV, ns) so the raw eigenvalues are not comparable.
+  /// The decomposition and the repair are shared with the unbiased vertex
+  /// code in TrackAnalysisUtils (ActsTransformations), which must reproduce
+  /// the covariance used here
   constexpr int nBound = Acts::eBoundSize;
-  Acts::BoundVector sigma;
-  for (int i = 0; i < nBound; ++i)
+  const ActsTransformations transformer;
+  const ActsTransformations::BoundCorrelationEigen eig = transformer.boundCorrelationEigen(cov);
+  if (eig.badVariance >= 0)
   {
-    const double var = cov(i, i);
-    if (!(var > 0))
+    ++m_nCovBadDiagonal;
+    if (Verbosity() > 1)
     {
-      ++m_nCovBadDiagonal;
-      if (Verbosity() > 1)
-      {
-        std::cout << PHWHERE << " track " << trackkey << " has variance "
-                  << var << " for " << s_boundNames[i] << std::endl;
-      }
-      return false;
+      std::cout << PHWHERE << " track " << trackkey << " has variance "
+                << cov(eig.badVariance, eig.badVariance) << " for " << s_boundNames[eig.badVariance] << std::endl;
     }
-    sigma(i) = std::sqrt(var);
+    return false;
+  }
+  if (!eig.valid)
+  {
+    ++m_nCovFixFailed;
+    return false;
   }
 
-  Acts::BoundSquareMatrix corr;
+  const Acts::BoundSquareMatrix& corr = eig.correlation;
   double maxCorr = 0;
   int maxI = 0;
   int maxJ = 0;
   for (int i = 0; i < nBound; ++i)
   {
-    for (int j = 0; j < nBound; ++j)
+    for (int j = i + 1; j < nBound; ++j)
     {
-      corr(i, j) = cov(i, j) / (sigma(i) * sigma(j));
-      if (i < j && std::abs(corr(i, j)) > maxCorr)
+      if (std::abs(corr(i, j)) > maxCorr)
       {
         maxCorr = std::abs(corr(i, j));
         maxI = i;
@@ -929,15 +932,9 @@ bool PHActsIterativeVertexFinder::diagnoseCovariance(Acts::BoundSquareMatrix& co
     }
   }
 
-  const Eigen::SelfAdjointEigenSolver<Acts::BoundSquareMatrix> solver(corr);
-  if (solver.info() != Eigen::Success)
-  {
-    ++m_nCovFixFailed;
-    return false;
-  }
   /// eigenvalues in increasing order
-  const Acts::BoundVector& evals = solver.eigenvalues();
-  const Acts::BoundSquareMatrix& evecs = solver.eigenvectors();
+  const Acts::BoundVector& evals = eig.eigenvalues;
+  const Acts::BoundSquareMatrix& evecs = eig.eigenvectors;
 
   int nNonPositive = 0;
   for (int i = 0; i < nBound; ++i)
@@ -959,7 +956,7 @@ bool PHActsIterativeVertexFinder::diagnoseCovariance(Acts::BoundSquareMatrix& co
     std::cout << "   sigmas (mm, mm, rad, rad, 1/GeV, ns):";
     for (int i = 0; i < nBound; ++i)
     {
-      std::cout << " " << sigma(i);
+      std::cout << " " << eig.sigma(i);
     }
     std::cout << std::endl
               << "   correlation eigenvalues:";
@@ -983,17 +980,8 @@ bool PHActsIterativeVertexFinder::diagnoseCovariance(Acts::BoundSquareMatrix& co
     return false;
   }
 
-  /// raise the small eigenvalues, then restore the unit diagonal so that the
-  /// variances are unchanged (a congruence with a positive diagonal matrix
-  /// keeps the matrix positive definite)
-  const Acts::BoundVector clipped = evals.cwiseMax(m_nonPDEigenvalueFloor);
-  Acts::BoundSquareMatrix fixedCorr = evecs * clipped.asDiagonal() * evecs.transpose();
-  const Acts::BoundVector norm = fixedCorr.diagonal().cwiseSqrt().cwiseInverse();
-  fixedCorr = norm.asDiagonal() * fixedCorr * norm.asDiagonal();
-
-  Acts::BoundSquareMatrix fixedCov = sigma.asDiagonal() * fixedCorr * sigma.asDiagonal();
-  fixedCov = 0.5 * (fixedCov + fixedCov.transpose());
-  if (!fixedCov.allFinite() || fixedCov.llt().info() != Eigen::Success)
+  double maxCorrChange = 0;
+  if (!transformer.repairBoundCovariance(eig, m_nonPDEigenvalueFloor, cov, &maxCorrChange))
   {
     ++m_nCovFixFailed;
     if (Verbosity() > 1)
@@ -1005,10 +993,8 @@ bool PHActsIterativeVertexFinder::diagnoseCovariance(Acts::BoundSquareMatrix& co
 
   if (Verbosity() > 1)
   {
-    std::cout << "   repaired, largest correlation change: "
-              << (fixedCorr - corr).cwiseAbs().maxCoeff() << std::endl;
+    std::cout << "   repaired, largest correlation change: " << maxCorrChange << std::endl;
   }
-  cov = fixedCov;
   ++m_nCovFixed;
   return true;
 }

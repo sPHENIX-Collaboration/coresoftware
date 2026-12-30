@@ -936,7 +936,8 @@ Acts::Vector3 KshortReconstruction::dcaToPoint(const Acts::Vector3 &momentum, co
 
 Acts::Vector3 KshortReconstruction::unbiasedVertexPosition(const SvtxVertex *vertex, const std::vector<const SvtxTrack *> &tracks, int &status)
 {
-  const TrackAnalysisUtils::VertexFitTrackModel model{m_ivf_cov_scale, m_ivf_ms_d0, m_ivf_ms_z0};
+  const TrackAnalysisUtils::VertexFitTrackModel model{m_ivf_cov_scale, m_ivf_ms_d0, m_ivf_ms_z0,
+                                                      m_ivf_fix_nonpd_cov, m_ivf_nonpd_floor};
   const auto estimate = TrackAnalysisUtils::remove_tracks_from_vertex(vertex, tracks, model);
   if (!estimate.valid)
   {

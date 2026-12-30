@@ -73,6 +73,15 @@ class KshortReconstruction : public SubsysReco
     m_ivf_ms_d0 = bD0;
     m_ivf_ms_z0 = bZ0;
   }
+  //! must match PHActsIterativeVertexFinder::setFixNonPDCovariance and
+  //! setNonPDEigenvalueFloor: with the IVF repair on, the removal repairs the
+  //! track covariances the same way; without, tracks with a covariance that
+  //! is not positive definite make the removal fail (vertex_unbiased = -1)
+  void setIVFFixNonPDCovariance(bool set = true, double floor = 1e-6)
+  {
+    m_ivf_fix_nonpd_cov = set;
+    m_ivf_nonpd_floor = floor;
+  }
 
  private:
   void fillNtp(SvtxTrack* track1, SvtxTrack* track2, float mass1, float mass2, Acts::Vector3 dcavals1, Acts::Vector3 dcavals2, Acts::Vector3 pca_rel1, Acts::Vector3 pca_rel2, double pair_dca, double invariantMass, double invariantPt, float invariantPhi, float rapidity, float pseudorapidity, Eigen::Vector3d projected_pos1, Eigen::Vector3d projected_pos2, Eigen::Vector3d projected_mom1, Eigen::Vector3d projected_mom2, Acts::Vector3 pca_rel1_proj, Acts::Vector3 pca_rel2_proj, double pair_dca_proj,unsigned int track1_silicon_cluster_size, unsigned int track2_silicon_cluster_size, unsigned int track1_mvtx_cluster_size, unsigned int track1_mvtx_state_size, unsigned int track1_intt_cluster_size, unsigned int track1_intt_state_size, unsigned int track2_mvtx_cluster_size, unsigned int track2_mvtx_state_size, unsigned int track2_intt_cluster_size, unsigned int track2_intt_state_size, int runNumber, int eventNumber);
@@ -134,6 +143,8 @@ class KshortReconstruction : public SubsysReco
   double m_ivf_cov_scale {1.};
   double m_ivf_ms_d0 {0.};
   double m_ivf_ms_z0 {0.};
+  bool m_ivf_fix_nonpd_cov {false};
+  double m_ivf_nonpd_floor {1e-6};
   unsigned long m_n_unbiased_track {0};
   unsigned long m_n_unbiased_track_failed {0};
   unsigned long m_n_unbiased_pair {0};

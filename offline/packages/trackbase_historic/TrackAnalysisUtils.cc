@@ -1,6 +1,11 @@
+// first, before TrackAnalysisUtils.h: that pulls in
+// <trackbase_historic/ActsTransformations.h> through <tpc/TpcClusterMover.h>,
+// which during a build is the installed copy, and its include guard would
+// then hide the declarations added in this package's copy
+#include "ActsTransformations.h"
+
 #include "TrackAnalysisUtils.h"
 
-#include "ActsTransformations.h"
 #include "SvtxTrack.h"
 #include "SvtxTrackState.h"
 #include "TrackSeed.h"
@@ -278,12 +283,15 @@ namespace TrackAnalysisUtils
   }
   namespace
   {
-    // the check PHActsIterativeVertexFinder::processCrossing makes before
-    // using a track: its bound covariance at pathlength 0, with the IVF's
-    // scale and MS terms, must be finite and positive definite. Otherwise
-    // the IVF skipped the track or (setFixNonPDCovariance) repaired its
-    // covariance, which is not stored, so its weight cannot be reproduced
-    bool ivf_sees_positive_definite(const SvtxTrack* track, const VertexFitTrackModel& model)
+    // the (d0, z0) covariance (cm^2) that PHActsIterativeVertexFinder::
+    // processCrossing gives the vertex fit for this track: its bound
+    // covariance at pathlength 0 with the IVF's scale and MS terms, and, if
+    // that is not positive definite, the IVF's repair (setFixNonPDCovariance,
+    // the same ActsTransformations code). Returns false for a track the IVF
+    // skips: no state, a non finite covariance, or one that is not positive
+    // definite and not repaired
+    bool ivf_track_d0z0_covariance(const SvtxTrack* track, const VertexFitTrackModel& model,
+                                   Eigen::Matrix2d& cov2)
     {
       const SvtxTrackState* state = track->get_state(0.0);
       if (!state)
@@ -301,7 +309,21 @@ namespace TrackAnalysisUtils
         cov(Acts::eBoundLoc0, Acts::eBoundLoc0) += bD0 * bD0;
         cov(Acts::eBoundLoc1, Acts::eBoundLoc1) += bZ0 * bZ0;
       }
-      return cov.allFinite() && cov.llt().info() == Eigen::Success;
+      if (!cov.allFinite())
+      {
+        return false;
+      }
+      if (cov.llt().info() != Eigen::Success)
+      {
+        if (!model.fix_nonpd_cov ||
+            !transformer.repairBoundCovariance(transformer.boundCorrelationEigen(cov), model.nonpd_floor, cov))
+        {
+          return false;
+        }
+      }
+      constexpr double cm2 = Acts::UnitConstants::cm * Acts::UnitConstants::cm;
+      cov2 = cov.topLeftCorner<2, 2>() / cm2;
+      return true;
     }
   }  // namespace
 
@@ -385,7 +407,9 @@ namespace TrackAnalysisUtils
       {
         return out;
       }
-      if (!ivf_sees_positive_definite(track, model))
+      // the (d0, z0) covariance the IVF uses
+      Eigen::Matrix2d trackCov2;
+      if (!ivf_track_d0z0_covariance(track, model, trackCov2))
       {
         return out;
       }
@@ -395,8 +419,6 @@ namespace TrackAnalysisUtils
       proj.row(0) = u1.transpose();
       proj.row(1) = u2.transpose();
 
-      // the (d0, z0) covariance the IVF uses
-      const Eigen::Matrix2d trackCov2 = proj * get_vertex_fit_track_covariance(track, model) * proj.transpose();
       const Eigen::LLT<Eigen::Matrix2d> trackLLT(trackCov2);
       if (trackLLT.info() != Eigen::Success)
       {

@@ -104,6 +104,8 @@ int TrackDcaAnalysis::InitRun(PHCompositeNode *topNode)
             << " quality < " << m_max_quality
             << ", IVF track cov scale " << m_ivf_cov_scale
             << ", IVF track MS term d0/z0 " << m_ivf_ms_d0 << "/" << m_ivf_ms_z0 << " cm GeV"
+            << ", IVF non PD covariance repair " << (m_ivf_fix_nonpd_cov ? "on" : "off")
+            << " (floor " << m_ivf_nonpd_floor << ")"
             << ", output " << m_output_file << std::endl;
 
   return Fun4AllReturnCodes::EVENT_OK;
@@ -282,7 +284,8 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
   using Matrix3 = Acts::ActsSquareMatrix<3>;
 
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  const TrackAnalysisUtils::VertexFitTrackModel model{m_ivf_cov_scale, m_ivf_ms_d0, m_ivf_ms_z0};
+  const TrackAnalysisUtils::VertexFitTrackModel model{m_ivf_cov_scale, m_ivf_ms_d0, m_ivf_ms_z0,
+                                                      m_ivf_fix_nonpd_cov, m_ivf_nonpd_floor};
 
   // a track that is not in the vertex track list did not take part in the
   // fit (e.g. tracks attached afterwards by setAssignUnusedTracks)

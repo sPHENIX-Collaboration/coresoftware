@@ -9,6 +9,10 @@
 #include <trackbase/TrkrCluster.h>
 
 #include <Acts/EventData/ParticleHypothesis.hpp>
+
+#include <Eigen/Cholesky>
+#include <Eigen/Eigenvalues>
+
 #include <cmath>
 
 namespace
@@ -225,6 +229,70 @@ Acts::BoundSquareMatrix ActsTransformations::rotateActsCovToSvtxTrack(const Acts
   printMatrix("Global sphenix cov after unit conv: ", globalCov);
 
   return globalCov;
+}
+
+ActsTransformations::BoundCorrelationEigen ActsTransformations::boundCorrelationEigen(const Acts::BoundSquareMatrix& cov) const
+{
+  constexpr int nBound = Acts::eBoundSize;
+  BoundCorrelationEigen eig;
+  for (int i = 0; i < nBound; ++i)
+  {
+    const double var = cov(i, i);
+    if (!(var > 0))
+    {
+      eig.badVariance = i;
+      return eig;
+    }
+    eig.sigma(i) = std::sqrt(var);
+  }
+  for (int i = 0; i < nBound; ++i)
+  {
+    for (int j = 0; j < nBound; ++j)
+    {
+      eig.correlation(i, j) = cov(i, j) / (eig.sigma(i) * eig.sigma(j));
+    }
+  }
+
+  const Eigen::SelfAdjointEigenSolver<Acts::BoundSquareMatrix> solver(eig.correlation);
+  if (solver.info() != Eigen::Success)
+  {
+    return eig;
+  }
+  eig.eigenvalues = solver.eigenvalues();
+  eig.eigenvectors = solver.eigenvectors();
+  eig.valid = true;
+  return eig;
+}
+
+bool ActsTransformations::repairBoundCovariance(const BoundCorrelationEigen& eig, double eigenvalueFloor,
+                                                Acts::BoundSquareMatrix& cov, double* maxCorrelationChange) const
+{
+  if (!eig.valid)
+  {
+    return false;
+  }
+
+  /// raise the small eigenvalues, then restore the unit diagonal so that the
+  /// variances are unchanged (a congruence with a positive diagonal matrix
+  /// keeps the matrix positive definite)
+  const Acts::BoundVector clipped = eig.eigenvalues.cwiseMax(eigenvalueFloor);
+  Acts::BoundSquareMatrix fixedCorr = eig.eigenvectors * clipped.asDiagonal() * eig.eigenvectors.transpose();
+  const Acts::BoundVector norm = fixedCorr.diagonal().cwiseSqrt().cwiseInverse();
+  fixedCorr = norm.asDiagonal() * fixedCorr * norm.asDiagonal();
+
+  Acts::BoundSquareMatrix fixedCov = eig.sigma.asDiagonal() * fixedCorr * eig.sigma.asDiagonal();
+  fixedCov = 0.5 * (fixedCov + fixedCov.transpose());
+  if (!fixedCov.allFinite() || fixedCov.llt().info() != Eigen::Success)
+  {
+    return false;
+  }
+
+  if (maxCorrelationChange)
+  {
+    *maxCorrelationChange = (fixedCorr - eig.correlation).cwiseAbs().maxCoeff();
+  }
+  cov = fixedCov;
+  return true;
 }
 
 void ActsTransformations::printMatrix(const std::string& message, const Acts::BoundSquareMatrix& matrix) const
