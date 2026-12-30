@@ -1,22 +1,7 @@
-// Repair of the raw INTT hit words of one half-ladder (one FELIX channel).
-//
-// Hit word: bits 31-29 ADC, 28-23 chip, 22-16 channel, 14-9 amplitude, 8 full_ROC, 7 full_FPHX, 6-0 FPHX_BCO.
-// Chip/channel part: MASK_C. Timing part (ADC, amplitude, flags, FPHX_BCO): MASK_T.
-//
-// Step 1: on some half-ladders the timing part of a hit is one word later (state +1) or one word
-// earlier (state -1) than its chip/channel part. The state is found from the data: two hits on
-// neighbouring channels of one chip in consecutive words come from one particle, so they have the
-// same FPHX_BCO.
-//
-// Step 2: a chip sends about 2 words per crossing. Words it has not sent by the end of the strobe
-// are written after the next strobe header. They are moved back to the strobe before.
-//
-// Step 3: on a few half-ladders one FPHX_BCO value is in many hit words, in most strobes (repeated
-// FPHX_BCO), and it comes and goes in time. The hit words at that FPHX_BCO are removed. If less than
-// 0.98 of the pairs of the other hit words have the same FPHX_BCO, all hit words of the half-ladder
-// are removed.
-#ifndef INTTREPAIR_INTTSTROBEREPAIR_H
-#define INTTREPAIR_INTTSTROBEREPAIR_H
+// rules of the INTT bit shift repair, for the raw hit words of one half-ladder
+// hit word: 31-29 ADC, 28-23 chip, 22-16 channel, 14-9 amplitude, 8 full_ROC, 7 full_FPHX, 6-0 FPHX_BCO
+#ifndef FUN4ALLRAW_INTTBITSHIFTRULES_H
+#define FUN4ALLRAW_INTTBITSHIFTRULES_H
 
 #include <algorithm>
 #include <array>
@@ -25,8 +10,9 @@
 #include <cstdlib>
 #include <vector>
 
-namespace inttrepair
+namespace inttbitshift
 {
+  // MASK_T: bits that are shifted by one word (ADC, amplitude, flags, FPHX_BCO). MASK_C: chip and channel
   constexpr uint32_t MASK_T = 0xE000FFFFU;
   constexpr uint32_t MASK_C = 0x1FFF0000U;
 
@@ -35,23 +21,24 @@ namespace inttrepair
   inline int chip(uint32_t w) { return (w >> 23U) & 0x3fU; }
   inline bool neighbours(uint32_t a, uint32_t b) { return chip(a) == chip(b) && std::abs(chan(a) - chan(b)) == 1; }
 
-  // ---------------------------------------------------------------- step 1
-
-  // Two consecutive words on neighbouring channels of one chip.
-  // agree[d + 1]: the FPHX_BCO of the two hits is the same if the state is d (-1, 0, +1).
+  // two consecutive words on neighbouring channels of one chip
   struct Pair
   {
-    long word{0};  // index of the first word of the pair
+    long word{0};
     std::array<char, 3> agree{};
   };
 
-  inline std::vector<Pair> find_pairs(const std::vector<uint32_t> &words)
+  inline std::vector<Pair> find_pairs(const std::vector<uint32_t> &words, int skip = -1)
   {
     std::vector<Pair> pairs;
     const long n = words.size();
     for (long i = 1; i + 2 < n; i++)
     {
       if (!neighbours(words[i], words[i + 1]))
+      {
+        continue;
+      }
+      if (skip >= 0 && (fphx(words[i - 1]) == skip || fphx(words[i]) == skip || fphx(words[i + 1]) == skip || fphx(words[i + 2]) == skip))
       {
         continue;
       }
@@ -66,13 +53,10 @@ namespace inttrepair
     return pairs;
   }
 
-  // Follows the state of one half-ladder. Give it the pairs in the order of the data.
-  // First state: the state that most of the first 30 pairs agree with.
-  // Change of state: a CUSUM test of each other state against the current one.
+  // shift of one half-ladder: -1, 0, +1 word
   class StateTracker
   {
    public:
-    // returns true if the state changed with this pair
     bool add(const Pair &p)
     {
       if (!m_known)
@@ -103,7 +87,6 @@ namespace inttrepair
         }
         else if (m_nvotes >= 40 * MIN_PAIRS)
         {
-          // no state describes the pairs: start again
           m_votes.fill(0);
           m_nvotes = 0;
         }
@@ -132,7 +115,6 @@ namespace inttrepair
         }
         if (m_npairs[k] > 400)
         {
-          // long stretch without a decision (noisy chip): start again
           clear_sum(k);
         }
       }
@@ -142,7 +124,6 @@ namespace inttrepair
     bool known() const { return m_known; }
     int state() const { return m_state; }
 
-    // start in a state found before (in the learning pass)
     void set_state(int s)
     {
       m_known = true;
@@ -180,45 +161,55 @@ namespace inttrepair
     std::array<int, 3> m_nagree{};
   };
 
-  // On a few half-ladders in state -1 the first word after a strobe change has an old chip/channel
-  // part that repeats from strobe to strobe (the chip/channel part of the last hit is lost).
-  // Give it the first word after every strobe change.
   class RepeatFinder
   {
    public:
     void add(uint32_t first_word)
     {
       const uint32_t c = first_word & MASK_C;
-      const bool rep = m_have && c == m_last;
+      const bool rep = m_n > 0 && c == m_recent[0];
       m_rate = 0.95 * m_rate + (rep ? 0.05 : 0.);
-      m_last = c;
-      m_have = true;
+      m_recent[2] = m_recent[1];
+      m_recent[1] = m_recent[0];
+      m_recent[0] = c;
+      m_n = std::min(m_n + 1, 3);
     }
     bool repeated() const { return m_rate > 0.3; }
+    bool recent(uint32_t first_word) const
+    {
+      const uint32_t c = first_word & MASK_C;
+      for (int i = 0; i < m_n; i++)
+      {
+        if (m_recent[i] == c)
+        {
+          return true;
+        }
+      }
+      return false;
+    }
 
    private:
-    uint32_t m_last{0};
-    bool m_have{false};
+    std::array<uint32_t, 3> m_recent{};
+    int m_n{0};
     double m_rate{0};
   };
 
+  // shifted bits back to their word, for a list of words
   enum HitFlag : unsigned char
   {
     HIT_OK = 0,
-    HIT_NO_PARTNER = 2,  // the word with the timing part is outside the event
-    HIT_LOST = 3         // repeated old chip/channel part, no hit is made from it
+    HIT_NO_PARTNER = 2,
+    HIT_LOST = 3
   };
 
   struct Hit
   {
-    uint32_t w{0};    // hit word after step 1
-    long strobe{0};   // index of the word whose strobe the hit belongs to
+    uint32_t w{0};
+    long strobe{0};
     unsigned char flag{HIT_OK};
   };
 
-  // Step 1: put the timing part back to its chip/channel part. state is -1, 0 or +1.
-  // lost[j] = 1 marks a word with a repeated old chip/channel part.
-  inline std::vector<Hit> step1(const std::vector<uint32_t> &words, int state, const std::vector<char> &lost)
+  inline std::vector<Hit> fix_shift(const std::vector<uint32_t> &words, int state, const std::vector<char> &lost)
   {
     const long n = words.size();
     std::vector<Hit> hits(n);
@@ -248,25 +239,20 @@ namespace inttrepair
     return hits;
   }
 
-  // ---------------------------------------------------------------- step 2
+  // hits written after the next strobe header
+  constexpr int CARRY_DELTA = 40;
+  constexpr double CHIP_LAT = 2.0;
+  constexpr double CHIP_DT = 0.5;
+  constexpr double CHIP_OPEN = 117.5;
+  constexpr int ORDER_MIN = 100;
+  constexpr int LATE_MIN = 115;
 
-  constexpr int CARRY_DELTA = 40;      // largest fall of the FPHX_BCO inside one strobe is 36 (72 words of one chip)
-  constexpr double CHIP_LAT = 2.0;     // crossings from a hit to the first word of its chip
-  constexpr double CHIP_DT = 0.5;      // crossings per word of one chip
-  constexpr double CHIP_OPEN = 117.5;  // the chip was still sending at the end of the strobe
-  constexpr int ORDER_MIN = 100;       // rule 3 only for FPHX_BCO from here on
-  constexpr int LATE_MIN = 115;        // rule 2 only for FPHX_BCO from here on
-
-  // FPHX_BCO given to a hit of crossing f that was still inside the chip at the strobe end
   inline int core_value(int f)
   {
     const int m = f % 4;
     return m == 3 ? 0 : m;
   }
 
-  // Number of half-ladders with a word of each FPHX_BCO, in the strobe before (prev), with a word of
-  // FPHX_BCO g or g-1 in the strobe before (prev2, each half-ladder once), and in this strobe (cur, this
-  // half-ladder not counted). Busy channels are not counted.
   struct Context
   {
     std::array<unsigned short, 128> prev{};
@@ -278,20 +264,18 @@ namespace inttrepair
   enum MoveKind : unsigned char
   {
     STAYS = 0,
-    MOVED = 1,          // moved to the strobe before, FPHX_BCO kept
-    MOVED_RESTORED = 2  // moved to the strobe before, FPHX_BCO restored
+    MOVED = 1,
+    MOVED_RESTORED = 2
   };
 
   struct Moved
   {
     unsigned char kind{STAYS};
-    unsigned char rule{0};  // 1 chip still sending, 2 late crossing seen by other half-ladders, 3 order of the words, 4 from inside the chip
-    uint32_t w{0};          // word after step 2
+    unsigned char rule{0};
+    uint32_t w{0};
   };
 
-  // prev: words that stay in the strobe before (after its own step 2), empty if that strobe is not the one just before.
-  // cur: all words of this strobe. hot: same size as cur, 1 for words of busy channels (never moved).
-  inline std::vector<Moved> step2(const std::vector<uint32_t> &prev, const std::vector<uint32_t> &cur, const Context &ctx, const std::vector<char> &hot)
+  inline std::vector<Moved> move_carryover(const std::vector<uint32_t> &prev, const std::vector<uint32_t> &cur, const Context &ctx, const std::vector<char> &hot)
   {
     const size_t n = cur.size();
     std::vector<Moved> out(n);
@@ -304,7 +288,6 @@ namespace inttrepair
       return out;
     }
 
-    // per chip: crossing at which it sent its last word of the strobe before, and that word's FPHX_BCO
     std::array<double, 64> send_end;
     std::array<int, 64> last_fphx;
     send_end.fill(-1);
@@ -317,7 +300,6 @@ namespace inttrepair
       last_fphx[c] = fphx(x);
     }
 
-    // lowest FPHX_BCO from word i on (busy channels and FPHX_BCO 0-2 not counted)
     std::vector<int> min_after(n + 1, 999);
     for (long i = (long) n - 1; i >= 0; i--)
     {
@@ -328,7 +310,6 @@ namespace inttrepair
       }
     }
 
-    // latest crossing with a collision at the end of the strobe before, seen by the other half-ladders
     int late = -1;
     if (ctx.valid)
     {
@@ -342,9 +323,8 @@ namespace inttrepair
       }
     }
 
-    // per chip: 0 sent words can still follow, 1 only words from inside the chip can follow, 2 done
     std::array<signed char, 64> phase;
-    std::array<int, 64> last_moved;  // FPHX_BCO of the last moved word of the chip
+    std::array<int, 64> last_moved;
     phase.fill(0);
     last_moved.fill(-1);
     for (size_t i = 0; i < n; i++)
@@ -401,8 +381,6 @@ namespace inttrepair
         }
         else if (late >= 0 && g != 0)
         {
-          // No information from the chip: only FPHX_BCO 1 and 2 are restored.
-          // FPHX_BCO 0 is not changed: most words at FPHX_BCO 0 do not come from a late collision.
           base = late;
         }
         if (base >= 0)
@@ -431,8 +409,6 @@ namespace inttrepair
     return out;
   }
 
-  // Busy channels of one half-ladder: more than 10 times the mean number of words per channel,
-  // after 20000 words.
   class HotFinder
   {
    public:
@@ -452,23 +428,10 @@ namespace inttrepair
     unsigned long m_total{0};
   };
 
-  // ---------------------------------------------------------------- step 3
-
-  // Repeated FPHX_BCO of one half-ladder: an FPHX_BCO value with a hit word in more than 30% of the
-  // strobes. All hits of one collision are in one strobe, so a large collision counts only once.
-  // Run 82420: repeated FPHX_BCO in 59-100% of the strobes; any FPHX_BCO of the other half-ladders in at
-  // most 22% (a noisy one), most of them 2-3%. Counted on the hit words before step 1, over about the
-  // last 1000 strobes (weights fall by e for every 1000 strobes), from 50 strobes on.
-  // While there is a repeated FPHX_BCO, the pairs of the hit words without it are counted, over about
-  // the last 1000 pairs. If less than 0.98 of them have the same FPHX_BCO, all hit words of the
-  // half-ladder are removed. This is also done until 100 pairs are counted.
-  // The share counts only the strobes in which the half-ladder has hit words, so that a repeated value
-  // is also found on a half-ladder with few hits. This needs many filled bunches: with only a few,
-  // the hits of normal half-ladders are on a few FPHX_BCO values, and step 3 must not be used.
+  // repeated FPHX_BCO: a value with a hit word in more than 30% of the strobes
   class RepeatedFphx
   {
    public:
-    // hit words before step 1 of one strobe; give each strobe once, in time order
     void add_strobe(const std::vector<uint32_t> &words)
     {
       if (words.empty())
@@ -489,25 +452,21 @@ namespace inttrepair
       const int value = (m_nstrobe >= MIN_STROBES && m_count[top] > SHARE * m_nstrobe) ? top : -1;
       if (value != m_value)
       {
-        // a new repeated FPHX_BCO: its pairs are counted from here on
         m_npairs = 0;
         m_nsame = 0;
       }
       m_value = value;
     }
 
-    // one pair of hit words after steps 1 and 2, without the hit words at the repeated FPHX_BCO
-    void add_pair(bool same)
+    void add_pair(uint32_t a, uint32_t b)
     {
+      const bool same = std::abs(fphx(a) - fphx(b)) <= 1;
       m_npairs = m_npairs * PAIR_DECAY + 1;
       m_nsame = m_nsame * PAIR_DECAY + (same ? 1 : 0);
     }
 
-    // repeated FPHX_BCO, -1 if there is none
     int value() const { return m_value; }
-    // remove all hit words of the half-ladder
     bool remove_all() const { return m_value >= 0 && (m_npairs < MIN_PAIRS || m_nsame < PAIR_MIN * m_npairs); }
-    // largest share of the strobes with a hit word at one FPHX_BCO
     double share() const { return m_nstrobe > 0 ? *std::max_element(m_count.begin(), m_count.end()) / m_nstrobe : 0; }
     double pairs_same() const { return m_npairs > 0 ? m_nsame / m_npairs : 0; }
 
@@ -525,6 +484,6 @@ namespace inttrepair
     double m_npairs{0};
     double m_nsame{0};
   };
-}  // namespace inttrepair
+}  // namespace inttbitshift
 
 #endif

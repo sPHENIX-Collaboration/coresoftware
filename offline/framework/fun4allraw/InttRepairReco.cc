@@ -19,7 +19,6 @@ namespace
   const int NSERVER = 8;
   const int NFEE = 14;
 
-  // copy of one InttRawHit
   struct HitData
   {
     uint64_t bco{0};
@@ -53,34 +52,30 @@ namespace
     h.fphx = w & 0x7fU;
   }
 
-  // words of one half-ladder in one event: strobes in rising order, data order inside a strobe
   struct Stream
   {
-    std::vector<unsigned int> idx;  // index in the hits of the server
+    std::vector<unsigned int> idx;
     std::vector<uint32_t> w;
     std::vector<uint64_t> bco;
-    std::vector<char> lost;  // repeated old chip/channel part
-    std::vector<inttrepair::Hit> after1;  // after step 1
+    std::vector<char> lost;
+    std::vector<inttbitshift::Hit> after1;
     int state{9};
   };
 
-  // the hits of one half-ladder in one strobe, after step 1
   struct Strobe
   {
     uint64_t bco{0};
-    std::vector<unsigned int> hit;  // index in the hits of the server
+    std::vector<unsigned int> hit;
     std::vector<uint32_t> w;
     std::vector<char> hot;
   };
 
-  // strobe BCO b comes after strobe BCO last. The 40-bit BCO goes back to 0 every 2^40 crossings.
   bool later(uint64_t b, uint64_t last)
   {
     return b > last || last - b > (1ULL << 39U);
   }
 
-  // step 3: give the hit words (before step 1) of each strobe not given before
-  void count_words(inttrepair::RepeatedFphx &r, uint64_t &last, const Stream &t)
+  void count_words(inttbitshift::RepeatedFphx &r, uint64_t &last, const Stream &t)
   {
     size_t j = 0;
     while (j < t.w.size())
@@ -99,7 +94,6 @@ namespace
     }
   }
 
-  // FPHX_BCO values that have a word in this strobe (busy channels not counted)
   std::array<bool, 128> fphx_seen(const Strobe &b)
   {
     std::array<bool, 128> seen{};
@@ -107,7 +101,7 @@ namespace
     {
       if (!b.hot[k])
       {
-        seen[inttrepair::fphx(b.w[k])] = true;
+        seen[inttbitshift::fphx(b.w[k])] = true;
       }
     }
     return seen;
@@ -125,11 +119,9 @@ void InttRepairReco::SetLearnOnly(const bool b)
 {
   if (m_learn && !b)
   {
-    // end of the learning pass: keep only the first state of each half-ladder.
-    // The events are read again from the start, and the state is followed again from there.
     for (int hl = 0; hl < NHL; hl++)
     {
-      m_tracker[hl] = inttrepair::StateTracker();
+      m_tracker[hl] = inttbitshift::StateTracker();
       if (m_first[hl] != 9)
       {
         m_tracker[hl].set_state(m_first[hl]);
@@ -141,7 +133,6 @@ void InttRepairReco::SetLearnOnly(const bool b)
 
 int InttRepairReco::process_event(PHCompositeNode *topNode)
 {
-  // copy all hits of the event
   std::array<InttRawHitContainer *, NSERVER> cont{};
   std::array<std::vector<HitData>, NSERVER> hits;
   for (int s = 0; s < NSERVER; s++)
@@ -183,7 +174,6 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     return m_learn ? Fun4AllReturnCodes::ABORTEVENT : Fun4AllReturnCodes::EVENT_OK;
   }
 
-  // word stream of each half-ladder
   std::array<Stream, NHL> streams;
   for (int s = 0; s < NSERVER; s++)
   {
@@ -214,7 +204,8 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     m_nlearned++;
     for (int hl = 0; hl < NHL; hl++)
     {
-      for (const inttrepair::Pair &p : inttrepair::find_pairs(streams[hl].w))
+      count_words(m_rfphx[hl], m_word_bco[hl], streams[hl]);
+      for (const inttbitshift::Pair &p : inttbitshift::find_pairs(streams[hl].w, m_rfphx[hl].value()))
       {
         m_tracker[hl].add(p);
         if (m_first[hl] == 9 && m_tracker[hl].known())
@@ -222,15 +213,11 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
           m_first[hl] = m_tracker[hl].state();
         }
       }
-      // step 3: the repeated FPHX_BCO is known at the first repaired event
-      count_words(m_rfphx[hl], m_word_bco[hl], streams[hl]);
     }
-    // nothing after this module runs, and the event is not written
     return Fun4AllReturnCodes::ABORTEVENT;
   }
   m_nevent++;
 
-  // follow the state of each half-ladder
   for (int hl = 0; hl < NHL; hl++)
   {
     Stream &t = streams[hl];
@@ -238,38 +225,40 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     {
       m_hot[hl].add(x);
     }
-    for (const inttrepair::Pair &p : inttrepair::find_pairs(t.w))
+    count_words(m_rfphx[hl], m_word_bco[hl], t);
+    for (const inttbitshift::Pair &p : inttbitshift::find_pairs(t.w, m_rfphx[hl].value()))
     {
       m_tracker[hl].add(p);
     }
     t.state = m_tracker[hl].known() ? m_tracker[hl].state() : 9;
     m_state[hl] = t.state;
-    if (m_do_step3)
-    {
-      count_words(m_rfphx[hl], m_word_bco[hl], t);
-    }
 
-    // first word after every strobe change: is its chip/channel part a repeated old value
     t.lost.assign(t.w.size(), 0);
+    std::vector<size_t> first;
     for (size_t j = 1; j < t.w.size(); j++)
     {
       if (t.bco[j] != t.bco[j - 1])
       {
-        m_repeat[hl].add(t.w[j]);
-        if (t.state == -1 && m_repeat[hl].repeated())
-        {
-          t.lost[j] = 1;
-        }
+        first.push_back(j);
+      }
+    }
+    for (size_t f = 0; f < first.size(); f++)
+    {
+      const size_t j = first[f];
+      const bool old = m_repeat[hl].recent(t.w[j]) || (f + 1 < first.size() && ((t.w[first[f + 1]] ^ t.w[j]) & inttbitshift::MASK_C) == 0);
+      m_repeat[hl].add(t.w[j]);
+      if (t.state == -1 && m_repeat[hl].repeated() && old)
+      {
+        t.lost[j] = 1;
       }
     }
   }
 
-  if (!m_do_step1 && !m_do_step2 && !m_do_step3)
+  if (!m_fix_bitshift && !m_move_carryover && !m_remove_repeated_bco)
   {
     return Fun4AllReturnCodes::EVENT_OK;
   }
 
-  // step 1
   for (int hl = 0; hl < NHL; hl++)
   {
     Stream &t = streams[hl];
@@ -279,7 +268,7 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     {
       m_nunknown += t.w.size();
     }
-    if (!m_do_step1 || t.state == 9)
+    if (!m_fix_bitshift || t.state == 9)
     {
       t.after1.resize(t.w.size());
       for (size_t j = 0; j < t.w.size(); j++)
@@ -289,33 +278,30 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
       }
       continue;
     }
-    t.after1 = inttrepair::step1(t.w, t.state, t.lost);
+    t.after1 = inttbitshift::fix_shift(t.w, t.state, t.lost);
     for (size_t j = 0; j < t.after1.size(); j++)
     {
       HitData &d = hits[s][t.idx[j]];
-      const inttrepair::Hit &h = t.after1[j];
-      if (h.flag != inttrepair::HIT_OK)
+      const inttbitshift::Hit &h = t.after1[j];
+      if (h.flag != inttbitshift::HIT_OK)
       {
         d.keep = false;
-        (h.flag == inttrepair::HIT_LOST ? m_nlost : m_nedge)++;
+        (h.flag == inttbitshift::HIT_LOST ? m_nlost : m_nedge)++;
         continue;
       }
       const uint64_t bco = t.bco[h.strobe];
       if (h.w != t.w[j] || bco != d.bco)
       {
-        m_nretimed += (inttrepair::fphx(h.w) != inttrepair::fphx(t.w[j]) || bco != d.bco);
+        m_nretimed += (inttbitshift::fphx(h.w) != inttbitshift::fphx(t.w[j]) || bco != d.bco);
         set_timing(d, h.w);
         d.bco = bco;
       }
     }
   }
 
-  // step 2
-  if (m_do_step2)
+  if (m_move_carryover)
   {
-    // hits of each half-ladder grouped by strobe, in data order
     std::array<std::vector<Strobe>, NHL> strobes;
-    // half-ladders with a word of each FPHX_BCO, per strobe BCO
     std::map<uint64_t, std::array<std::bitset<NHL>, 128>> nhl_fphx;
     for (int hl = 0; hl < NHL; hl++)
     {
@@ -329,7 +315,6 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
           order.push_back(t.idx[j]);
         }
       }
-      // after step 1 a hit can belong to the strobe before
       std::stable_sort(order.begin(), order.end(), [&](unsigned int a, unsigned int b) { return hits[s][a].bco < hits[s][b].bco; });
       for (const unsigned int i : order)
       {
@@ -359,14 +344,13 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     for (int hl = 0; hl < NHL; hl++)
     {
       const int s = hl / NFEE;
-      std::vector<uint32_t> prev_stay;  // words that stay in the strobe before
+      std::vector<uint32_t> prev_stay;
       uint64_t prev_bco = 0;
       bool have_prev = false;
       for (const Strobe &b : strobes[hl])
       {
         const bool adjacent = have_prev && prev_bco + 120 == b.bco;
-        inttrepair::Context ctx;
-        // a strobe BCO below 120 (after the BCO went back to 0) has no strobe before
+        inttbitshift::Context ctx;
         const auto itp = (b.bco >= 120) ? nhl_fphx.find(b.bco - 120) : nhl_fphx.end();
         const auto itc = nhl_fphx.find(b.bco);
         if (itp != nhl_fphx.end() && itc != nhl_fphx.end())
@@ -380,20 +364,20 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
           }
           ctx.valid = true;
         }
-        const std::vector<inttrepair::Moved> mv = inttrepair::step2(adjacent ? prev_stay : none, b.w, ctx, b.hot);
+        const std::vector<inttbitshift::Moved> mv = inttbitshift::move_carryover(adjacent ? prev_stay : none, b.w, ctx, b.hot);
         std::vector<uint32_t> stay;
         for (size_t k = 0; k < b.w.size(); k++)
         {
-          if (mv[k].kind == inttrepair::STAYS || b.bco < 120)
+          if (mv[k].kind == inttbitshift::STAYS || b.bco < 120)
           {
             stay.push_back(b.w[k]);
             continue;
           }
           HitData &d = hits[s][b.hit[k]];
           d.bco = b.bco - 120;
-          d.fphx = inttrepair::fphx(mv[k].w);
+          d.fphx = inttbitshift::fphx(mv[k].w);
           m_nmoved++;
-          m_nrestored += (mv[k].kind == inttrepair::MOVED_RESTORED);
+          m_nrestored += (mv[k].kind == inttbitshift::MOVED_RESTORED);
           m_nrule[mv[k].rule]++;
         }
         prev_stay = stay;
@@ -403,22 +387,19 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     }
   }
 
-  // step 3
-  if (m_do_step3)
+  if (m_remove_repeated_bco)
   {
     for (int hl = 0; hl < NHL; hl++)
     {
-      inttrepair::RepeatedFphx &r = m_rfphx[hl];
+      inttbitshift::RepeatedFphx &r = m_rfphx[hl];
       const int v = r.value();
       if (v < 0)
       {
         continue;
       }
       const int s = hl / NFEE;
-      // hits of the half-ladder in data order
       std::vector<unsigned int> order = streams[hl].idx;
       std::sort(order.begin(), order.end());
-      // pairs of each strobe not counted before, without the hits at the repeated FPHX_BCO
       std::map<uint64_t, std::vector<uint32_t>> bystrobe;
       for (const unsigned int i : order)
       {
@@ -437,9 +418,9 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
         m_pair_bco[hl] = bco;
         for (size_t j = 0; j + 1 < w.size(); j++)
         {
-          if (inttrepair::neighbours(w[j], w[j + 1]))
+          if (inttbitshift::neighbours(w[j], w[j + 1]) && !m_hot[hl].hot(w[j]) && !m_hot[hl].hot(w[j + 1]))
           {
-            r.add_pair(inttrepair::fphx(w[j]) == inttrepair::fphx(w[j + 1]));
+            r.add_pair(w[j], w[j + 1]);
           }
         }
       }
@@ -468,7 +449,6 @@ int InttRepairReco::process_event(PHCompositeNode *topNode)
     }
   }
 
-  // write the hits back
   for (int s = 0; s < NSERVER; s++)
   {
     if (!cont[s])
@@ -513,14 +493,14 @@ int InttRepairReco::End(PHCompositeNode * /*topNode*/)
     nstate[st == 9 ? 3 : st + 1]++;
   }
   std::cout << "InttRepairReco: learning pass " << m_nlearned << " events, state found for " << nfirst << " of " << NHL << " half-ladders" << std::endl;
-  std::cout << "InttRepairReco: repaired events " << m_nevent << ", step 1 " << m_do_step1 << ", step 2 " << m_do_step2 << std::endl;
+  std::cout << "InttRepairReco: repaired events " << m_nevent << ", bit shift " << m_fix_bitshift << ", hits after the strobe header " << m_move_carryover << std::endl;
   std::cout << "InttRepairReco: half-ladders in state -1: " << nstate[0] << ", 0: " << nstate[1] << ", +1: " << nstate[2] << ", not known: " << nstate[3] << std::endl;
   std::cout << "InttRepairReco: hits " << m_nhit << ", of half-ladders with no state " << m_nunknown << std::endl;
-  std::cout << "InttRepairReco: step 1 changed FPHX_BCO or strobe of " << m_nretimed << ", dropped " << m_nedge << " at the event edge and "
+  std::cout << "InttRepairReco: bit shift changed FPHX_BCO or strobe of " << m_nretimed << ", dropped " << m_nedge << " at the event edge and "
             << m_nlost << " with a repeated chip/channel part" << std::endl;
-  std::cout << "InttRepairReco: step 2 moved " << m_nmoved << " (FPHX_BCO restored " << m_nrestored << "), by rule 1-4: "
+  std::cout << "InttRepairReco: hits after the strobe header: moved " << m_nmoved << " (FPHX_BCO restored " << m_nrestored << "), by rule 1-4: "
             << m_nrule[1] << " " << m_nrule[2] << " " << m_nrule[3] << " " << m_nrule[4] << std::endl;
-  std::cout << "InttRepairReco: step 3 " << m_do_step3 << ", removed " << m_nrm_value << " hits at a repeated FPHX_BCO and " << m_nrm_all
+  std::cout << "InttRepairReco: repeated FPHX_BCO removal " << m_remove_repeated_bco << ", removed " << m_nrm_value << " hits at a repeated FPHX_BCO and " << m_nrm_all
             << " hits with all hits of their half-ladder" << std::endl;
   for (int hl = 0; hl < NHL; hl++)
   {
@@ -528,7 +508,7 @@ int InttRepairReco::End(PHCompositeNode * /*topNode*/)
     {
       continue;
     }
-    std::cout << "InttRepairReco: step 3, server " << hl / NFEE << " FEE " << hl % NFEE << ": repeated FPHX_BCO in " << m_ev_rep[hl] << " of "
+    std::cout << "InttRepairReco: repeated FPHX_BCO, server " << hl / NFEE << " FEE " << hl % NFEE << ": repeated FPHX_BCO in " << m_ev_rep[hl] << " of "
               << m_nevent << " events (FPHX_BCO:events";
     for (int g = 0; g < 128; g++)
     {
