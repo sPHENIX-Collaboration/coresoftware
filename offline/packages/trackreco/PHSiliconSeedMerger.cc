@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <unordered_map>
 #include <vector>
 
 namespace
@@ -161,6 +162,28 @@ int PHSiliconSeedMerger::process_event(PHCompositeNode* /*unused*/)
     seed.keys.erase(std::unique(seed.keys.begin(), seed.keys.end()), seed.keys.end());
   }
 
+  /// Index of the valid seeds by cluster key, so that the pair loop only visits seeds that share a cluster.
+  /// Seeds without clusters are kept in a separate list, since they pass the duplicate test with every seed.
+  std::unordered_map<TrkrDefs::cluskey, std::vector<unsigned int>> seedsByKey;
+  std::vector<unsigned int> emptySeeds;
+  std::vector<unsigned int> candidates;
+  for (unsigned int trackID = 0; trackID < nseeds; ++trackID)
+  {
+    const auto& seed = seedKeys[trackID];
+    if (!seed.valid)
+    {
+      continue;
+    }
+    if (seed.keys.empty())
+    {
+      emptySeeds.push_back(trackID);
+    }
+    for (const auto& key : seed.keys)
+    {
+      seedsByKey[key].push_back(trackID);
+    }
+  }
+
   for (unsigned int track1ID = 0; track1ID < nseeds; ++track1ID)
   {
     if (seedsToDelete.contains(track1ID))
@@ -178,7 +201,39 @@ int PHSiliconSeedMerger::process_event(PHCompositeNode* /*unused*/)
     /// that are further in the map container from the current track,
     /// since the comparison of e.g. track 1 with track 2 doesn't need
     /// to be repeated with track 2 to track 1.
-    for (unsigned int track2ID = track1ID + 1; track2ID < nseeds; ++track2ID)
+    /// The test below can only pass if the two seeds share a cluster or if one of them has no clusters.
+    /// These candidates come from the index and are visited in increasing order, as in a loop over all later seeds.
+    candidates.clear();
+    if (mvtx1Keys.empty())
+    {
+      for (unsigned int track2ID = track1ID + 1; track2ID < nseeds; ++track2ID)
+      {
+        candidates.push_back(track2ID);
+      }
+    }
+    else
+    {
+      for (const auto& key : mvtx1Keys)
+      {
+        for (const unsigned int id : seedsByKey[key])
+        {
+          if (id > track1ID)
+          {
+            candidates.push_back(id);
+          }
+        }
+      }
+      for (const unsigned int id : emptySeeds)
+      {
+        if (id > track1ID)
+        {
+          candidates.push_back(id);
+        }
+      }
+      std::sort(candidates.begin(), candidates.end());
+      candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+    }
+    for (const unsigned int track2ID : candidates)
     {
       const auto& seed2 = seedKeys[track2ID];
       if (!seed2.valid)
