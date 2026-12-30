@@ -25,6 +25,8 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 class PHCompositeNode;
 class PHG4CylinderGeomContainer;
@@ -310,6 +312,18 @@ class PHActsSiliconSeeding : public SubsysReco
   int nphineighbors = 1;
 
   int m_event = 0;
+
+  /// A silicon surface that holds clusters in this event, with the phi of its center seen from the beam spot
+  struct SiliconSurfaceInfo
+  {
+    TrkrDefs::hitsetkey hitsetkey;
+    Surface surface;
+    float phi;
+  };
+  /// The surfaces of one layer with clusters in this event. They do not depend on the seed,
+  /// so they are found once per event and layer and reused for every seed.
+  const std::vector<SiliconSurfaceInfo> &getSiliconSurfaces(TrkrDefs::TrkrId det, int layer);
+  std::map<std::pair<int, int>, std::vector<SiliconSurfaceInfo>> m_siliconSurfaceCache;
 
   /// Maximum allowed transverse PCA for seed, cm
   double m_maxSeedPCA = 2.;
