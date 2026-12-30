@@ -8,10 +8,12 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
+class InttBitShiftRepair;
 
 class  intt_pool  {
 
@@ -52,9 +54,15 @@ public:
   void Name(const std::string &n) {name = n;}
   const std::string &Name() const {return name;}
 
+  // optional repair of the raw words before they are decoded
+  void SetBitShiftRepair(std::unique_ptr<InttBitShiftRepair> repair);
+  int FlushBitShiftRepair();
+  void PrintBitShiftRepair() const;
+
 
 protected:
   int intt_decode ();
+  int decode_fee_data ();
 
   int intt_decode_hitlist (std::vector<unsigned int> & /*hitlist*/ , const int /*fee*/);
 
@@ -107,6 +115,9 @@ protected:
   // a list of BCOs with data belonging to a given FEE
   std::map<unsigned int, std::set<unsigned long long>> BCOs_by_FEE;
 
+
+ private:
+  std::unique_ptr<InttBitShiftRepair> m_bitshift_repair;
 };
 
  

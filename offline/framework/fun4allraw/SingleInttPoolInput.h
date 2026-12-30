@@ -47,13 +47,23 @@ class SingleInttPoolInput : public SingleStreamingInput
   void streamingMode(const bool isStreaming);
   bool IsStreaming(int runnumber);
 
+  // repair of the raw INTT words inside the decoder, off by default
+  void SetBitShiftRepair(const bool b) { m_BitShiftRepairFlag = b; }
+  // off for runs with only a few filled bunches
+  void SetRemoveRepeatedBco(const bool b) { m_RemoveRepeatedBcoFlag = b; }
+
  private:
+  void AddPoolHits(intt_pool *pool, uint64_t minBCO, int EventSequence);
+  void FlushBitShiftRepair(uint64_t minBCO);
+
   unsigned int m_NumSpecialEvents{0};
   unsigned int m_BcoRange{0};
   unsigned int m_NegativeBco{0};
   int m_SavedRunNumber{0};
   int m_StreamingFlag{InttStreamingMode::UNDEFINED};
   bool m_SkipEarlyEvents{true};
+  bool m_BitShiftRepairFlag{false};
+  bool m_RemoveRepeatedBcoFlag{true};
   std::array<uint64_t, 14> m_PreviousClock{};
   std::array<uint64_t, 14> m_Rollover{};
   std::map<uint64_t, std::set<int>> m_BeamClockFEE;

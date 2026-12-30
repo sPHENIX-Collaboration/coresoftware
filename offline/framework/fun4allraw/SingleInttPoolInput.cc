@@ -1,5 +1,6 @@
 #include "SingleInttPoolInput.h"
 #include "intt_pool.h"
+#include "InttBitShiftRepair.h"
 
 #include "Fun4AllStreamingInputManager.h"
 #include "InputManagerType.h"
@@ -77,6 +78,7 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
       fileclose();
       if (OpenNextFile() == InputFileHandlerReturnCodes::FAILURE)
       {
+        FlushBitShiftRepair(minBCO);
         AllDone(1);
         return;
       }
@@ -110,6 +112,7 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
       {
         std::cout << "End run flag for INTT found, remaining INTT data is corrupted" << std::endl;
         delete evt;
+        FlushBitShiftRepair(minBCO);
         AllDone(1);
         return;
       }
@@ -128,6 +131,11 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
         {
           uint64_t bco = pkt->lValue(j, "BCOLIST");
           if (bco < minBCO)
+          {
+            continue;
+          }
+          // a bad header BCO must not end the skip of the early events
+          if (minBCO > 0 && bco > minBCO + (1ULL << 24U))
           {
             continue;
           }
@@ -158,6 +166,12 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
           std::cout << "starting new intt pool for packet " << pkt->getIdentifier() << std::endl;
         }
         poolmap[pkt->getIdentifier()] = new intt_pool(1000, 100);
+        if (m_BitShiftRepairFlag)
+        {
+          auto repair = std::make_unique<InttBitShiftRepair>();
+          repair->SetRemoveRepeatedBco(m_RemoveRepeatedBcoFlag);
+          poolmap[pkt->getIdentifier()]->SetBitShiftRepair(std::move(repair));
+        }
         poolmap[pkt->getIdentifier()]->Verbosity(Verbosity());
         poolmap[pkt->getIdentifier()]->Name(std::to_string(pkt->getIdentifier()));
       }
@@ -171,169 +185,189 @@ void SingleInttPoolInput::FillPool(const uint64_t minBCO)
     for (auto iter : poolmap)
     {
       intt_pool *pool = iter.second;  // less typing
-      auto packet_id = pool->getIdentifier();
       if (pool->depth_ok())
       {
-        int num_hits = pool->iValue(0, "NR_HITS");
-        if (Verbosity() > 1)
-        {
-          std::cout << "Number of Hits: " << num_hits << " for packet "
-                    << pool->getIdentifier() << std::endl;
-        }
-        if (Verbosity() > 2)
-        {
-          if (IsStandaloneMode())
-          {
-            std::cout << "INTT Pool in Standalone mode " << std::endl;
-          }
-          else
-          {
-            std::cout << "INTT Pool with GL1 BCO " << std::endl;
-          }
-        }
-        int numBCOs = pool->iValue(0, "NR_BCOS");
-        uint64_t largest_bco = 0;
-        bool skipthis{true};
-
-        for (int j = 0; j < numBCOs; j++)
-        {
-          uint64_t bco = pool->lValue(j, "BCOLIST");
-          largest_bco = std::max(largest_bco, bco);
-          if (bco < minBCO)
-          {
-            continue;
-          }
-          if (!IsStandaloneMode() && bco > minBCO * 2)
-          {
-            continue;
-          }
-          skipthis = false;
-          m_BclkStack.insert(bco);
-          m_BclkStackPacketMap[packet_id].insert(bco);
-        }
-
-        int nFEEs = pool->iValue(0, "UNIQUE_FEES");
-        for (int j = 0; j < nFEEs; j++)
-        {
-          int fee = pool->iValue(j, "FEE_ID");
-          int nbcos = pool->iValue(fee, "FEE_BCOS");
-          for (int k = 0; k < nbcos; k++)
-          {
-            uint64_t bco = pool->lValue(fee, k, "BCOVAL");
-            if (bco < minBCO)
-            {
-              continue;
-            }
-            if (!IsStandaloneMode() && bco > minBCO * 2)
-            {
-              continue;
-            }
-            m_FeeGTML1BCOMap[fee].insert(bco);
-          }
-        }
-        if (skipthis)
-        {
-          if (Verbosity() > 1)
-          {
-            std::cout << "largest bco: 0x" << std::hex << largest_bco << ", minbco 0x" << minBCO
-                      << std::dec << ", evtno: " << EventSequence << std::endl;
-          }
-        }
-        else
-        {
-          for (int j = 0; j < num_hits; j++)
-          {
-            uint64_t gtm_bco = pool->lValue(j, "BCO");
-
-            bool found{false};
-            static uint64_t const header = 0xcadead;
-            static uint64_t const footer = 0x80cafe;
-            static uint64_t const projection = 0xffffff;
-            for (unsigned int shift = 0; shift < 36; shift+=4)
-            {
-                if ((gtm_bco & (projection << shift)) == (header << shift)) {
-                    if (1 < Verbosity()) {
-                        std::cout << std::hex
-                            << " Header found in BCO!"
-                            << " bco: 0x" << gtm_bco
-                            << " projection: 0x" << (header << shift)
-                            << std::dec << std::endl;
-                    }
-                    found = true;
-                    break;
-                }
-                if ((gtm_bco & (projection << shift)) == (footer << shift)) {
-                    if (1 < Verbosity()) {
-                        std::cout << std::hex
-                            << " Footer found in BCO!"
-                            << " bco: 0x" << gtm_bco
-                            << " projection: 0x" << (footer << shift)
-                            << std::dec << std::endl;
-                    }
-                    found = true;
-                    break;
-                }
-            }
-            if (found) { continue; }
-
-            if (gtm_bco < minBCO)
-            {
-              // std::cout << "dropping hit with bco 0x" << std::hex
-              //       << gtm_bco << ", min bco: 0x" << minBCO
-              //       << std::endl;
-              continue;
-            }
-            if (!IsStandaloneMode() && gtm_bco > minBCO * 2)
-            {
-              continue;
-            }
-            auto newhit = std::make_unique<InttRawHitv2>();
-            int FEE = pool->iValue(j, "FEE");
-            newhit->set_packetid(pool->getIdentifier());
-            newhit->set_fee(FEE);
-            newhit->set_bco(gtm_bco);
-            newhit->set_adc(pool->iValue(j, "ADC"));
-            newhit->set_amplitude(pool->iValue(j, "AMPLITUDE"));
-            newhit->set_chip_id(pool->iValue(j, "CHIP_ID"));
-            newhit->set_channel_id(pool->iValue(j, "CHANNEL_ID"));
-            newhit->set_word(pool->iValue(j, "DATAWORD"));
-            newhit->set_FPHX_BCO(pool->iValue(j, "FPHX_BCO"));
-            newhit->set_full_FPHX(pool->iValue(j, "FULL_FPHX"));
-            newhit->set_full_ROC(pool->iValue(j, "FULL_ROC"));
-            newhit->set_event_counter(pool->iValue(j, "EVENT_COUNTER"));
-            gtm_bco += m_Rollover[FEE];
-
-            if (gtm_bco < m_PreviousClock[FEE])
-            {
-              m_Rollover[FEE] += 0x10000000000;
-              gtm_bco += 0x10000000000;  // rollover makes sure our bclks are ascending even if we roll over the 40 bit counter
-            }
-            m_PreviousClock[FEE] = gtm_bco;
-            m_BeamClockFEE[gtm_bco].insert(FEE);
-            m_FEEBclkMap[FEE] = gtm_bco;
-            if (Verbosity() > 2)
-            {
-              std::cout << "evtno: " << EventSequence
-                        << ", hits: " << j
-                        << ", nr_hits: " << num_hits
-                        << ", FEE: " << FEE
-                        << ", bco: 0x" << std::hex << gtm_bco << std::dec
-                        << ", min bco: 0x" << std::hex << minBCO << std::dec
-                        << ", channel: " << newhit->get_channel_id()
-                        << ", evt_counter: " << newhit->get_event_counter() << std::endl;
-            }
-            if (StreamingInputManager())
-            {
-              StreamingInputManager()->AddInttRawHit(gtm_bco, newhit.get());
-            }
-            m_InttRawHitMap[gtm_bco].push_back(newhit.release());
-          }
-        }
-        //    Print("FEEBCLK");
+        AddPoolHits(pool, minBCO, EventSequence);
       }
       pool->next();
     }
   }
+}
+
+void SingleInttPoolInput::FlushBitShiftRepair(const uint64_t minBCO)
+{
+  if (!m_BitShiftRepairFlag)
+  {
+    return;
+  }
+  for (auto iter : poolmap)
+  {
+    intt_pool *pool = iter.second;
+    pool->FlushBitShiftRepair();
+    AddPoolHits(pool, minBCO, -1);
+    pool->next();
+  }
+}
+
+void SingleInttPoolInput::AddPoolHits(intt_pool *pool, const uint64_t minBCO, const int EventSequence)
+{
+  auto packet_id = pool->getIdentifier();
+  int num_hits = pool->iValue(0, "NR_HITS");
+  if (Verbosity() > 1)
+  {
+    std::cout << "Number of Hits: " << num_hits << " for packet "
+              << pool->getIdentifier() << std::endl;
+  }
+  if (Verbosity() > 2)
+  {
+    if (IsStandaloneMode())
+    {
+      std::cout << "INTT Pool in Standalone mode " << std::endl;
+    }
+    else
+    {
+      std::cout << "INTT Pool with GL1 BCO " << std::endl;
+    }
+  }
+  int numBCOs = pool->iValue(0, "NR_BCOS");
+  uint64_t largest_bco = 0;
+  bool skipthis{true};
+
+  for (int j = 0; j < numBCOs; j++)
+  {
+    uint64_t bco = pool->lValue(j, "BCOLIST");
+    largest_bco = std::max(largest_bco, bco);
+    if (bco < minBCO)
+    {
+      continue;
+    }
+    if (!IsStandaloneMode() && bco > minBCO * 2)
+    {
+      continue;
+    }
+    skipthis = false;
+    m_BclkStack.insert(bco);
+    m_BclkStackPacketMap[packet_id].insert(bco);
+  }
+
+  int nFEEs = pool->iValue(0, "UNIQUE_FEES");
+  for (int j = 0; j < nFEEs; j++)
+  {
+    int fee = pool->iValue(j, "FEE_ID");
+    int nbcos = pool->iValue(fee, "FEE_BCOS");
+    for (int k = 0; k < nbcos; k++)
+    {
+      uint64_t bco = pool->lValue(fee, k, "BCOVAL");
+      if (bco < minBCO)
+      {
+        continue;
+      }
+      if (!IsStandaloneMode() && bco > minBCO * 2)
+      {
+        continue;
+      }
+      m_FeeGTML1BCOMap[fee].insert(bco);
+    }
+  }
+  if (skipthis)
+  {
+    if (Verbosity() > 1)
+    {
+      std::cout << "largest bco: 0x" << std::hex << largest_bco << ", minbco 0x" << minBCO
+                << std::dec << ", evtno: " << EventSequence << std::endl;
+    }
+  }
+  else
+  {
+    for (int j = 0; j < num_hits; j++)
+    {
+      uint64_t gtm_bco = pool->lValue(j, "BCO");
+
+      bool found{false};
+      static uint64_t const header = 0xcadead;
+      static uint64_t const footer = 0x80cafe;
+      static uint64_t const projection = 0xffffff;
+      for (unsigned int shift = 0; shift < 36; shift+=4)
+      {
+          if ((gtm_bco & (projection << shift)) == (header << shift)) {
+              if (1 < Verbosity()) {
+                  std::cout << std::hex
+                      << " Header found in BCO!"
+                      << " bco: 0x" << gtm_bco
+                      << " projection: 0x" << (header << shift)
+                      << std::dec << std::endl;
+              }
+              found = true;
+              break;
+          }
+          if ((gtm_bco & (projection << shift)) == (footer << shift)) {
+              if (1 < Verbosity()) {
+                  std::cout << std::hex
+                      << " Footer found in BCO!"
+                      << " bco: 0x" << gtm_bco
+                      << " projection: 0x" << (footer << shift)
+                      << std::dec << std::endl;
+              }
+              found = true;
+              break;
+          }
+      }
+      if (found) { continue; }
+
+      if (gtm_bco < minBCO)
+      {
+        // std::cout << "dropping hit with bco 0x" << std::hex
+        //       << gtm_bco << ", min bco: 0x" << minBCO
+        //       << std::endl;
+        continue;
+      }
+      if (!IsStandaloneMode() && gtm_bco > minBCO * 2)
+      {
+        continue;
+      }
+      auto newhit = std::make_unique<InttRawHitv2>();
+      int FEE = pool->iValue(j, "FEE");
+      newhit->set_packetid(pool->getIdentifier());
+      newhit->set_fee(FEE);
+      newhit->set_bco(gtm_bco);
+      newhit->set_adc(pool->iValue(j, "ADC"));
+      newhit->set_amplitude(pool->iValue(j, "AMPLITUDE"));
+      newhit->set_chip_id(pool->iValue(j, "CHIP_ID"));
+      newhit->set_channel_id(pool->iValue(j, "CHANNEL_ID"));
+      newhit->set_word(pool->iValue(j, "DATAWORD"));
+      newhit->set_FPHX_BCO(pool->iValue(j, "FPHX_BCO"));
+      newhit->set_full_FPHX(pool->iValue(j, "FULL_FPHX"));
+      newhit->set_full_ROC(pool->iValue(j, "FULL_ROC"));
+      newhit->set_event_counter(pool->iValue(j, "EVENT_COUNTER"));
+      gtm_bco += m_Rollover[FEE];
+
+      if (gtm_bco < m_PreviousClock[FEE])
+      {
+        m_Rollover[FEE] += 0x10000000000;
+        gtm_bco += 0x10000000000;  // rollover makes sure our bclks are ascending even if we roll over the 40 bit counter
+      }
+      m_PreviousClock[FEE] = gtm_bco;
+      m_BeamClockFEE[gtm_bco].insert(FEE);
+      m_FEEBclkMap[FEE] = gtm_bco;
+      if (Verbosity() > 2)
+      {
+        std::cout << "evtno: " << EventSequence
+                  << ", hits: " << j
+                  << ", nr_hits: " << num_hits
+                  << ", FEE: " << FEE
+                  << ", bco: 0x" << std::hex << gtm_bco << std::dec
+                  << ", min bco: 0x" << std::hex << minBCO << std::dec
+                  << ", channel: " << newhit->get_channel_id()
+                  << ", evt_counter: " << newhit->get_event_counter() << std::endl;
+      }
+      if (StreamingInputManager())
+      {
+        StreamingInputManager()->AddInttRawHit(gtm_bco, newhit.get());
+      }
+      m_InttRawHitMap[gtm_bco].push_back(newhit.release());
+    }
+  }
+  //    Print("FEEBCLK");
 }
 
 void SingleInttPoolInput::Print(const std::string &what) const
@@ -368,6 +402,13 @@ void SingleInttPoolInput::Print(const std::string &what) const
         std::cout << "fee: " << feeiter->get_fee()
                   << " at " << std::hex << feeiter << std::dec << std::endl;
       }
+    }
+  }
+  if (what == "ALL" || what == "REPAIR")
+  {
+    for (const auto &[packetid, pool] : poolmap)
+    {
+      pool->PrintBitShiftRepair();
     }
   }
   if (what == "ALL" || what == "STACK")

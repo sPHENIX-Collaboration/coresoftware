@@ -1,4 +1,5 @@
 #include "intt_pool.h"
+#include "InttBitShiftRepair.h"
 
 #include <Event/packet.h>
 
@@ -539,6 +540,40 @@ int intt_pool::intt_decode ()
 
   currentpos = index;
 
+  if (m_bitshift_repair)
+  {
+    m_bitshift_repair->Process(fee_data);
+  }
+  return decode_fee_data();
+}
+
+void intt_pool::SetBitShiftRepair(std::unique_ptr<InttBitShiftRepair> repair)
+{
+  static_assert(InttBitShiftRepair::NFEE == MAX_FEECOUNT);
+  m_bitshift_repair = std::move(repair);
+}
+
+int intt_pool::FlushBitShiftRepair()
+{
+  if (!m_bitshift_repair)
+  {
+    return 0;
+  }
+  _is_decoded = 1;
+  m_bitshift_repair->Flush(fee_data);
+  return decode_fee_data();
+}
+
+void intt_pool::PrintBitShiftRepair() const
+{
+  if (m_bitshift_repair)
+  {
+    m_bitshift_repair->Print("packet " + std::to_string(_myPacketid));
+  }
+}
+
+int intt_pool::decode_fee_data ()
+{
 
   // for ( int j = 0;  j <  fee_data[0].size(); j++)
   //   {
