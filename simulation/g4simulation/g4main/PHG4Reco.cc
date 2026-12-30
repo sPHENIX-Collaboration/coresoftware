@@ -927,14 +927,16 @@ void PHG4Reco::DefineMaterials()
   absorber_e864->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_Pb"), 0.99);
   absorber_e864->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_Sb"), 0.01);
 
+  // 1.62 % copper by volume (given here as mass fractions)
   G4Material *FPC = new G4Material("FPC", 1.542 * g / cm3, 2);
-  FPC->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_Cu"), 0.0162);
-  FPC->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_KAPTON"), 0.9838);
+  FPC->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_Cu"), 0.094);
+  FPC->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_KAPTON"), 0.906);
 
-  // This is an approximation for the W saturated epoxy of the EMCal.
+  // This is an approximation for the W saturated epoxy of the EMCal,
+  // half tungsten and half polystyrene by volume (given here as mass fractions)
   G4Material *W_Epoxy = new G4Material("W_Epoxy", density = 10.2 * g / cm3, ncomponents = 2);
-  W_Epoxy->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_W"), fractionmass = 0.5);
-  W_Epoxy->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_POLYSTYRENE"), fractionmass = 0.5);
+  W_Epoxy->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_W"), fractionmass = 0.948);
+  W_Epoxy->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_POLYSTYRENE"), fractionmass = 0.052);
 
   // from http://www.physi.uni-heidelberg.de/~adler/TRD/TRDunterlagen/RadiatonLength/tgc2.htm
   // Epoxy (for FR4 )
@@ -977,9 +979,9 @@ PMMA      -3  12.01 1.008 15.99  6.  1.  8.  1.19  3.6  5.7  1.4
                      */
   G4Material *PMMA =
       new G4Material("PMMA", density = 1.19 * g / cm3, ncomponents = 3);
-  PMMA->AddElement(G4NistManager::Instance()->FindOrBuildElement("C"), 3.6 / (3.6 + 5.7 + 1.4));
-  PMMA->AddElement(G4NistManager::Instance()->FindOrBuildElement("H"), 5.7 / (3.6 + 5.7 + 1.4));
-  PMMA->AddElement(G4NistManager::Instance()->FindOrBuildElement("O"), 1.4 / (3.6 + 5.7 + 1.4));
+  PMMA->AddElement(G4NistManager::Instance()->FindOrBuildElement("C"), natoms = 5);
+  PMMA->AddElement(G4NistManager::Instance()->FindOrBuildElement("H"), natoms = 8);
+  PMMA->AddElement(G4NistManager::Instance()->FindOrBuildElement("O"), natoms = 2);
 
   // scintillator for HCal, use a new name in order to change the Birks' constant
   G4Material *Uniplast_scintillator = new G4Material("Uniplast_scintillator", 1.06 * g / cm3, ncomponents = 1);
@@ -1012,10 +1014,11 @@ PMMA      -3  12.01 1.008 15.99  6.  1.  8.  1.19  3.6  5.7  1.4
   LSO->AddElement(elLu, natoms = 2);
   LSO->AddElement(G4NistManager::Instance()->FindOrBuildElement("O"), natoms = 5);
 
-  // Silver epoxy glue LOCTITE ABLESTIK 2902 for the silicon sensors and FPHX chips of INTT
+  // Silver epoxy glue LOCTITE ABLESTIK 2902 for the silicon sensors and FPHX chips of INTT,
+  // 21 % silver by volume (given here as mass fractions)
   G4Material *SilverEpoxyGlue_INTT = new G4Material("SilverEpoxyGlue_INTT", density = 3.2 * g / cm3, ncomponents = 2);
-  SilverEpoxyGlue_INTT->AddMaterial(Epoxy, fractionmass = 0.79);
-  SilverEpoxyGlue_INTT->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_Ag"), fractionmass = 0.21);
+  SilverEpoxyGlue_INTT->AddMaterial(Epoxy, fractionmass = 0.301);
+  SilverEpoxyGlue_INTT->AddMaterial(G4NistManager::Instance()->FindOrBuildMaterial("G4_Ag"), fractionmass = 0.699);
 
   // define P10 Gas which will be used for TPC Benchmarking
   G4Material *P10 =
