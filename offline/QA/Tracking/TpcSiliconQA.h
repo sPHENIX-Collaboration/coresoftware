@@ -30,7 +30,7 @@ class TpcSiliconQA : public SubsysReco
   void setEtaCut(float cutVal) { m_etacut = cutVal; }
   void setPhiCut(float cutVal) { m_phicut = cutVal; }
 
-  //! fill the histograms for one event out of n (default 1 = every event)
+  //! fill the histograms for one event out of n (default 10, set 1 for every event)
   void setEventPrescale(int n) { m_prescale = (n > 0 ? n : 1); }
 
  private:
@@ -55,7 +55,7 @@ class TpcSiliconQA : public SubsysReco
 
   std::string getHistoPrefix() const;
   int m_event = 0;
-  int m_prescale = 1;
+  int m_prescale = 10;
 
   TH2 *h_tpcsilicon_corr = nullptr;
   TH1 *h_crossing = nullptr;
