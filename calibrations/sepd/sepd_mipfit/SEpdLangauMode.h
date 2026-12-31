@@ -28,7 +28,7 @@ inline double sepd_langau_mode(double mpv, double sigmaL, double sigmaG, double 
 {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   if (!std::isfinite(mpv) || !std::isfinite(sigmaL) || !std::isfinite(sigmaG) ||
-      !std::isfinite(lo) || !std::isfinite(hi) || sigmaL <= 0.0 || sigmaG <= 0.0 || hi <= lo + 1.0)
+      !std::isfinite(lo) || !std::isfinite(hi) || sigmaL <= 0.0 || sigmaG < 0.0 || hi <= lo + 1.0)
   {
     return nan;
   }

@@ -75,6 +75,10 @@ class SEpdMipFitter : public SubsysReco
   void SetJointHiFraction(float frac) { m_jointHiFraction = frac; }
   void SetJointLoFraction(float frac) { m_jointLoFraction = frac; }
   void SetJointBackground(bool use) { m_jointBackground = use; }
+  // Gaussian smearing of the Landaus fixed to frac x the tile's peak (the peak the fit is seeded from); frac = 0 is a
+  // pure Landau, frac < 0 lets the width float (start m_gaussSigmaFraction x MPV). Default 0.20: at that width the
+  // two-particle fraction of the multi-MIP fit matches the one implied by the counted hit rate (Au+Au, run 78894).
+  void SetJointGaussSigmaFixed(float frac) { m_jointGaussFixed = frac; }
   void SetPeakSearchRange(float lo, float hi)
   {
     m_peakSearchLow = lo;
@@ -126,6 +130,21 @@ class SEpdMipFitter : public SubsysReco
     m_kfDeadCut = deadcut;
     m_kfDeadFrac = deadfrac;
     m_kfMinConst = minconst;
+  }
+  // Iterated cut for the k method: after the estimate at the fixed cut above, the cut is set to `frac` x the
+  // tile's current estimate and the estimate redone, `niter` times, so the tile and its references are compared at
+  // the same multiple of their own MIP (a fixed 100 ADC cut biases low-gain tiles high). An iteration without an
+  // estimate, or with fewer than the minimum count (SetKFallbackParams mincounts) above the new cut, keeps the previous
+  // one. frac <= 0: fixed cut only. Default 0.9.
+  // edgeFrac: if more than this fraction of the tile's entries is above a new cut, the cut has reached the tile's
+  // zero-suppression edge (a MIP close to the readout threshold), the comparison has no information left there, and
+  // the tile keeps the estimate at the fixed cut (kf_rel_edge = the iteration where that happened). In the
+  // iterations, a reference whose matching threshold is at its own edge is left out. <= 0: off.
+  void SetKFallbackRelativeCut(double frac, int niter = 6, double edgeFrac = 0.9)
+  {
+    m_kfRelCut = frac;
+    m_kfRelIter = niter;
+    m_kfRelEdge = edgeFrac;
   }
   // Optional bad-channel payload (CDBTTree, tower key -> isNoCalib, isRecovered).
   // Written only with the k fallback on and a non-empty name.
@@ -234,12 +253,16 @@ class SEpdMipFitter : public SubsysReco
   double m_kfDeadCut = 40;
   double m_kfDeadFrac = 1e-3;
   double m_kfMinConst = 5;
+  double m_kfRelCut = 0.9;  // iterated cut, fraction of the tile's own estimate; <= 0: fixed cut
+  int m_kfRelIter = 6;
+  double m_kfRelEdge = 0.9;  // zero-suppression edge: fraction of the tile's entries above the cut; <= 0: off
   std::string m_badChannelFileName;
   int m_kf_code[744]{};      // KFallbackCode
   double m_kf_const[744]{};  // median k C over references (also for good fits, cross-check); -1 if none
   double m_kf_err[744]{};    // half range; -1 if < 2 references
   double m_kf_cut[744]{};    // cut used [ADC]; -1 if none
   int m_kf_nref[744]{};      // references with a finite k
+  int m_kf_rel_edge[744]{};  // iteration where the iterated cut reached the zero-suppression edge (0 = never)
 
   TH2F *h_mpv_map = nullptr;
   TH1F *h_mpv_distribution = nullptr;
@@ -275,6 +298,7 @@ class SEpdMipFitter : public SubsysReco
   float m_jointHiFraction = 1.8;
   float m_jointLoFraction = 0.5;
   bool m_jointBackground = true;
+  float m_jointGaussFixed = 0.20;  // Gaussian width / peak, fixed; < 0: free
 
   // Testing mode parameters
   int m_testModeNChannels = -1;          // -1 = all channels, >0 = test N channels only

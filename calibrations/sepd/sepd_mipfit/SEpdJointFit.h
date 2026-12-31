@@ -52,6 +52,7 @@ struct SEpdJointFitOptions
   double hiFraction = 1.8;
   int maxMip = 1;
   bool background = true;
+  double gaussSigmaFixed = -1.0;  // >= 0: Gaussian width fixed to this value [ADC] (0 = pure Landau); < 0: free
 };
 
 inline double sepd_nmip_landau_location(double mpv, double sigmaL, int n)
@@ -171,7 +172,8 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
                                   {0.0, 0.5},
                                   {0.0, 3.0}};
   const bool checkLower[npar] = {false, true, true, false, false, false, false};
-  const bool checkUpper[npar] = {false, true, true, true, false, false, opt.maxMip > 1};
+  // a fixed parameter is not checked against the limits of the free one
+  const bool checkUpper[npar] = {false, true, true, opt.gaussSigmaFixed < 0.0, false, false, opt.maxMip > 1};
   const double steps[npar] = {0.05 * inRange, 0.02 * mpvStart, 0.01 * modeStart, 0.01 * modeStart, 0.05 * std::max(1.0, edge), 0.002, 0.02};
   const double starts[2][5] = {
       {std::clamp(sigmaLStart, 0.05 * modeStart, 0.35 * modeStart), std::clamp(sigmaGStart, 0.5, 0.25 * modeStart), 0.3, 0.02, 0.7},
@@ -196,6 +198,12 @@ inline SEpdJointFitResult sepd_joint_fit(TH1 *hist, double mpvStart, double sigm
     if (opt.maxMip <= 1)
     {
       fitter.Config().ParSettings(6).Fix();
+    }
+    if (opt.gaussSigmaFixed >= 0.0)
+    {
+      // no limits: a fixed value may be below the lower limit of the free parameter (0 for the pure Landau)
+      fitter.Config().ParSettings(3).Set("p3", opt.gaussSigmaFixed, steps[3]);
+      fitter.Config().ParSettings(3).Fix();
     }
     if (!opt.background)
     {
