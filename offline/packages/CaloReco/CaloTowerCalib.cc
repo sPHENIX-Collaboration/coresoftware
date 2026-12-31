@@ -97,6 +97,22 @@ int CaloTowerCalib::InitRun(PHCompositeNode *topNode)
                                   m_dettype == CaloTowerDefs::HCALIN ||
                                   m_dettype == CaloTowerDefs::HCALOUT);
 
+  // Take the threshold from the CDB (one value in GeV per calorimeter), unless the user set one.
+  // Without a payload (e.g. MC) the default stays.
+  if (m_apply_neg_energy_threshold && m_negEnergyThreshold == m_negEnergyThresholdDefault)
+  {
+    std::string url = CDBInterface::instance()->getUrl("CALO_ZSNegECut");
+    if (!url.empty())
+    {
+      CDBTTree cuttree(url);
+      float cut = cuttree.GetSingleFloatValue(m_detector);
+      if (cut < 0)  // false for NaN (value missing in the payload)
+      {
+        m_negEnergyThreshold = cut;
+      }
+    }
+  }
+
   ///////////////////////////////////////
   // energy calibration getting from CDB
   std::string default_time_independent_calib = m_detector+"_calib_ADC_to_ETower_default";
@@ -261,8 +277,6 @@ int CaloTowerCalib::InitRun(PHCompositeNode *topNode)
     }
   }
 
-  LoadZSNegEnergyCut();
-
   PHNodeIterator iter(topNode);
 
   // Looking for the DST node
@@ -291,50 +305,6 @@ int CaloTowerCalib::InitRun(PHCompositeNode *topNode)
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
-//____________________________________________________________________________..
-void CaloTowerCalib::LoadZSNegEnergyCut()
-{
-  // One payload per dataset with one cut in GeV per calorimeter (single floats CEMC, HCALIN, HCALOUT).
-  // Without a payload (e.g. MC) no cut is applied.
-  m_apply_ZSNegEnergyCut = false;
-  if (!m_doZSNegEnergyCut || (m_dettype != CaloTowerDefs::CEMC &&
-                              m_dettype != CaloTowerDefs::HCALIN &&
-                              m_dettype != CaloTowerDefs::HCALOUT))
-  {
-    return;
-  }
-
-  std::string url = m_directURL_ZSNegEnergyCut;
-  if (!m_giveDirectURL_ZSNegEnergyCut)
-  {
-    url = CDBInterface::instance()->getUrl(m_calibName_ZSNegEnergyCut);
-  }
-  if (url.empty())
-  {
-    if (Verbosity() > 0)
-    {
-      std::cout << "CaloTowerCalib::InitRun " << m_calibName_ZSNegEnergyCut << " not found, no negative energy cut on ZS towers" << std::endl;
-    }
-    return;
-  }
-
-  CDBTTree cuttree(url);
-  m_ZSNegEnergyCut = cuttree.GetSingleFloatValue(m_detector);
-  // a missing value reads as NaN; a cut that is not negative would flag good towers
-  if (!std::isfinite(m_ZSNegEnergyCut) || m_ZSNegEnergyCut >= 0.0F)
-  {
-    std::cout << "CaloTowerCalib::InitRun: invalid ZS negative energy cut " << m_ZSNegEnergyCut << " for " << m_detector
-              << " in " << url << ", not applied" << std::endl;
-    return;
-  }
-  m_apply_ZSNegEnergyCut = true;
-  if (Verbosity() > 0)
-  {
-    std::cout << "CaloTowerCalib::InitRun " << m_detector << " ZS towers below " << m_ZSNegEnergyCut << " GeV are flagged isBadChi2, from " << url << std::endl;
-  }
-}
-
-//____________________________________________________________________________..
 void CaloTowerCalib::LoadCalib(PHCompositeNode *topNode)
 {
   TowerInfoContainer *_raw_towers = findNode::getClass<TowerInfoContainer>(topNode, RawTowerNodeName);
@@ -467,11 +437,6 @@ int CaloTowerCalib::process_event(PHCompositeNode *topNode)
     calib_tower->set_energy(calib_energy);
 
     if (m_apply_neg_energy_threshold && calib_energy < m_negEnergyThreshold)
-    {
-      calib_tower->set_isBadChi2(true);
-    }
-
-    if (isZS && m_apply_ZSNegEnergyCut && calib_energy < m_ZSNegEnergyCut)
     {
       calib_tower->set_isBadChi2(true);
     }

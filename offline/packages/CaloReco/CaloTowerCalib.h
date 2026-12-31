@@ -80,18 +80,6 @@ class CaloTowerCalib : public SubsysReco
     m_directURL_ZScrosscalibT0 = url;
   }
 
-  void set_directURL_ZSNegEnergyCut(const std::string &url)
-  {
-    m_giveDirectURL_ZSNegEnergyCut = true;
-    m_directURL_ZSNegEnergyCut = url;
-  }
-
-  // flag ZS towers with calibrated energy below the CDB cut of this detector as isBadChi2
-  void set_doZSNegEnergyCut(bool doCut)
-  {
-    m_doZSNegEnergyCut = doCut;
-  }
-
   void set_doZScrosscalib(bool doZScrosscalib)
   {
     m_doZScrosscalib = doZScrosscalib;
@@ -201,15 +189,9 @@ class CaloTowerCalib : public SubsysReco
   bool m_doAbortNoZSCalib{false};
 
   bool m_doNegEnergyThreshold{true};
-  float m_negEnergyThreshold{-2.0F}; /*GeV*/
+  static constexpr float m_negEnergyThresholdDefault{-2.0F}; /*GeV*/
+  float m_negEnergyThreshold{m_negEnergyThresholdDefault}; /*GeV*/
   bool m_apply_neg_energy_threshold{false};
-
-  bool m_doZSNegEnergyCut{true};
-  bool m_giveDirectURL_ZSNegEnergyCut{false};
-  std::string m_directURL_ZSNegEnergyCut;
-  std::string m_calibName_ZSNegEnergyCut{"CALO_ZSNegECut"};
-  bool m_apply_ZSNegEnergyCut{false};
-  float m_ZSNegEnergyCut{0.0F}; /*GeV, from the CDB*/
 
   CDBTTree *cdbttree = nullptr;
   CDBTTree *cdbttree_time = nullptr;
@@ -225,7 +207,6 @@ class CaloTowerCalib : public SubsysReco
 
   BunchT0 getBunchT0(PHCompositeNode *topNode) const;
   void LoadCalib(PHCompositeNode *topNode);
-  void LoadZSNegEnergyCut();
 
   struct CDBInfo
   {
