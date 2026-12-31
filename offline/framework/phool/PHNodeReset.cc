@@ -14,6 +14,10 @@ void PHNodeReset::perform(PHNode* node)
 {
   if (!node->getResetFlag())
   {
+    if (verbosity > 0)
+    {
+      std::cout << "PHNodeReset: reset flag not set for " << node->getName() << std::endl;
+    }
     return;
   }
   if (verbosity > 0)

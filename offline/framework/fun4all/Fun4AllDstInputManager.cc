@@ -209,6 +209,7 @@ readagain:
   // check if the local SubsysReco discards this event
   if (RejectEvent() != Fun4AllReturnCodes::EVENT_OK)
   {
+    m_IManager->ResetObjectsOfThisManager(dstNode);
     goto readagain;// NOLINT(hicpp-avoid-goto)
   }
   syncobject = findNode::getClass<SyncObject>(dstNode, syncdefs::SYNCNODENAME);
@@ -372,6 +373,7 @@ int Fun4AllDstInputManager::SyncIt(const SyncObject *mastersync)
       // Here the event counter and segment number and run number do agree - we found the right match
       // now read the full event (previously we only read the sync object)
       PHCompositeNode *dummy;
+      m_IManager->ResetObjectsOfThisManager(dstNode);
       dummy = m_IManager->read(dstNode);
       if (!dummy)
       {

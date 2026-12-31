@@ -5,6 +5,7 @@
 #include "PHCompositeNode.h"
 #include "PHIODataNode.h"
 #include "PHNodeIterator.h"
+#include "PHNodeReset.h"
 #include "phooldefs.h"
 
 #include <TBranch.h>  // for TBranch
@@ -31,19 +32,19 @@
 #include <utility>
 #include <vector>
 
-PHNodeIOManager::PHNodeIOManager(const std::string& f,
+PHNodeIOManager::PHNodeIOManager(const std::string &f,
                                  const PHAccessType a)
 {
   isFunctionalFlag = setFile(f, "titled by PHOOL", a) ? 1 : 0;
 }
 
-PHNodeIOManager::PHNodeIOManager(const std::string& f, const std::string& title,
+PHNodeIOManager::PHNodeIOManager(const std::string &f, const std::string &title,
                                  const PHAccessType a)
   : isFunctionalFlag(setFile(f, title, a) ? 1 : 0)
 {
 }
 
-PHNodeIOManager::PHNodeIOManager(const std::string& f, const PHAccessType a,
+PHNodeIOManager::PHNodeIOManager(const std::string &f, const PHAccessType a,
                                  const PHTreeType treeindex)
 {
   if (treeindex != PHEventTree)
@@ -73,7 +74,7 @@ void PHNodeIOManager::closeFile()
   }
 }
 
-bool PHNodeIOManager::setFile(const std::string& f, const std::string& title,
+bool PHNodeIOManager::setFile(const std::string &f, const std::string &title,
                               const PHAccessType a)
 {
   filename = f;
@@ -139,7 +140,7 @@ bool PHNodeIOManager::setFile(const std::string& f, const std::string& title,
   return false;
 }
 
-bool PHNodeIOManager::write(PHCompositeNode* topNode)
+bool PHNodeIOManager::write(PHCompositeNode *topNode)
 {
   // The write function of the PHCompositeNode topNode will
   // recursively call the write functions of its subnodes, thus
@@ -160,11 +161,11 @@ bool PHNodeIOManager::write(PHCompositeNode* topNode)
   return false;
 }
 
-bool PHNodeIOManager::write(TObject** data, const std::string& path, int nodebuffersize, int nodesplitlevel)
+bool PHNodeIOManager::write(TObject **data, const std::string &path, int nodebuffersize, int nodesplitlevel)
 {
   if (file && tree)
   {
-    TBranch* thisBranch = tree->GetBranch(path.c_str());
+    TBranch *thisBranch = tree->GetBranch(path.c_str());
     if (!thisBranch)
     {
       int use_splitlevel = splitlevel;
@@ -198,8 +199,8 @@ bool PHNodeIOManager::read(size_t requestedEvent)
   return readEventFromFile(requestedEvent);
 }
 
-PHCompositeNode*
-PHNodeIOManager::read(PHCompositeNode* topNode, size_t requestedEvent)
+PHCompositeNode *
+PHNodeIOManager::read(PHCompositeNode *topNode, size_t requestedEvent)
 {
   // No tree means we have not yet looked at the file,
   // so we'll reconstruct the node tree now.
@@ -243,7 +244,7 @@ void PHNodeIOManager::print() const
 }
 
 std::string
-PHNodeIOManager::getBranchClassName(TBranch* branch)
+PHNodeIOManager::getBranchClassName(TBranch *branch)
 {
   // OK. Here all the game is to find out the name of the type
   // contained in this branch.  In ROOT pre-3.01/05 versions, all
@@ -255,7 +256,7 @@ PHNodeIOManager::getBranchClassName(TBranch* branch)
   // { } else if { } ...
 
 #if ROOT_VERSION_CODE >= ROOT_VERSION(3, 01, 5)
-  TBranchElement* be = dynamic_cast<TBranchElement*>(branch);
+  TBranchElement *be = dynamic_cast<TBranchElement *>(branch);
 
   if (be)
   {
@@ -264,13 +265,13 @@ PHNodeIOManager::getBranchClassName(TBranch* branch)
   }
 #endif
 
-  TBranchObject* bo = dynamic_cast<TBranchObject*>(branch);
+  TBranchObject *bo = dynamic_cast<TBranchObject *>(branch);
   if (bo)
   {
     // For this one we need to go down a little before getting the
     // name...
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-    TLeafObject* leaf = static_cast<TLeafObject*>(branch->GetLeaf(branch->GetName()));
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+    TLeafObject *leaf = static_cast<TLeafObject *>(branch->GetLeaf(branch->GetName()));
     assert(leaf != nullptr);
     return leaf->GetTypeName();
   }
@@ -296,9 +297,9 @@ bool PHNodeIOManager::readEventFromFile(size_t requestedEvent)
   // otherwise mixing of reading 2.25/03 DST with writing some
   // 3.01/05 trees will fail.
   std::string currdir = gDirectory->GetPath();
-  TFile* file_ptr = gFile;  // save current gFile
+  TFile *file_ptr = gFile;  // save current gFile
   file->cd();
-  
+
   if (requestedEvent)
   {
     bytesRead = tree->GetEvent(requestedEvent);
@@ -306,7 +307,7 @@ bool PHNodeIOManager::readEventFromFile(size_t requestedEvent)
     {
       eventNumber = requestedEvent + 1;
     }
-//    tree->DropBaskets();
+    //    tree->DropBaskets();
   }
   else
   {
@@ -328,16 +329,16 @@ bool PHNodeIOManager::readEventFromFile(size_t requestedEvent)
   return true;
 }
 
-int PHNodeIOManager::readSpecific(size_t requestedEvent, const std::string& objectName)
+int PHNodeIOManager::readSpecific(size_t requestedEvent, const std::string &objectName)
 {
   // objectName should be one of the valid branch name of the "T" TTree, and
   // should be one of the branches selected by selectObjectToRead() method.
   // No wildcard allowed for the moment.
-  std::map<std::string, TBranch*>::const_iterator p = fBranches.find(objectName);
+  std::map<std::string, TBranch *>::const_iterator p = fBranches.find(objectName);
 
   if (p != fBranches.end())
   {
-    TBranch* branch = p->second;
+    TBranch *branch = p->second;
     if (branch)
     {
       return branch->GetEvent(requestedEvent);
@@ -351,8 +352,8 @@ int PHNodeIOManager::readSpecific(size_t requestedEvent, const std::string& obje
   return 0;
 }
 
-PHCompositeNode*
-PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
+PHCompositeNode *
+PHNodeIOManager::reconstructNodeTree(PHCompositeNode *topNode)
 {
   if (!file)
   {
@@ -367,7 +368,7 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
     return nullptr;
   }
 
-  file->GetObject(TreeName.c_str(),tree);
+  file->GetObject(TreeName.c_str(), tree);
 
   if (!tree)
   {
@@ -379,8 +380,8 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
   {
     tree->SetCacheSize(m_TTreeCacheSize);
   }
-// avoids retaining old, already-read decompressed basket buffers
-// since we only read forward, keeping old buffers would not help us in any way
+  // avoids retaining old, already-read decompressed basket buffers
+  // since we only read forward, keeping old buffers would not help us in any way
   tree->SetMaxVirtualSize(0);
 
   // ROOT sucks, we need a unique name for the tree so we can open multiple
@@ -403,7 +404,7 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
   }
   // The file contains a TTree with a list of the TBranchObjects
   // attached to it.
-  TObjArray* branchArray = tree->GetListOfBranches();
+  TObjArray *branchArray = tree->GetListOfBranches();
 
   // We need these in the loops down below...
   size_t i;
@@ -433,7 +434,7 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
         nodeIter.cd(splitvec[ia]);
       }
     }
-    TBranch* thisBranch = (TBranch*) ((*branchArray)[i]);
+    TBranch *thisBranch = (TBranch *) ((*branchArray)[i]);
 
     // Skip non-selected branches
     if (thisBranch->TestBit(kDoNotProcess))
@@ -451,7 +452,7 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
     fBranches[branchName] = thisBranch;
 
     assert(gROOT != nullptr);
-    TClass* thisClass = gROOT->GetClass(branchClassName.c_str());
+    TClass *thisClass = gROOT->GetClass(branchClassName.c_str());
 
     if (!thisClass)
     {
@@ -464,16 +465,16 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
     // later if a class is not loaded
     assert(thisClass != nullptr);
 
-    PHIODataNode<TObject>* newIODataNode = static_cast<PHIODataNode<TObject>*>(nodeIter.findFirst("PHIODataNode", *splitvec.rbegin()));// NOLINT(cppcoreguidelines-pro-type-static-cast-downcast)
+    PHIODataNode<TObject> *newIODataNode = static_cast<PHIODataNode<TObject> *>(nodeIter.findFirst("PHIODataNode", *splitvec.rbegin()));  // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast)
     if (!newIODataNode)
     {
-      TObject* newTObject = static_cast<TObject*>(thisClass->New());
+      TObject *newTObject = static_cast<TObject *>(thisClass->New());
       newIODataNode = new PHIODataNode<TObject>(newTObject, *splitvec.rbegin());
       nodeIter.addNode(newIODataNode);
     }
     else
     {
-      TObject* oldobject = newIODataNode->getData();
+      TObject *oldobject = newIODataNode->getData();
       std::string oldclass = oldobject->ClassName();
       if (oldclass != branchClassName)
       {
@@ -488,7 +489,7 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
         std::cout << "CAVEAT: If you use local copies of pointers to data nodes" << std::endl
                   << "instead of searching the node tree you are in trouble now" << std::endl;
         delete newIODataNode;
-        TObject* newTObject = static_cast<TObject*>(thisClass->New());
+        TObject *newTObject = static_cast<TObject *>(thisClass->New());
         newIODataNode = new PHIODataNode<TObject>(newTObject, *splitvec.rbegin());
         nodeIter.addNode(newIODataNode);
       }
@@ -514,7 +515,7 @@ PHNodeIOManager::reconstructNodeTree(PHCompositeNode* topNode)
   return topNode;
 }
 
-void PHNodeIOManager::selectObjectToRead(const std::string& objectName, bool readit)
+void PHNodeIOManager::selectObjectToRead(const std::string &objectName, bool readit)
 {
   objectToRead[objectName] = readit;
 
@@ -532,9 +533,9 @@ void PHNodeIOManager::selectObjectToRead(const std::string& objectName, bool rea
   return;
 }
 
-bool PHNodeIOManager::isSelected(const std::string& objectName)
+bool PHNodeIOManager::isSelected(const std::string &objectName)
 {
-  std::map<std::string, TBranch*>::const_iterator p = fBranches.find(objectName);
+  std::map<std::string, TBranch *>::const_iterator p = fBranches.find(objectName);
 
   return p != fBranches.end();
 }
@@ -574,7 +575,7 @@ PHNodeIOManager::GetFileSize()
   return 0.;
 }
 
-std::map<std::string, TBranch*>*
+std::map<std::string, TBranch *> *
 PHNodeIOManager::GetBranchMap()
 {
   FillBranchMap();
@@ -585,14 +586,14 @@ int PHNodeIOManager::FillBranchMap()
 {
   if (fBranches.empty())
   {
-    TTree* treetmp = nullptr;
-    file->GetObject(TreeName.c_str(),treetmp);
+    TTree *treetmp = nullptr;
+    file->GetObject(TreeName.c_str(), treetmp);
     if (treetmp)
     {
-      TObjArray* branchArray = treetmp->GetListOfBranches();
+      TObjArray *branchArray = treetmp->GetListOfBranches();
       for (size_t i = 0; i < (size_t) (branchArray->GetEntriesFast()); i++)
       {
-        TBranch* thisBranch = (TBranch*) ((*branchArray)[i]);
+        TBranch *thisBranch = (TBranch *) ((*branchArray)[i]);
         std::string branchName = (*branchArray)[i]->GetName();
         fBranches[branchName] = thisBranch;
       }
@@ -607,14 +608,14 @@ int PHNodeIOManager::FillBranchMap()
   return 0;
 }
 
-bool PHNodeIOManager::NodeExist(const std::string& nodename)
+bool PHNodeIOManager::NodeExist(const std::string &nodename)
 {
   if (fBranches.empty())
   {
     FillBranchMap();
   }
   std::string delimeters = phooldefs::branchpathdelim + phooldefs::legacypathdelims;  // add old backslash for backward compat
-  for (auto& fBranche : fBranches)
+  for (auto &fBranche : fBranches)
   {
     std::vector<std::string> splitvec;
     boost::split(splitvec, fBranche.first, boost::is_any_of(delimeters));
@@ -635,7 +636,7 @@ void PHNodeIOManager::DisableReadCache()
   // delete the existing cache after disconnecting it from the TFile
   if (file)
   {
-    auto* cache = file->GetCacheRead();
+    auto *cache = file->GetCacheRead();
     file->SetCacheRead(nullptr);
     delete cache;
   }
@@ -650,4 +651,26 @@ void PHNodeIOManager::TTreeCacheSize(int64_t size)
     tree->SetCacheSize(size);
   }
   return;
+}
+
+void PHNodeIOManager::ResetObjectsOfThisManager(PHCompositeNode *dstnode)
+{
+  if (!dstnode)
+  {
+    return;
+  }
+  PHNodeReset reset;
+  PHNodeIterator iter(dstnode);
+  for (const auto &branchiter : *(GetBranchMap()))
+  {
+    const std::string &path = branchiter.first;
+    const auto pos = path.find_last_of(phooldefs::branchpathdelim);
+    const std::string nodename = std::string(std::string_view(path).substr(pos == std::string::npos ? 0 : pos + 1));
+    PHNode *node = iter.findFirst("PHIODataNode", nodename);
+    if (!node)
+    {
+      continue;
+    }
+    reset.perform(node);
+  }
 }
