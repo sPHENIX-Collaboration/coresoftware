@@ -259,6 +259,7 @@ int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
   m_fitResultsTree->Branch("kf_err", (double *) nullptr, "kf_err/D");
   m_fitResultsTree->Branch("kf_cut", (double *) nullptr, "kf_cut/D");
   m_fitResultsTree->Branch("kf_nref", (int *) nullptr, "kf_nref/I");
+  m_fitResultsTree->Branch("kf_rel_edge", (int *) nullptr, "kf_rel_edge/I");
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -509,6 +510,7 @@ void SEpdMipFitter::FitAllChannels()
   m_fitResultsTree->SetBranchAddress("first_status", &tree_first_status);
   int tree_kf_code = KF_NOT_RUN;
   int tree_kf_nref = 0;
+  int tree_kf_rel_edge = 0;
   double tree_kf_const = -1;
   double tree_kf_err = -1;
   double tree_kf_cut = -1;
@@ -517,6 +519,7 @@ void SEpdMipFitter::FitAllChannels()
   m_fitResultsTree->SetBranchAddress("kf_err", &tree_kf_err);
   m_fitResultsTree->SetBranchAddress("kf_cut", &tree_kf_cut);
   m_fitResultsTree->SetBranchAddress("kf_nref", &tree_kf_nref);
+  m_fitResultsTree->SetBranchAddress("kf_rel_edge", &tree_kf_rel_edge);
   auto setJointBranches = [&](int ch)
   {
     tree_joint_code = m_joint_code[ch];
@@ -600,6 +603,7 @@ void SEpdMipFitter::FitAllChannels()
     m_kf_err[ich] = -1;
     m_kf_cut[ich] = -1;
     m_kf_nref[ich] = 0;
+    m_kf_rel_edge[ich] = 0;
 
     unsigned int epdkey0 = TowerInfoDefs::encode_epd(ich);
     std::string hname = "h_tile_arm" + std::to_string(TowerInfoDefs::get_epd_arm(epdkey0)) + "_sec" +
@@ -659,6 +663,7 @@ void SEpdMipFitter::FitAllChannels()
     tree_kf_err = m_kf_err[ich];
     tree_kf_cut = m_kf_cut[ich];
     tree_kf_nref = m_kf_nref[ich];
+    tree_kf_rel_edge = m_kf_rel_edge[ich];
 
     if (m_hists[ich] && m_fitOk[ich])
     {
@@ -1132,6 +1137,7 @@ void SEpdMipFitter::KFallback()
     m_kf_err[ich] = -1;
     m_kf_cut[ich] = -1;
     m_kf_nref[ich] = 0;
+    m_kf_rel_edge[ich] = 0;
     TH1 *h = m_hists[ich];
     const unsigned int key = TowerInfoDefs::encode_epd(ich);
     const int arm = TowerInfoDefs::get_epd_arm(key);
@@ -1159,6 +1165,28 @@ void SEpdMipFitter::KFallback()
     std::string refText;
     if (h && !refs.empty())
     {
+      // k_j C_j for every reference at cut `cut` (empty if the cut is unavailable); with refEdge, a reference whose
+      // threshold T_j is at its own zero-suppression edge (more than m_kfRelEdge of its entries above T_j) is left out
+      auto predictAt = [&](double cut, bool refEdge, std::vector<double> &out, std::string &text)
+      {
+        out.clear();
+        text.clear();
+        const double nt = cut > 0 ? sepd_above(h, cut) : -1;
+        for (int r : refs)
+        {
+          const double T = nt > 0 ? sepd_level(m_hists[r], nt) : -1;
+          const double refTotal = m_hists[r]->Integral(0, m_hists[r]->GetNbinsX() + 1);
+          if (T > 0 && refEdge && sepd_above(m_hists[r], T) > m_kfRelEdge * refTotal)
+          {
+            continue;
+          }
+          if (T > 0)
+          {
+            out.push_back(cut / T * m_peak_mode[r]);
+            text += " " + std::to_string(r) + ":" + std::to_string(cut / T).substr(0, 5) + "*" + std::to_string((int) std::lround(m_peak_mode[r]));
+          }
+        }
+      };
       // high cut if it has enough counts, else the low cut; a cut outside the regular bins is unavailable
       double cu = -1;
       if (sepd_above(h, m_kfCut) >= m_kfMinCounts)
@@ -1169,17 +1197,41 @@ void SEpdMipFitter::KFallback()
       {
         cu = m_kfCutLow;
       }
-      m_kf_cut[ich] = cu;
-      const double nt = cu > 0 ? sepd_above(h, cu) : -1;
-      for (int r : refs)
+      predictAt(cu, false, pred, refText);
+      // iterated cut: frac x the current estimate; an iteration without an estimate or with fewer than m_kfMinCounts
+      // entries above the new cut keeps the previous one, and a cut at the zero-suppression edge goes back to the
+      // fixed cut
+      const double fixedCut = cu;
+      const std::vector<double> fixedPred = pred;
+      const std::string fixedText = refText;
+      const double total = h->Integral(0, h->GetNbinsX() + 1);
+      for (int it = 0; m_kfRelCut > 0 && it < m_kfRelIter && !pred.empty(); it++)
       {
-        const double T = nt > 0 ? sepd_level(m_hists[r], nt) : -1;
-        if (T > 0)
+        const double next = m_kfRelCut * sepd_median(pred);
+        if (m_kfRelEdge > 0 && total > 0 && sepd_above(h, next) > m_kfRelEdge * total)
         {
-          pred.push_back(cu / T * m_peak_mode[r]);
-          refText += " " + std::to_string(r) + ":" + std::to_string(cu / T).substr(0, 5) + "*" + std::to_string((int) std::lround(m_peak_mode[r]));
+          m_kf_rel_edge[ich] = it + 1;
+          cu = fixedCut;
+          pred = fixedPred;
+          refText = fixedText;
+          break;
         }
+        if (sepd_above(h, next) < m_kfMinCounts)
+        {
+          break;
+        }
+        std::vector<double> predNext;
+        std::string textNext;
+        predictAt(next, m_kfRelEdge > 0, predNext, textNext);
+        if (predNext.empty())
+        {
+          break;
+        }
+        cu = next;
+        pred.swap(predNext);
+        refText.swap(textNext);
       }
+      m_kf_cut[ich] = cu;
       m_kf_nref[ich] = pred.size();
       if (!pred.empty())
       {
@@ -1256,7 +1308,12 @@ void SEpdMipFitter::KFallback()
                 << " ring " << ring << " phi " << phi << ", fit status " << m_fit_status[ich] << "): " << names[code];
       if (code == KF_RECOVERED)
       {
-        std::cout << " " << m_kf_const[ich] << " +- " << m_kf_err[ich] << " (cut " << m_kf_cut[ich] << ")";
+        std::cout << " " << m_kf_const[ich] << " +- " << m_kf_err[ich] << " (cut " << m_kf_cut[ich];
+        if (m_kf_rel_edge[ich] > 0)
+        {
+          std::cout << ", fixed: iteration " << m_kf_rel_edge[ich] << " reached the zero-suppression edge";
+        }
+        std::cout << ")";
       }
       std::cout << " refs" << (refText.empty() ? " none" : refText) << std::endl;
     }
@@ -1355,6 +1412,7 @@ void SEpdMipFitter::WriteFitConfig()
   double joint_hi_fraction = m_jointHiFraction;
   double joint_lo_fraction = m_jointLoFraction;
   int joint_background = m_jointBackground ? 1 : 0;
+  double joint_gauss_fixed = m_jointGaussFixed;
   double gauss_sigma_fraction = m_gaussSigmaFraction;
   double peak_search_low = m_peakSearchLow;
   double peak_search_high = m_peakSearchHigh;
@@ -1374,6 +1432,9 @@ void SEpdMipFitter::WriteFitConfig()
   double kf_dead_cut = m_kfDeadCut;
   double kf_dead_frac = m_kfDeadFrac;
   double kf_min_const = m_kfMinConst;
+  double kf_rel_cut = m_kfRelCut;
+  int kf_rel_iter = m_kfRelIter;
+  double kf_rel_edge_frac = m_kfRelEdge;
   TTree *config = new TTree("fit_config", "SEpdMipFitter configuration");
   config->Branch("joint_floor_adc", &joint_floor_adc, "joint_floor_adc/D");
   config->Branch("joint_min_entries", &joint_min_entries, "joint_min_entries/I");
@@ -1381,6 +1442,7 @@ void SEpdMipFitter::WriteFitConfig()
   config->Branch("joint_hi_fraction", &joint_hi_fraction, "joint_hi_fraction/D");
   config->Branch("joint_lo_fraction", &joint_lo_fraction, "joint_lo_fraction/D");
   config->Branch("joint_background", &joint_background, "joint_background/I");
+  config->Branch("joint_gauss_fixed", &joint_gauss_fixed, "joint_gauss_fixed/D");
   config->Branch("gauss_sigma_fraction", &gauss_sigma_fraction, "gauss_sigma_fraction/D");
   config->Branch("peak_search_low", &peak_search_low, "peak_search_low/D");
   config->Branch("peak_search_high", &peak_search_high, "peak_search_high/D");
@@ -1400,6 +1462,9 @@ void SEpdMipFitter::WriteFitConfig()
   config->Branch("kf_dead_cut", &kf_dead_cut, "kf_dead_cut/D");
   config->Branch("kf_dead_frac", &kf_dead_frac, "kf_dead_frac/D");
   config->Branch("kf_min_const", &kf_min_const, "kf_min_const/D");
+  config->Branch("kf_rel_cut", &kf_rel_cut, "kf_rel_cut/D");
+  config->Branch("kf_rel_iter", &kf_rel_iter, "kf_rel_iter/I");
+  config->Branch("kf_rel_edge_frac", &kf_rel_edge_frac, "kf_rel_edge_frac/D");
   config->Fill();
   config->Write();
   config->ResetBranchAddresses();
@@ -1456,6 +1521,7 @@ bool SEpdMipFitter::FitHistogramMultiStage(TH1 *hist, int channel,
   seedOptions.hiFraction = m_jointHiFraction;
   seedOptions.loFraction = m_jointLoFraction;
   seedOptions.background = m_jointBackground;
+  seedOptions.gaussSigmaFixed = m_jointGaussFixed >= 0 ? m_jointGaussFixed * peak_pos : -1.0;
   const SEpdJointFitResult seeded = sepd_joint_fit(hist, mpv_guess, sigma_guess, m_gaussSigmaFraction * mpv_guess, peak_pos, seedOptions);
   m_joint_code[channel] = seeded.code;
   if (m_logFile.is_open())
