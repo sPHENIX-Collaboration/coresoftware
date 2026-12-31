@@ -1,6 +1,6 @@
-#include "TruthEtWeightReco.h"
+#include "HijingCaloEtWeightReco.h"
 
-#include "TruthEtWeightInfov1.h"
+#include "HijingCaloEtWeightInfov1.h"
 
 #include <ffaobjects/EventHeader.h>
 
@@ -37,14 +37,14 @@ namespace
   constexpr double eta_max = 1.1;
 }  // namespace
 
-TruthEtWeightReco::TruthEtWeightReco(const std::string &name)
+HijingCaloEtWeightReco::HijingCaloEtWeightReco(const std::string &name)
   : SubsysReco(name)
 {
 }
 
-TruthEtWeightReco::~TruthEtWeightReco() = default;
+HijingCaloEtWeightReco::~HijingCaloEtWeightReco() = default;
 
-int TruthEtWeightReco::InitRun(PHCompositeNode *topNode)
+int HijingCaloEtWeightReco::InitRun(PHCompositeNode *topNode)
 {
   std::unique_ptr<TFile> file(TFile::Open(m_weight_file.c_str(), "READ"));
   auto *hist = file && !file->IsZombie() ? file->Get<TH1>("h_truth_et_weight") : nullptr;
@@ -63,21 +63,21 @@ int TruthEtWeightReco::InitRun(PHCompositeNode *topNode)
     std::cout << Name() << ": DST node missing" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
-  if (!findNode::getClass<TruthEtWeightInfo>(topNode, "TruthEtWeightInfo"))
+  if (!findNode::getClass<HijingCaloEtWeightInfo>(topNode, "HijingCaloEtWeightInfo"))
   {
-    dstNode->addNode(new PHIODataNode<PHObject>(new TruthEtWeightInfov1(), "TruthEtWeightInfo", "PHObject"));
+    dstNode->addNode(new PHIODataNode<PHObject>(new HijingCaloEtWeightInfov1(), "HijingCaloEtWeightInfo", "PHObject"));
   }
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
-int TruthEtWeightReco::process_event(PHCompositeNode *topNode)
+int HijingCaloEtWeightReco::process_event(PHCompositeNode *topNode)
 {
   auto *truthinfo = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo");
-  auto *info = findNode::getClass<TruthEtWeightInfo>(topNode, "TruthEtWeightInfo");
+  auto *info = findNode::getClass<HijingCaloEtWeightInfo>(topNode, "HijingCaloEtWeightInfo");
   auto *header = findNode::getClass<EventHeader>(topNode, "EventHeader");
   if (!truthinfo || !info || !header)
   {
-    std::cout << Name() << ": G4TruthInfo, EventHeader or TruthEtWeightInfo missing" << std::endl;
+    std::cout << Name() << ": G4TruthInfo, EventHeader or HijingCaloEtWeightInfo missing" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
@@ -103,7 +103,7 @@ int TruthEtWeightReco::process_event(PHCompositeNode *topNode)
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
-double TruthEtWeightReco::get_hijing_truth_et(PHG4TruthInfoContainer *truthinfo)
+double HijingCaloEtWeightReco::get_hijing_truth_et(PHG4TruthInfoContainer *truthinfo)
 {
   double sum = 0;
   const auto range = truthinfo->GetPrimaryParticleRange();

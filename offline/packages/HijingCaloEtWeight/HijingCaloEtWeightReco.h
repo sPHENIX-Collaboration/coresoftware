@@ -1,5 +1,5 @@
-#ifndef TRUTHETWEIGHT_TRUTHETWEIGHTRECO_H
-#define TRUTHETWEIGHT_TRUTHETWEIGHTRECO_H
+#ifndef HIJINGCALOETWEIGHT_HIJINGCALOETWEIGHTRECO_H
+#define HIJINGCALOETWEIGHT_HIJINGCALOETWEIGHTRECO_H
 
 #include <fun4all/SubsysReco.h>
 
@@ -10,14 +10,15 @@ class PHCompositeNode;
 class PHG4TruthInfoContainer;
 class TH1;
 
-// Puts the truth ET weight of each MC event on the node TruthEtWeightInfo.
+// Event weight that makes the calo ET of HIJING events match data.
+// It is looked up from the HIJING truth ET and put on the node HijingCaloEtWeightInfo.
 // Ncoll = 0: weight 0. Ncoll > 0 and truth ET = 0: weight 1.
 // Needs the nodes G4TruthInfo and EventHeader.
-class TruthEtWeightReco : public SubsysReco
+class HijingCaloEtWeightReco : public SubsysReco
 {
  public:
-  explicit TruthEtWeightReco(const std::string &name = "TruthEtWeightReco");
-  ~TruthEtWeightReco() override;
+  explicit HijingCaloEtWeightReco(const std::string &name = "HijingCaloEtWeightReco");
+  ~HijingCaloEtWeightReco() override;
 
   // file with the histogram h_truth_et_weight (weight vs HIJING truth ET)
   void set_weight_file(const std::string &file) { m_weight_file = file; }

@@ -1,17 +1,17 @@
-#ifndef TRUTHETWEIGHT_TRUTHETWEIGHTINFO_H
-#define TRUTHETWEIGHT_TRUTHETWEIGHTINFO_H
+#ifndef HIJINGCALOETWEIGHT_HIJINGCALOETWEIGHTINFO_H
+#define HIJINGCALOETWEIGHT_HIJINGCALOETWEIGHTINFO_H
 
 #include <phool/PHObject.h>
 
 #include <iostream>
 #include <limits>
 
-class TruthEtWeightInfo : public PHObject
+class HijingCaloEtWeightInfo : public PHObject
 {
  public:
-  ~TruthEtWeightInfo() override = default;
+  ~HijingCaloEtWeightInfo() override = default;
 
-  void identify(std::ostream &os = std::cout) const override { os << "TruthEtWeightInfo base class" << std::endl; }
+  void identify(std::ostream &os = std::cout) const override { os << "HijingCaloEtWeightInfo base class" << std::endl; }
   int isValid() const override { return 0; }
 
   // HIJING truth ET, |eta| < 1.1
@@ -23,10 +23,10 @@ class TruthEtWeightInfo : public PHObject
   virtual void set_weight(float /*weight*/) {}
 
  protected:
-  TruthEtWeightInfo() = default;
+  HijingCaloEtWeightInfo() = default;
 
  private:
-  ClassDefOverride(TruthEtWeightInfo, 1);
+  ClassDefOverride(HijingCaloEtWeightInfo, 1);
 };
 
 #endif

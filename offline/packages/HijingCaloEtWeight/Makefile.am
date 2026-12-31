@@ -11,34 +11,34 @@ AM_LDFLAGS = \
   -L$(OFFLINE_MAIN)/lib64
 
 lib_LTLIBRARIES = \
-  libTruthEtWeight_io.la \
-  libTruthEtWeight.la
+  libHijingCaloEtWeight_io.la \
+  libHijingCaloEtWeight.la
 
 pkginclude_HEADERS = \
-  TruthEtWeightInfo.h \
-  TruthEtWeightInfov1.h \
-  TruthEtWeightReco.h
+  HijingCaloEtWeightInfo.h \
+  HijingCaloEtWeightInfov1.h \
+  HijingCaloEtWeightReco.h
 
 ROOTDICTS = \
-  TruthEtWeightInfo_Dict.cc \
-  TruthEtWeightInfov1_Dict.cc
+  HijingCaloEtWeightInfo_Dict.cc \
+  HijingCaloEtWeightInfov1_Dict.cc
 
 pcmdir = $(libdir)
 nobase_dist_pcm_DATA = \
-  TruthEtWeightInfo_Dict_rdict.pcm \
-  TruthEtWeightInfov1_Dict_rdict.pcm
+  HijingCaloEtWeightInfo_Dict_rdict.pcm \
+  HijingCaloEtWeightInfov1_Dict_rdict.pcm
 
-libTruthEtWeight_io_la_SOURCES = \
+libHijingCaloEtWeight_io_la_SOURCES = \
   $(ROOTDICTS)
 
-libTruthEtWeight_io_la_LIBADD = \
+libHijingCaloEtWeight_io_la_LIBADD = \
   -lphool
 
-libTruthEtWeight_la_SOURCES = \
-  TruthEtWeightReco.cc
+libHijingCaloEtWeight_la_SOURCES = \
+  HijingCaloEtWeightReco.cc
 
-libTruthEtWeight_la_LIBADD = \
-  libTruthEtWeight_io.la \
+libHijingCaloEtWeight_la_LIBADD = \
+  libHijingCaloEtWeight_io.la \
   -lphool \
   -lSubsysReco \
   -lfun4all \
@@ -61,10 +61,10 @@ noinst_PROGRAMS = \
   testexternals
 
 testexternals_io_SOURCES = testexternals.cc
-testexternals_io_LDADD = libTruthEtWeight_io.la
+testexternals_io_LDADD = libHijingCaloEtWeight_io.la
 
 testexternals_SOURCES = testexternals.cc
-testexternals_LDADD = libTruthEtWeight.la
+testexternals_LDADD = libHijingCaloEtWeight.la
 
 testexternals.cc:
 	echo "//*** this is a generated file. Do not commit, do not edit" > $@
