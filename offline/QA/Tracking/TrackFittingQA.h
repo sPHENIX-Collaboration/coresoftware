@@ -5,11 +5,18 @@
 
 #include <fun4all/SubsysReco.h>
 
-#include <string>
-#include <limits>
+#include <tpc/TpcGlobalPositionWrapper.h>
 
+#include <limits>
+#include <string>
+#include <utility>
+
+class ActsGeometry;
 class PHCompositeNode;
+class SvtxTrack;
+class TrkrClusterContainer;
 class TH1;
+class TH2;
 class TProfile;
 
 class TrackFittingQA : public SubsysReco
@@ -31,6 +38,9 @@ class TrackFittingQA : public SubsysReco
   void set_pt_err_hist_xrange (std::pair<float, float> const& pt_err_hist_xrange) { m_pt_err_hist_xrange = pt_err_hist_xrange; }
   void set_pt_err_hist_yrange (std::pair<float, float> const& pt_err_hist_yrange) { m_pt_err_hist_yrange = pt_err_hist_yrange; }
   //...
+
+  /// residual range (cm) for subsystem s (0 MVTX, 1 INTT, 2 TPC, 3 TPOT) and coordinate c (0 r*dphi, 1 z)
+  void set_residual_range(int s, int c, float range) { m_residual_range[s][c] = range; }
 
   /// Cuts (bounds are inclusive, e.g. set_min_intt_states(2) means 1 state tracks are ignored, while 2 state tracks are kept)
   /// Defaults are all-inclusive
@@ -61,6 +71,8 @@ class TrackFittingQA : public SubsysReco
   void Print(std::string const& = "ALL") const override;
 
  private:
+  void book_residual_hists();
+  void fill_residuals(SvtxTrack const* track);
 
   TH1* m_quality_hist[2]{};
   std::pair<float, float> m_quality_hist_xrange {0.0, 100.0};
@@ -84,6 +96,35 @@ class TrackFittingQA : public SubsysReco
   TH1* m_tpot_states_hist[2]{};
   // ...
   // residual plots as a function of tpc sector (Mariia)
+
+  /// Residual QA: cluster position - fit state position (r*dphi and z),
+  /// vs layer, cluster phi, track eta and TPC sector.
+  /// Histograms are booked on the first track that carries fitted cluster states.
+  /// Slim tracks (TRACKING::use_slim_tracks = true) have no such states,
+  /// so no residual histograms are made.
+  /// coordinate index c: 0 = r*dphi, 1 = z
+  /// subsystem index s:  0 = MVTX, 1 = INTT, 2 = TPC, 3 = TPOT
+  /// TPOT: only the measured coordinate is filled
+  /// (r*dphi for phi-segmented tiles, z for z-segmented tiles)
+  bool m_do_residuals{true};             // switched off in InitRun if geometry/clusters are missing
+  bool m_residual_hists_booked{false};
+  /// residual histogram range (cm), histogram goes from -range to +range
+  /// [subsystem: 0 MVTX, 1 INTT, 2 TPC, 3 TPOT][coordinate: 0 r*dphi, 1 z]
+  float m_residual_range[4][2] = {
+      {0.05, 0.05},   // MVTX
+      {1.0,  2.0},    // INTT (z: long strips)
+      {1.0,  2.0},    // TPC
+      {2.0,  2.0}};   // TPOT
+  ActsGeometry* m_geometry{nullptr};
+  TrkrClusterContainer* m_clusters{nullptr};
+  TpcGlobalPositionWrapper m_globalPositionWrapper;
+
+  TH2* m_res_vs_layer[2]{};
+  TH2* m_res_vs_tpc_sector[2]{};
+  TH2* m_res_vs_tpot_tile[2]{};
+  TH2* m_res_vs_phi[4][2]{};
+  TH2* m_res_vs_eta[4][2]{};
+  int m_n_tpot_tiles{8};                 // tiles per TPOT layer
 
   std::string m_track_map_node_name = "SvtxTrackMap";
 
