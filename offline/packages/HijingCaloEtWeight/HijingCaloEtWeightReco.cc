@@ -20,19 +20,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
-#include <set>
 
 namespace
 {
-  const std::set<int> baryons{
-      2212, 2112, 2224, 2214, 2114, 1114, 3122, 3222, 3212, 3112, 3224, 3214,
-      3114, 3322, 3312, 3324, 3314, 3334, 4122, 4222, 4212, 4112, 4224, 4214,
-      4114, 4232, 4312, 4324, 4314, 4332, 4334, 4412, 4422, 4414, 4424, 4432,
-      4434, 4444, 5122, 5112, 5212, 5222, 5114, 5214, 5224, 5132, 5232, 5312,
-      5322, 5314, 5324, 5332, 5334, 5142, 5242, 5412, 5422, 5414, 5424, 5342,
-      5432, 5434, 5442, 5444, 5512, 5522, 5514, 5524, 5532, 5534, 5542, 5544,
-      5554};
-
   constexpr double proton_mass = 0.938272;
   constexpr double eta_max = 1.1;
 }  // namespace
@@ -130,8 +120,10 @@ double HijingCaloEtWeightReco::get_hijing_truth_et(PHG4TruthInfoContainer *truth
       continue;
     }
 
+    // PDG code with three quark digits
+    const bool is_baryon = (abs_pid / 1000) % 10 != 0 && (abs_pid / 10) % 10 != 0;
     double e = particle->get_e();
-    if (baryons.contains(abs_pid))
+    if (is_baryon)
     {
       // kinetic energy, plus 2 proton masses for antibaryons
       const double p2 = pt * pt + pz * pz;
