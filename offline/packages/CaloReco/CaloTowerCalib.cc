@@ -97,6 +97,22 @@ int CaloTowerCalib::InitRun(PHCompositeNode *topNode)
                                   m_dettype == CaloTowerDefs::HCALIN ||
                                   m_dettype == CaloTowerDefs::HCALOUT);
 
+  // Take the threshold from the CDB (one value in GeV per calorimeter), unless the user set one.
+  // Without a payload (e.g. MC) the default stays.
+  if (m_apply_neg_energy_threshold && m_negEnergyThreshold == m_negEnergyThresholdDefault)
+  {
+    std::string url = CDBInterface::instance()->getUrl("CALO_ZSNegECut");
+    if (!url.empty())
+    {
+      CDBTTree cuttree(url);
+      float cut = cuttree.GetSingleFloatValue(m_detector);
+      if (cut < 0)  // false for NaN (value missing in the payload)
+      {
+        m_negEnergyThreshold = cut;
+      }
+    }
+  }
+
   ///////////////////////////////////////
   // energy calibration getting from CDB
   std::string default_time_independent_calib = m_detector+"_calib_ADC_to_ETower_default";

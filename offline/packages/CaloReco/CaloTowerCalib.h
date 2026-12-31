@@ -189,7 +189,8 @@ class CaloTowerCalib : public SubsysReco
   bool m_doAbortNoZSCalib{false};
 
   bool m_doNegEnergyThreshold{true};
-  float m_negEnergyThreshold{-2.0F}; /*GeV*/
+  static constexpr float m_negEnergyThresholdDefault{-2.0F}; /*GeV*/
+  float m_negEnergyThreshold{m_negEnergyThresholdDefault}; /*GeV*/
   bool m_apply_neg_energy_threshold{false};
 
   CDBTTree *cdbttree = nullptr;
