@@ -14,6 +14,7 @@
 class PHCompositeNode;
 class MbdCalib;
 class MbdPmtContainer;
+class MbdRawContainer;
 class MbdOut;
 class MbdGeom;
 class Gl1Packet;
@@ -54,6 +55,7 @@ class MbdCalibReco : public SubsysReco
 
   std::unique_ptr<MbdCalib> _mbdcal;
   MbdPmtContainer* _mbdpmts{nullptr};
+  MbdRawContainer* _mbdraws{nullptr};
   MbdOut*          _mbdout{nullptr};
   MbdGeom*         _mbdgeom{nullptr};
   EventHeader*     _evtheader{nullptr};

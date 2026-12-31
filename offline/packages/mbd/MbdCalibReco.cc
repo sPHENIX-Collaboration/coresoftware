@@ -3,6 +3,8 @@
 #include "MbdDefs.h"
 #include "MbdPmtContainer.h"
 #include "MbdPmtHit.h"
+#include "MbdRawContainer.h"
+#include "MbdRawHit.h"
 #include "MbdOut.h"
 
 #include <ffamodules/CDBInterface.h>
@@ -204,6 +206,16 @@ int MbdCalibReco::getNodes(PHCompositeNode *topNode)
     }
   }
 
+  _mbdraws = findNode::getClass<MbdRawContainer>(topNode, "MbdRawContainer");
+  if (!_mbdraws)
+  {
+    static int counter = 0;
+    if ( counter<4 )
+    {
+      std::cout << PHWHERE << " MbdRawContainer not found" << std::endl;
+    }
+  }
+
   _mbdout = findNode::getClass<MbdOut>(topNode, "MbdOut");
   if (!_mbdout)
   {
@@ -224,7 +236,7 @@ int MbdCalibReco::getNodes(PHCompositeNode *topNode)
     }
   }
 
-  if ( !_mbdgeom || !_mbdout || !_mbdpmts || !_gl1packet || !_evtheader )
+  if ( !_mbdgeom || !_mbdout || !_mbdpmts || !_mbdraws || !_gl1packet || !_evtheader )
   {
     return Fun4AllReturnCodes::ABORTRUN;
   }
@@ -377,10 +389,18 @@ int MbdCalibReco::process_event(PHCompositeNode * /*topNode*/)
     // Fill slew histogram for subpass >= 1
     if (_subpass >= 1 && h2_slew[pmtno])
     {
-      if (nhit[arm] >= 2. && q > 0.)
+      MbdRawHit *raw = _mbdraws->get_pmt(ipmt);
+      if ( !raw )
       {
-        float dt = tt - armtime[arm];
-        const double coords[2] = {q, dt};
+        continue;
+      }
+      if (nhit[arm] >= 3. && q > 0.)
+      {
+        double corr_armtime = (armtime[arm] - tt/nhit[arm])*nhit[arm]/(nhit[arm]-1);
+        
+        Float_t dt = tt - corr_armtime;
+        Float_t adc = raw->get_adc();
+        const double coords[2] = {adc, dt};
         h2_slew[pmtno]->Fill(coords);
       }
     }
