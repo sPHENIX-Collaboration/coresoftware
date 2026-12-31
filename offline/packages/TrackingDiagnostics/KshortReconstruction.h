@@ -20,6 +20,7 @@ class ActsGeometry;
 class PHCompositeNode;
 class SvtxTrack;
 class SvtxTrackMap;
+class SvtxVertex;
 class SvtxVertexMap;
 class TrackSeedContainer;
 
@@ -51,6 +52,37 @@ class KshortReconstruction : public SubsysReco
   void setMotherID(const std::string &id = "K_S0") { m_mother_name = id; m_used_string = true; }
   void setMotherID(int id = 310) { m_mother_id = id; m_used_string = false; }
 
+  //! vertex map node to use (default SvtxVertexMap)
+  void setVertexMapName(const std::string& name) { m_vertex_map_name = name; }
+
+  //! Use the vertex with the decay tracks removed from the vertex fit
+  //! (TrackAnalysisUtils::remove_tracks_from_vertex), so that the vertex is
+  //! not biased by them. Only valid for PHActsIterativeVertexFinder vertices.
+  //! The single-track DCA cuts use the vertex without that track; the pair
+  //! ntuple (vertex, path length, both DCAs) uses the vertex without both
+  //! tracks, and gets a vertex_unbiased column: the number of tracks removed
+  //! (0 if neither was in the fit), -1 if the removal failed and the
+  //! original vertex was used, or -2 if track 1 has no vertex (the fallback
+  //! vertex (0, 0, z1) is used for the path length and both DCAs)
+  void setUnbiasedVertex(bool set = true) { m_unbiased_vertex = set; }
+  //! must match PHActsIterativeVertexFinder::setTrackCovarianceScale
+  void setIVFTrackCovarianceScale(double scale) { m_ivf_cov_scale = scale; }
+  //! must match PHActsIterativeVertexFinder::setTrackMSTerm (cm*GeV)
+  void setIVFTrackMSTerm(double bD0, double bZ0)
+  {
+    m_ivf_ms_d0 = bD0;
+    m_ivf_ms_z0 = bZ0;
+  }
+  //! must match PHActsIterativeVertexFinder::setFixNonPDCovariance and
+  //! setNonPDEigenvalueFloor: with the IVF repair on, the removal repairs the
+  //! track covariances the same way; without, tracks with a covariance that
+  //! is not positive definite make the removal fail (vertex_unbiased = -1)
+  void setIVFFixNonPDCovariance(bool set = true, double floor = 1e-6)
+  {
+    m_ivf_fix_nonpd_cov = set;
+    m_ivf_nonpd_floor = floor;
+  }
+
  private:
   void fillNtp(SvtxTrack* track1, SvtxTrack* track2, float mass1, float mass2, Acts::Vector3 dcavals1, Acts::Vector3 dcavals2, Acts::Vector3 pca_rel1, Acts::Vector3 pca_rel2, double pair_dca, double invariantMass, double invariantPt, float invariantPhi, float rapidity, float pseudorapidity, Eigen::Vector3d projected_pos1, Eigen::Vector3d projected_pos2, Eigen::Vector3d projected_mom1, Eigen::Vector3d projected_mom2, Acts::Vector3 pca_rel1_proj, Acts::Vector3 pca_rel2_proj, double pair_dca_proj,unsigned int track1_silicon_cluster_size, unsigned int track2_silicon_cluster_size, unsigned int track1_mvtx_cluster_size, unsigned int track1_mvtx_state_size, unsigned int track1_intt_cluster_size, unsigned int track1_intt_state_size, unsigned int track2_mvtx_cluster_size, unsigned int track2_mvtx_state_size, unsigned int track2_intt_cluster_size, unsigned int track2_intt_state_size, int runNumber, int eventNumber);
 
@@ -66,6 +98,12 @@ class KshortReconstruction : public SubsysReco
   int getNodes(PHCompositeNode* topNode);
 
   Acts::Vector3 calculateDca(SvtxTrack* track, const Acts::Vector3& momentum, Acts::Vector3 position);
+  //! dca xy, dca z and phi of the straight track through position to the point vertex
+  static Acts::Vector3 dcaToPoint(const Acts::Vector3& momentum, const Acts::Vector3& position, const Acts::Vector3& vertex);
+  //! position of the vertex with the tracks removed from its fit (see
+  //! setUnbiasedVertex), status = number of tracks removed, or -1 if the
+  //! removal failed and the original vertex position is returned
+  Acts::Vector3 unbiasedVertexPosition(const SvtxVertex* vertex, const std::vector<const SvtxTrack*>& tracks, int& status);
 
   bool projectTrackToCylinder(SvtxTrack* track, double Radius, Eigen::Vector3d& pos, Eigen::Vector3d& mom);
   bool projectTrackToPoint(SvtxTrack* track, Eigen::Vector3d PCA, Eigen::Vector3d& pos, Eigen::Vector3d& mom);
@@ -98,6 +136,20 @@ class KshortReconstruction : public SubsysReco
   SvtxTrackMap *m_output_trackMap {nullptr};
   std::string m_output_trackMap_node_name {"KshortReconstruction_SvtxTrackMap"};
   std::string m_input_trackMap_node_name {"SvtxTrackMap"};
+  std::string m_vertex_map_name {"SvtxVertexMap"};
+
+  //! unbiased vertex option
+  bool m_unbiased_vertex {false};
+  double m_ivf_cov_scale {1.};
+  double m_ivf_ms_d0 {0.};
+  double m_ivf_ms_z0 {0.};
+  bool m_ivf_fix_nonpd_cov {false};
+  double m_ivf_nonpd_floor {1e-6};
+  unsigned long m_n_unbiased_track {0};
+  unsigned long m_n_unbiased_track_failed {0};
+  unsigned long m_n_unbiased_pair {0};
+  unsigned long m_n_unbiased_pair_failed {0};
+  unsigned long m_n_unbiased_pair_novertex {0};
 
   //Truth matching code
   bool m_truth_match {false};

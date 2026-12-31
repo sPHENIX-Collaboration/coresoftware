@@ -57,6 +57,15 @@ class TrackDcaAnalysis : public SubsysReco
     m_ivf_ms_d0 = bD0;
     m_ivf_ms_z0 = bZ0;
   }
+  //! must match PHActsIterativeVertexFinder::setFixNonPDCovariance and
+  //! setNonPDEigenvalueFloor: with the IVF repair on, the removal repairs the
+  //! track covariances the same way; without, tracks with a covariance that
+  //! is not positive definite get no unbiased DCA (vtx_in_fit = -1)
+  void set_ivf_fix_nonpd_covariance(bool set = true, double floor = 1e-6)
+  {
+    m_ivf_fix_nonpd_cov = set;
+    m_ivf_nonpd_floor = floor;
+  }
 
  private:
   TrackSeed *get_silicon_seed(SvtxTrack *track) const;
@@ -76,6 +85,8 @@ class TrackDcaAnalysis : public SubsysReco
   double m_ivf_cov_scale{1.};
   double m_ivf_ms_d0{0.};
   double m_ivf_ms_z0{0.};
+  bool m_ivf_fix_nonpd_cov{false};
+  double m_ivf_nonpd_floor{1e-6};
 
   SvtxTrackMap *m_track_map{nullptr};
   SvtxVertexMap *m_vertex_map{nullptr};
