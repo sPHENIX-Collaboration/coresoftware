@@ -5,6 +5,7 @@
 
 #include <fun4all/SubsysReco.h>
 
+#include <tpc/TpcClusterMover.h>
 #include <tpc/TpcGlobalPositionWrapper.h>
 
 #include <limits>
@@ -118,6 +119,8 @@ class TrackFittingQA : public SubsysReco
   ActsGeometry* m_geometry{nullptr};
   TrkrClusterContainer* m_clusters{nullptr};
   TpcGlobalPositionWrapper m_globalPositionWrapper;
+  /// moves distortion-corrected TPC clusters onto their readout surfaces, as the fitter does
+  TpcClusterMover m_clusterMover;
 
   TH2* m_res_vs_layer[2]{};
   TH2* m_res_vs_tpc_sector[2]{};

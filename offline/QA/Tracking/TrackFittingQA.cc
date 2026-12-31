@@ -12,6 +12,7 @@
 #include <trackbase_historic/SvtxTrack.h>
 #include <trackbase_historic/SvtxTrackMap.h>
 #include <trackbase_historic/SvtxTrackState.h>
+#include <trackbase_historic/TrackSeed.h>
 
 #include <qautils/QAHistManagerDef.h>
 #include <qautils/QAUtil.h>
@@ -35,6 +36,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <vector>
 
 namespace
 {
@@ -304,7 +306,7 @@ int TrackFittingQA::InitRun(
     {
       std::cout
           << PHWHERE << "\n"
-          << "\tCould not get ActsGeometry or TRKR_CLUSTER\n"
+          << "\tCould not get ActsGeometry or a cluster container (TRKR_CLUSTER_SEED / TRKR_CLUSTER)\n"
           << "\tResidual histograms will not be filled\n"
           << std::endl;
       m_do_residuals = false;
@@ -312,6 +314,7 @@ int TrackFittingQA::InitRun(
     else
     {
       m_globalPositionWrapper.loadNodes(top_node);
+      m_clusterMover.initialize_geometry(m_geometry, top_node);
     }
   }
 
@@ -417,6 +420,44 @@ void TrackFittingQA::fill_residuals(SvtxTrack const* track)
   short const crossing = track->get_crossing();
   float const eta = track->get_eta();
 
+  // TPC cluster positions as used in the fit: distortion corrected with the track crossing,
+  // then moved onto their readout surfaces by TpcClusterMover, as PHActsTrkFitter does
+  // (MakeSourceLinks::getSourceLinksClusterMover). The fitted TPC states lie on those
+  // surfaces, so residuals must use the moved positions.
+  std::map<TrkrDefs::cluskey, Acts::Vector3> tpc_moved;
+  if (crossing != std::numeric_limits<short>::max())
+  {
+    std::vector<std::pair<TrkrDefs::cluskey, Acts::Vector3>> global_raw;
+    auto add_tpc_cluster = [&](TrkrDefs::cluskey key)
+    {
+      if (TrkrDefs::getTrkrId(key) != TrkrDefs::tpcId) { return; }
+      TrkrCluster* tpc_cluster = m_clusters->findCluster(key);
+      if (!tpc_cluster) { return; }
+      global_raw.emplace_back(key, m_globalPositionWrapper.getGlobalPositionDistortionCorrected(key, tpc_cluster, crossing));
+    };
+
+    // same cluster set as the fitter: the TPC seed (fall back to the fitted states)
+    if (TrackSeed const* tpcseed = track->get_tpc_seed())
+    {
+      for (auto iter = tpcseed->begin_cluster_keys(); iter != tpcseed->end_cluster_keys(); ++iter)
+      {
+        add_tpc_cluster(*iter);
+      }
+    }
+    else
+    {
+      for (auto const& [path_length, state] : range_adaptor(track->begin_states(), track->end_states()))
+      {
+        if (path_length != 0) { add_tpc_cluster(state->get_cluskey()); }
+      }
+    }
+
+    for (auto const& [key, surf_global] : m_clusterMover.processTrack(global_raw, m_clusters))
+    {
+      tpc_moved[key] = surf_global.second;
+    }
+  }
+
   for (auto const& [path_length, state] : range_adaptor(track->begin_states(), track->end_states()))
   {
     // skip the vertex state (see process_event)
@@ -441,13 +482,17 @@ void TrackFittingQA::fill_residuals(SvtxTrack const* track)
       glob = m_geometry->getGlobalPosition(key, cluster);
       break;
     case TrkrDefs::tpcId:
-      // TPC cluster z depends on the bunch crossing
-      if (crossing == std::numeric_limits<short>::max()) { continue; }
+    {
+      // moved position from above; missing if the track has no valid crossing
+      auto const moved = tpc_moved.find(key);
+      if (moved == tpc_moved.end()) { continue; }
+      if (std::isnan(moved->second.x()) || std::isnan(moved->second.y())) { continue; }
       subsys = 2;
-      glob = m_globalPositionWrapper.getGlobalPositionDistortionCorrected(key, cluster, crossing);
+      glob = moved->second;
       break;
-      case TrkrDefs::micromegasId:
-      {
+    }
+    case TrkrDefs::micromegasId:
+    {
       // each TPOT tile measures only one coordinate:
       // phi-segmented tiles measure r*phi, z-segmented tiles measure z.
       // The other coordinate is just the strip centre, so its residual is not filled.
@@ -459,7 +504,7 @@ void TrackFittingQA::fill_residuals(SvtxTrack const* track)
       fill_coord[1] = !phi_segmented;
       tpot_tile = MicromegasDefs::getTileId(hitsetkey);
       break;
-      }
+    }
     default:
       continue;
     }
