@@ -2,7 +2,9 @@
 
 #include "GlobalVertex.h"
 #include "GlobalVertexMap.h"
+#include "Vertex.h"
 
+#include <algorithm>
 #include <utility>  // for pair, make_pair
 
 GlobalVertexMapv1::~GlobalVertexMapv1()
@@ -53,10 +55,35 @@ GlobalVertex* GlobalVertexMapv1::get(unsigned int id)
 std::vector<GlobalVertex*> GlobalVertexMapv1::get_gvtxs_with_type(std::vector<GlobalVertex::VTXTYPE> types)
 {
   std::vector<GlobalVertex*> vertices;
-  Iter iter = _map.begin();
-
   for(GlobalVertex::VTXTYPE type : types)
     {
+      if (type == GlobalVertex::SVTX_TRIGGER)
+      {
+        // track vertices of the triggered crossing, most tracks first
+        std::vector<std::pair<size_t, GlobalVertex*>> triggered;
+        for (const auto& [id, gvtx] : _map)
+        {
+          auto svtx = gvtx->find_vertexes(GlobalVertex::SVTX);
+          if (svtx == gvtx->end_vertexes() || svtx->second.empty())
+          {
+            continue;
+          }
+          const Vertex* vtx = svtx->second.front();
+          if (vtx->get_beam_crossing() == 0)
+          {
+            triggered.emplace_back(vtx->size_tracks(), gvtx);
+          }
+        }
+        std::stable_sort(triggered.begin(), triggered.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& [ntracks, gvtx] : triggered)
+        {
+          vertices.push_back(gvtx);
+        }
+        if (!vertices.empty()) { break; }
+        continue;
+      }
+      // start again for every type, otherwise only the first type is ever searched
+      Iter iter = _map.begin();
       while(iter != _map.end())
 	{
 	  GlobalVertex::VertexIter it = iter->second->find_vertexes(type);

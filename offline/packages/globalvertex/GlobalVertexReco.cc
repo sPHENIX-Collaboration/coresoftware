@@ -38,6 +38,7 @@
 #include <cstdlib>  // for exit
 #include <iostream>
 #include <limits>
+#include <map>
 #include <set>      // for _Rb_tree_const_iterator
 #include <utility>  // for pair
 
@@ -105,6 +106,11 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
   std::set<unsigned int> used_mbd_vtxids;
   std::set<unsigned int> used_calo_vtxids;
 
+  // Tracks arrive with the id of an SVTX vertex and leave with the id of a GlobalVertex.
+  // These are different numberings: keep the translation, and which tracks are done.
+  std::map<unsigned int, unsigned int> svtx_to_global;
+  std::set<unsigned int> updated_tracks;
+
   if (svtxmap && mbdmap && useVertexType(GlobalVertex::VTXTYPE::SVTX_MBD))
   {
     if (Verbosity())
@@ -117,6 +123,16 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
          ++svtxiter)
     {
       const SvtxVertex *svtx = svtxiter->second;
+
+      // The MBD does not measure a beam crossing: it is read out for the triggered
+      // crossing, which is crossing 0 of the tracking. Only track vertices of that
+      // crossing can match it; those of other crossings are added below as SVTX only.
+      // Track vertices without a crossing (max of short int) can still match.
+      const short int crossing = svtx->get_beam_crossing();
+      if (crossing != 0 && crossing != std::numeric_limits<short int>::max())
+      {
+        continue;
+      }
 
       const MbdVertex *mbd_best = nullptr;
       float min_sigma = std::numeric_limits<float>::max();
@@ -146,9 +162,11 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
 
       vertex->clone_insert_vtx(GlobalVertex::SVTX, svtx);
       vertex->clone_insert_vtx(GlobalVertex::MBD, mbd_best);
+      vertex->set_beam_crossing(svtx->get_beam_crossing());
       used_svtx_vtxids.insert(svtx->get_id());
       used_mbd_vtxids.insert(mbd_best->get_id());
       vertex->set_id(globalmap->size());
+      svtx_to_global[svtx->get_id()] = vertex->get_id();
 
       globalmap->insert(vertex);
 
@@ -160,6 +178,7 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
         {
           auto *track = trackmap->find(*iter)->second;
           track->set_vertex_id(vertex->get_id());
+          updated_tracks.insert(*iter);
         }
       }
 
@@ -199,7 +218,9 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
       vertex->set_id(globalmap->size());
 
       vertex->clone_insert_vtx(GlobalVertex::SVTX, svtx);
+      vertex->set_beam_crossing(svtx->get_beam_crossing());
       used_svtx_vtxids.insert(svtx->get_id());
+      svtx_to_global[svtx->get_id()] = vertex->get_id();
 
       //! Reset track ids to the new vertex object
       if (trackmap)
@@ -209,6 +230,7 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
         {
           auto *track = trackmap->find(*iter)->second;
           track->set_vertex_id(vertex->get_id());
+          updated_tracks.insert(*iter);
         }
       }
       globalmap->insert(vertex);
@@ -477,8 +499,23 @@ int GlobalVertexReco::process_event(PHCompositeNode *topNode)
     for (const auto &[tkey, track] : *trackmap)
     {
       //! Check that the vertex hasn't already been assigned
+      if (updated_tracks.contains(tkey))
+      {
+        continue;
+      }
       auto trackvtxid = track->get_vertex_id();
-      if (globalmap->find(trackvtxid) != globalmap->end())
+      if (svtxmap)
+      {
+        //! The track is in no vertex track list, but the vertex finder may have given it
+        //! the id of the closest SVTX vertex of its crossing: translate that id
+        auto translated = svtx_to_global.find(trackvtxid);
+        if (translated != svtx_to_global.end())
+        {
+          track->set_vertex_id(translated->second);
+          continue;
+        }
+      }
+      else if (globalmap->find(trackvtxid) != globalmap->end())
       {
         continue;
       }
