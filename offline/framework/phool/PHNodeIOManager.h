@@ -41,6 +41,7 @@ class PHNodeIOManager : public PHIOManager
   int readSpecific(size_t requestedEvent, const std::string &objectName);
   void selectObjectToRead(const std::string &objectName, bool readit);
   bool isSelected(const std::string &objectName);
+  void ResetObjectsOfThisManager(PHCompositeNode *dstnode);
   int isFunctional() const { return isFunctionalFlag; }
   bool SetCompressionSetting(const int level);
   uint64_t GetBytesWritten();

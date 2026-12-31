@@ -14,8 +14,6 @@ class PHNodeReset : public PHNodeOperation
  public:
   PHNodeReset() = default;
   ~PHNodeReset() override = default;
-
- protected:
   void perform(PHNode *) override;
 };
 
