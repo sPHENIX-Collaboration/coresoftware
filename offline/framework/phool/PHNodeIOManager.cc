@@ -594,12 +594,12 @@ int PHNodeIOManager::FillBranchMap()
       TObjArray *branchArray = treetmp->GetListOfBranches();
       for (size_t i = 0; i < (size_t) (branchArray->GetEntriesFast()); i++)
       {
-	TBranch *thisBranch = static_cast<TBranch *>((*branchArray)[i]);
-	if (!thisBranch || thisBranch->TestBit(kDoNotProcess))
-	{
-	  continue;
-	}
-	fBranches[thisBranch->GetName()] = thisBranch;
+        TBranch *thisBranch = static_cast<TBranch *>((*branchArray)[i]);
+        if (!thisBranch || thisBranch->TestBit(kDoNotProcess))
+        {
+          continue;
+        }
+        fBranches[thisBranch->GetName()] = thisBranch;
       }
     }
     else
