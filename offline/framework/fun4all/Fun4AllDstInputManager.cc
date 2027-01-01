@@ -78,6 +78,7 @@ int Fun4AllDstInputManager::fileopen(const std::string &filenam)
   if (m_ReadRunTTree)
   {
     m_IManager = new PHNodeIOManager(fullfilename, PHReadOnly, PHRunTree);
+    m_IManager->Verbosity(Verbosity());
     if (m_IManager->isFunctional())
     {
       m_RunNode = se->getNode(RunNode, TopNodeName());
@@ -103,6 +104,7 @@ int Fun4AllDstInputManager::fileopen(const std::string &filenam)
         m_RunNodeSum = new PHCompositeNode("RUNNODESUM");
       }
       PHNodeIOManager *tmpIman = new PHNodeIOManager(fullfilename, PHReadOnly, PHRunTree);
+      tmpIman->Verbosity(Verbosity());
       tmpIman->read(m_RunNodeCopy);
       delete tmpIman;
 
@@ -125,6 +127,7 @@ int Fun4AllDstInputManager::fileopen(const std::string &filenam)
   // now open the dst node
   dstNode = se->getNode(InputNode(), TopNodeName());
   m_IManager = new PHNodeIOManager(fullfilename, PHReadOnly);
+  m_IManager->Verbosity(Verbosity());
   if (m_IManager->isFunctional())
   {
     IsOpen(1);
@@ -134,7 +137,7 @@ int Fun4AllDstInputManager::fileopen(const std::string &filenam)
                                   // check if our input file has a sync object or not
     if (TTreeCacheSize() > -1)
     {
-       m_IManager->TTreeCacheSize(TTreeCacheSize());
+      m_IManager->TTreeCacheSize(TTreeCacheSize());
     }
     if (ReadCacheDisabled())
     {
@@ -200,7 +203,7 @@ readagain:
     fileclose();
     if (OpenNextFile() == InputFileHandlerReturnCodes::SUCCESS)
     {
-      goto readagain;// NOLINT(hicpp-avoid-goto)
+      goto readagain;  // NOLINT(hicpp-avoid-goto)
     }
     return -1;
   }
@@ -210,7 +213,7 @@ readagain:
   if (RejectEvent() != Fun4AllReturnCodes::EVENT_OK)
   {
     m_IManager->ResetObjectsOfThisManager(dstNode);
-    goto readagain;// NOLINT(hicpp-avoid-goto)
+    goto readagain;  // NOLINT(hicpp-avoid-goto)
   }
   syncobject = findNode::getClass<SyncObject>(dstNode, syncdefs::SYNCNODENAME);
   return 0;
@@ -500,7 +503,7 @@ readnextsync:
       return Fun4AllReturnCodes::SYNC_FAIL;
     }
     syncbranchname.clear();  // clear the sync branch name, who knows - it might be different on new file
-    goto readnextsync;// NOLINT(hicpp-avoid-goto)
+    goto readnextsync;       // NOLINT(hicpp-avoid-goto)
   }
   if (!readfull)
   {
@@ -519,7 +522,7 @@ int Fun4AllDstInputManager::BranchSelect(const std::string &branch, const int if
   if (IsOpen())
   {
     std::cout << "BranchSelect(\"" << branch << "\", " << iflag
-              << ") : Input branches can only selected for reading before fileopen is called proceeding without input branch selection" << std::endl;
+              << ") : Input branches can only be (de)selected for reading before fileopen is called proceeding without input branch selection" << std::endl;
     return -1;
   }
   // if iflag > 0 the branch is set to read
