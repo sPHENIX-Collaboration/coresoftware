@@ -1088,6 +1088,9 @@ int MbdCalib::Download_TimeCorr(const std::string& dbase_location)
   for(auto& tcorr : _tcorr_y) {
     tcorr.clear();
   }
+  for(auto& tcorr : _tcorr_y_interp) {
+    tcorr.clear();
+  }
 
   TString dbase_file = dbase_location;
 
@@ -1208,14 +1211,19 @@ int MbdCalib::Download_TimeCorr(const std::string& dbase_location)
     int step = static_cast<int>( (_tcorr_maxrange[ifeech] - _tcorr_minrange[ifeech]) / (_tcorr_npts[ifeech]-1) );
     //std::cout << ifeech << " step = " << step << std::endl;
 
+    const std::vector<float>& y = _tcorr_y[ifeech];
     for (int itdc=0; itdc<=_tcorr_maxrange[ifeech]; itdc++)
     {
-      int calib_index = itdc/step;
+      size_t calib_index = itdc/step;
       int interp = itdc%step;
 
-      // simple linear interpolation for now
-      double slope = (_tcorr_y[ifeech][calib_index+1] - _tcorr_y[ifeech][calib_index])/step;
-      float tcorr_interp = _tcorr_y[ifeech][calib_index] + (interp*slope);
+      // simple linear interpolation for now, flat from the last point on
+      float tcorr_interp = y.back();
+      if ( calib_index+1 < y.size() )
+      {
+        double slope = (y[calib_index+1] - y[calib_index])/step;
+        tcorr_interp = y[calib_index] + (interp*slope);
+      }
  
       _tcorr_y_interp[ifeech].push_back( tcorr_interp );
 
@@ -1244,6 +1252,9 @@ int MbdCalib::Download_SlewCorr(const std::string& dbase_location)
   }
   // Reset All Values
   for(auto& scorr : _scorr_y) {
+    scorr.clear();
+  }
+  for(auto& scorr : _scorr_y_interp) {
     scorr.clear();
   }
   std::fill(_scorr_npts.begin(), _scorr_npts.end(), 0);
@@ -1375,14 +1386,19 @@ int MbdCalib::Download_SlewCorr(const std::string& dbase_location)
     int step = static_cast<int>( (_scorr_maxrange[ifeech] - _scorr_minrange[ifeech]) / (_scorr_npts[ifeech]-1) );
     //std::cout << ifeech << " step = " << step << std::endl;
 
+    const std::vector<float>& y = _scorr_y[ifeech];
     for (int iadc=0; iadc<=_scorr_maxrange[ifeech]; iadc++)
     {
-      int calib_index = iadc/step;
+      size_t calib_index = iadc/step;
       int interp = iadc%step;
 
-      // simple linear interpolation for now
-      double slope = (_scorr_y[ifeech][calib_index+1] - _scorr_y[ifeech][calib_index])/step;
-      float scorr_interp = _scorr_y[ifeech][calib_index] + (interp*slope);
+      // simple linear interpolation for now, flat from the last point on
+      float scorr_interp = y.back();
+      if ( calib_index+1 < y.size() )
+      {
+        double slope = (y[calib_index+1] - y[calib_index])/step;
+        scorr_interp = y[calib_index] + (interp*slope);
+      }
  
       _scorr_y_interp[ifeech].push_back( scorr_interp );
 
@@ -1417,6 +1433,9 @@ int MbdCalib::Download_TimeRMS(const std::string& dbase_location)
   }
   // Reset All Values
   for(auto& trms : _trms_y) {
+    trms.clear();
+  }
+  for(auto& trms : _trms_y_interp) {
     trms.clear();
   }
   std::fill(_trms_npts.begin(), _trms_npts.end(), 0);
@@ -1548,14 +1567,19 @@ int MbdCalib::Download_TimeRMS(const std::string& dbase_location)
     int step = static_cast<int>( (_trms_maxrange[ifeech] - _trms_minrange[ifeech]) / (_trms_npts[ifeech]-1) );
     //std::cout << ifeech << " step = " << step << std::endl;
 
+    const std::vector<float>& y = _trms_y[ifeech];
     for (int iadc=0; iadc<=_trms_maxrange[ifeech]; iadc++)
     {
-      int calib_index = iadc/step;
+      size_t calib_index = iadc/step;
       int interp = iadc%step;
 
-      // simple linear interpolation for now
-      double slope = (_trms_y[ifeech][calib_index+1] - _trms_y[ifeech][calib_index])/step;
-      float trms_interp = _trms_y[ifeech][calib_index] + (interp*slope);
+      // simple linear interpolation for now, flat from the last point on
+      float trms_interp = y.back();
+      if ( calib_index+1 < y.size() )
+      {
+        double slope = (y[calib_index+1] - y[calib_index])/step;
+        trms_interp = y[calib_index] + (interp*slope);
+      }
  
       _trms_y_interp[ifeech].push_back( trms_interp );
 
