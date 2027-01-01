@@ -1,9 +1,18 @@
 #include "TrackFittingQA.h"
 
+#include <micromegas/MicromegasDefs.h>
+
+#include <trackbase/ActsGeometry.h>
+#include <trackbase/TpcDefs.h>
+#include <trackbase/TrkrCluster.h>
+#include <trackbase/TrkrClusterContainer.h>
+#include <trackbase/TrkrDefs.h>
+
 #include <trackbase_historic/SvtxAlignmentState.h>
 #include <trackbase_historic/SvtxTrack.h>
 #include <trackbase_historic/SvtxTrackMap.h>
 #include <trackbase_historic/SvtxTrackState.h>
+#include <trackbase_historic/TrackSeed.h>
 
 #include <qautils/QAHistManagerDef.h>
 #include <qautils/QAUtil.h>
@@ -14,13 +23,20 @@
 
 #include <phool/PHCompositeNode.h>
 #include <phool/getClass.h>
+#include <phool/phool.h>
 
 #include <Rtypes.h>
 #include <TH1F.h>
 #include <TH2F.h>
 #include <TProfile.h>
 
+#include <algorithm>
+#include <cmath>
 #include <format>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <vector>
 
 namespace
 {
@@ -185,7 +201,69 @@ int TrackFittingQA::Init(PHCompositeNode* /*unused*/)
     // ...
   }
 
+  // Residual histograms are booked in InitRun, once it is known whether tracks are slim
+
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+void TrackFittingQA::book_residual_hists()
+{
+  auto* hm = QAHistManagerDef::getHistoManager();
+
+  std::string const coord[2] = {"rphi", "z"};
+  std::string const ytitle[2] = {"cluster - state r#Delta#phi (cm)", "cluster - state #Deltaz (cm)"};
+  std::string const subsys[4] = {"mvtx", "intt", "tpc", "tpot"};
+  std::string const tpot_tiles[2] = {"phi", "z"};
+  int const nres = 200;
+
+  for (int c = 0; c < 2; ++c)
+  {
+    float const rmax = std::max({m_residual_range[0][c], m_residual_range[1][c], m_residual_range[2][c], m_residual_range[3][c]});
+
+    delete m_res_vs_layer[c];
+    m_res_vs_layer[c] = new TH2F(
+        std::format("h_{}_{}_residual_vs_layer", Name(), coord[c]).c_str(),
+        std::format("{} residual vs layer;layer;{}", coord[c], ytitle[c]).c_str(),
+        57, -0.5, 56.5,
+        nres, -rmax, rmax);
+    hm->registerHisto(m_res_vs_layer[c]);
+
+    // TPOT: c = 0 -> phi-segmented tiles (r*dphi measured), c = 1 -> z-segmented tiles (z measured)
+    delete m_res_vs_tpot_tile[c];
+    m_res_vs_tpot_tile[c] = new TH2F(
+        std::format("h_{}_tpot_{}_residual_vs_tile", Name(), coord[c]).c_str(),
+        std::format("tpot {} residual vs tile ({}-segmented tiles);tile;{}", coord[c], tpot_tiles[c], ytitle[c]).c_str(),
+        m_n_tpot_tiles, -0.5, m_n_tpot_tiles - 0.5,
+        nres, -m_residual_range[3][c], m_residual_range[3][c]);
+    hm->registerHisto(m_res_vs_tpot_tile[c]);
+
+    delete m_res_vs_tpc_sector[c];
+    m_res_vs_tpc_sector[c] = new TH2F(
+        std::format("h_{}_tpc_{}_residual_vs_sector", Name(), coord[c]).c_str(),
+        std::format("tpc {} residual vs sector;TPC side #times 12 + sector;{}", coord[c], ytitle[c]).c_str(),
+        24, -0.5, 23.5,
+        nres, -m_residual_range[2][c], m_residual_range[2][c]);
+    hm->registerHisto(m_res_vs_tpc_sector[c]);
+
+    for (int s = 0; s < 4; ++s)
+    {
+      delete m_res_vs_phi[s][c];
+      m_res_vs_phi[s][c] = new TH2F(
+          std::format("h_{}_{}_{}_residual_vs_phi", Name(), subsys[s], coord[c]).c_str(),
+          std::format("{} {} residual vs cluster phi;cluster phi (radians);{}", subsys[s], coord[c], ytitle[c]).c_str(),
+          128, -M_PI, M_PI,
+          nres, -m_residual_range[s][c], m_residual_range[s][c]);
+      hm->registerHisto(m_res_vs_phi[s][c]);
+
+      delete m_res_vs_eta[s][c];
+      m_res_vs_eta[s][c] = new TH2F(
+          std::format("h_{}_{}_{}_residual_vs_eta", Name(), subsys[s], coord[c]).c_str(),
+          std::format("{} {} residual vs track eta;track eta;{}", subsys[s], coord[c], ytitle[c]).c_str(),
+          60, -1.2, 1.2,
+          nres, -m_residual_range[s][c], m_residual_range[s][c]);
+      hm->registerHisto(m_res_vs_eta[s][c]);
+    }
+  }
 }
 
 int TrackFittingQA::InitRun(
@@ -202,6 +280,42 @@ int TrackFittingQA::InitRun(
         << "\tAborting\n"
         << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
+  }
+
+  // Residual histograms are booked in fill_residuals() on the first track that carries
+  // fitted cluster states. With slim tracks the fitter does not fill states
+  // (PHActsTrkFitter::setUpdateSvtxTrackStates(false)), so they are never booked.
+  if (m_do_residuals)
+  {
+    m_geometry = findNode::getClass<ActsGeometry>(top_node, "ActsGeometry");
+
+    // cluster container: the one the fitter used.
+    // Seed DSTs carry TRKR_CLUSTER_SEED, chains running clustering themselves only TRKR_CLUSTER.
+    std::string cluster_map_name;
+    for (std::string const name : {"TRKR_CLUSTER_SEED", "TRKR_CLUSTER"})
+    {
+      if (findNode::getClass<TrkrClusterContainer>(top_node, name))
+      {
+        cluster_map_name = name;
+        break;
+      }
+    }
+    m_clusters = cluster_map_name.empty() ? nullptr : findNode::getClass<TrkrClusterContainer>(top_node, cluster_map_name); 
+
+    if (!m_geometry || !m_clusters)
+    {
+      std::cout
+          << PHWHERE << "\n"
+          << "\tCould not get ActsGeometry or a cluster container (TRKR_CLUSTER_SEED / TRKR_CLUSTER)\n"
+          << "\tResidual histograms will not be filled\n"
+          << std::endl;
+      m_do_residuals = false;
+    }
+    else
+    {
+      m_globalPositionWrapper.loadNodes(top_node);
+      m_clusterMover.initialize_geometry(m_geometry, top_node);
+    }
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
@@ -281,9 +395,149 @@ int TrackFittingQA::process_event(
     m_intt_states_hist[charge]->Fill(counters[TrkrDefs::inttId]);
     m_tpc_states_hist[charge]->Fill(counters[TrkrDefs::tpcId]);
     m_tpot_states_hist[charge]->Fill(counters[TrkrDefs::micromegasId]);
+
+    if (m_do_residuals)
+    {
+      fill_residuals(track);
+    }
   }
 
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+void TrackFittingQA::fill_residuals(SvtxTrack const* track)
+{
+  // slim tracks only carry the vertex state at path length 0: nothing to compare
+  if (track->size_states() <= 1) { return; }
+
+  // book on the first track that actually carries fitted cluster states
+  if (!m_residual_hists_booked)
+  {
+    book_residual_hists();
+    m_residual_hists_booked = true;
+  }
+
+  short const crossing = track->get_crossing();
+  float const eta = track->get_eta();
+
+  // TPC cluster positions as used in the fit: distortion corrected with the track crossing,
+  // then moved onto their readout surfaces by TpcClusterMover, as PHActsTrkFitter does
+  // (MakeSourceLinks::getSourceLinksClusterMover). The fitted TPC states lie on those
+  // surfaces, so residuals must use the moved positions.
+  std::map<TrkrDefs::cluskey, Acts::Vector3> tpc_moved;
+  if (crossing != std::numeric_limits<short>::max())
+  {
+    std::vector<std::pair<TrkrDefs::cluskey, Acts::Vector3>> global_raw;
+    auto add_tpc_cluster = [&](TrkrDefs::cluskey key)
+    {
+      if (TrkrDefs::getTrkrId(key) != TrkrDefs::tpcId) { return; }
+      TrkrCluster* tpc_cluster = m_clusters->findCluster(key);
+      if (!tpc_cluster) { return; }
+      global_raw.emplace_back(key, m_globalPositionWrapper.getGlobalPositionDistortionCorrected(key, tpc_cluster, crossing));
+    };
+
+    // same cluster set as the fitter: the TPC seed (fall back to the fitted states)
+    if (TrackSeed const* tpcseed = track->get_tpc_seed())
+    {
+      for (auto iter = tpcseed->begin_cluster_keys(); iter != tpcseed->end_cluster_keys(); ++iter)
+      {
+        add_tpc_cluster(*iter);
+      }
+    }
+    else
+    {
+      for (auto const& [path_length, state] : range_adaptor(track->begin_states(), track->end_states()))
+      {
+        if (path_length != 0) { add_tpc_cluster(state->get_cluskey()); }
+      }
+    }
+
+    for (auto const& [key, surf_global] : m_clusterMover.processTrack(global_raw, m_clusters))
+    {
+      tpc_moved[key] = surf_global.second;
+    }
+  }
+
+  for (auto const& [path_length, state] : range_adaptor(track->begin_states(), track->end_states()))
+  {
+    // skip the vertex state (see process_event)
+    if (path_length == 0) { continue; }
+
+    TrkrDefs::cluskey const key = state->get_cluskey();
+    TrkrCluster* cluster = m_clusters->findCluster(key);
+    if (!cluster) { continue; }
+
+    int subsys = -1;
+    bool fill_coord[2] = {true, true};  // which coordinates this cluster measures
+    int tpot_tile = -1;
+    Acts::Vector3 glob;
+    switch (TrkrDefs::getTrkrId(key))
+    {
+    case TrkrDefs::mvtxId:
+      subsys = 0;
+      glob = m_geometry->getGlobalPosition(key, cluster);
+      break;
+    case TrkrDefs::inttId:
+      subsys = 1;
+      glob = m_geometry->getGlobalPosition(key, cluster);
+      break;
+    case TrkrDefs::tpcId:
+    {
+      // moved position from above; missing if the track has no valid crossing
+      auto const moved = tpc_moved.find(key);
+      if (moved == tpc_moved.end()) { continue; }
+      if (std::isnan(moved->second.x()) || std::isnan(moved->second.y())) { continue; }
+      subsys = 2;
+      glob = moved->second;
+      break;
+    }
+    case TrkrDefs::micromegasId:
+    {
+      // each TPOT tile measures only one coordinate:
+      // phi-segmented tiles measure r*phi, z-segmented tiles measure z.
+      // The other coordinate is just the strip centre, so its residual is not filled.
+      subsys = 3;
+      glob = m_geometry->getGlobalPosition(key, cluster);
+      TrkrDefs::hitsetkey const hitsetkey = TrkrDefs::getHitSetKeyFromClusKey(key);
+      bool const phi_segmented = (MicromegasDefs::getSegmentationType(hitsetkey) == MicromegasDefs::SegmentationType::SEGMENTATION_PHI);
+      fill_coord[0] = phi_segmented;
+      fill_coord[1] = !phi_segmented;
+      tpot_tile = MicromegasDefs::getTileId(hitsetkey);
+      break;
+    }
+    default:
+      continue;
+    }
+
+    float const clus_r = std::hypot(glob.x(), glob.y());
+    float const clus_phi = std::atan2(glob.y(), glob.x());
+    float const state_phi = std::atan2(state->get_y(), state->get_x());
+    float const dphi = std::remainder(clus_phi - state_phi, 2. * M_PI);  // wrapped to [-pi, pi]
+
+    float const res[2] = {
+        clus_r * dphi,
+        static_cast<float>(glob.z()) - state->get_z()};
+
+    int const layer = TrkrDefs::getLayer(key);
+
+    for (int c = 0; c < 2; ++c)
+    {
+      if (!fill_coord[c]) { continue; }
+
+      m_res_vs_layer[c]->Fill(layer, res[c]);
+      m_res_vs_phi[subsys][c]->Fill(clus_phi, res[c]);
+      m_res_vs_eta[subsys][c]->Fill(eta, res[c]);
+      if (subsys == 2)
+      {
+        int const sector = TpcDefs::getSide(key) * 12 + TpcDefs::getSectorId(key);
+        m_res_vs_tpc_sector[c]->Fill(sector, res[c]);
+      }
+      if (subsys == 3)
+      {
+        m_res_vs_tpot_tile[c]->Fill(tpot_tile, res[c]);
+      }
+    }
+  }
 }
 
 int TrackFittingQA::ResetEvent(
