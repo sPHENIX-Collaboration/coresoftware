@@ -23,6 +23,7 @@ class GlobalVertex : public PHObject
     SMEARED = 200,
     MBD = 300,
     SVTX = 400,
+    SVTX_TRIGGER = 410,  // selection only, never stored: SVTX vertex of the triggered crossing (0)
     SVTX_MBD = 500,
     CALO = 250,
     CALO_JETSKEW = 251,

@@ -64,6 +64,8 @@ class JetInput
       return "MBD_CALO";
     case GlobalVertex::SVTX:
       return "SVTX";
+    case GlobalVertex::SVTX_TRIGGER:
+      return "SVTX_TRIGGER";
     case GlobalVertex::SVTX_MBD:
       return "SVTX_MBD";
     default:

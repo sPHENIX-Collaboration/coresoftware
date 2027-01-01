@@ -95,29 +95,30 @@ std::vector<Jet *> TowerJetInput::get_input(PHCompositeNode *topNode)
   {
     if(m_use_vertextype)
       {
-	std::vector<GlobalVertex*> vertices = vertexmap->get_gvtxs_with_type(m_vertex_type);
-	if(!vertices.empty())
-	  {
-	    if(vertices.at(0))
-	      {
-		vtxz = vertices.at(0)->get_z();
-		m_has_zvertex = true;
-		// record which of the requested vertex types the chosen vertex actually contains
-		for (auto type : m_vertex_type)
-		  {
-		    auto iter = vertices.at(0)->find_vertexes(type);
-		    if (iter != vertices.at(0)->end_vertexes() && iter->first == type)
-		      {
-			m_used_vertex_type = get_vtxtype_name(type);
-			break;
-		      }
-		  }
-	      }
-	    if(vertices.size() > 1 && Verbosity() > 0)
-	      {
-		std::cout << "TowerJetInput::WARNING!! More than one vertex of selected type!" << std::endl;
-	      }
-	  }
+        // types are tried in the order given, the first one with a valid vertex is used
+        for (auto type : m_vertex_type)
+        {
+          // SVTX_TRIGGER selects among the SVTX vertices
+          const auto stored = type == GlobalVertex::SVTX_TRIGGER ? GlobalVertex::SVTX : type;
+          for (GlobalVertex *gvtx : vertexmap->get_gvtxs_with_type({type}))
+          {
+            // use the z of the requested type: GlobalVertex::get_z() is the track
+            // vertex z whenever there is one, also if MBD was requested
+            auto iter = gvtx->find_vertexes(stored);
+            if (iter == gvtx->end_vertexes() || iter->second.empty() || !std::isfinite(iter->second.front()->get_z()))
+            {
+              continue;
+            }
+            vtxz = iter->second.front()->get_z();
+            m_has_zvertex = true;
+            m_used_vertex_type = get_vtxtype_name(type);
+            break;
+          }
+          if (m_has_zvertex)
+          {
+            break;
+          }
+        }
       }
     else
       {
