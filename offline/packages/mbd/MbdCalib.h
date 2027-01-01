@@ -75,6 +75,10 @@ class MbdCalib
   void get_tcorr_range(const int ifeech, int& min, int& max, int& step);
 
   float get_tcorr(const int ifeech, const int tdc) const {
+    if ( _tcorr_y_interp[ifeech].empty() )
+    {
+      return std::numeric_limits<float>::quiet_NaN();  // no calib, so no time
+    }
     if (tdc<0)
     {
       //std::cout << "bad tdc " << ifeech << " " << tdc << std::endl;
