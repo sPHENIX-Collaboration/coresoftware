@@ -42,6 +42,7 @@ pkginclude_HEADERS = \
   FastJetOptions.h \
   Jet.h \
   JetCalib.h \
+  JetSmear.h \
   JetInsituCalib.h \
   Jetv1.h \
   Jetv2.h \
@@ -92,6 +93,7 @@ libjetbase_la_SOURCES = \
   FastJetAlgo.cc \
   FastJetOptions.cc \
   JetCalib.cc \
+  JetSmear.cc \
   JetInsituCalib.cc \
   JetProbeMaker.cc \
   JetProbeInput.cc \
