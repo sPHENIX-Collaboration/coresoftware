@@ -877,7 +877,7 @@ KshortReconstruction::KshortReconstruction(const std::string &name)
 {
 }
 
-Acts::Vector3 KshortReconstruction::calculateDca(SvtxTrack *track, const Acts::Vector3 &momentum, Acts::Vector3 position)
+Acts::Vector3 KshortReconstruction::calculateDca(SvtxTrack *track, const Acts::Vector3 &momentum, const Acts::Vector3 &position)
 {
   // For the purposes of this module, we set default values to prevent this track from being rejected if the dca calc fails
   Acts::Vector3 r = momentum.cross(Acts::Vector3(0., 0., 1.));
