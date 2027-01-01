@@ -296,14 +296,16 @@ void TrackDcaAnalysis::unbiased_dca(SvtxTrack *track, const SvtxVertex *vertex)
   m_dca_xy_unb_err = dca.first.second;
   m_dca_z_unb = dca.second.first;
   m_dca_z_unb_err = dca.second.second;
-  m_vtx_in_fit = !inFit ? 0 : (std::isfinite(m_dca_xy_unb) ? 1 : -1);
 
   if (!inFit)
   {
+    m_vtx_in_fit = 0;
     m_dca_xy_bias_err = m_dca_xy_unb_err;
     m_dca_z_bias_err = m_dca_z_unb_err;
     return;
   }
+
+  m_vtx_in_fit = std::isfinite(m_dca_xy_unb) ? 1 : -1;
 
   // biased DCA uncertainty for a track in the fit: track and vertex are
   // positively correlated, cov(track - vertex) = C_trk - C_vtx, with C_trk

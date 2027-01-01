@@ -97,7 +97,7 @@ class KshortReconstruction : public SubsysReco
 
   int getNodes(PHCompositeNode* topNode);
 
-  Acts::Vector3 calculateDca(SvtxTrack* track, const Acts::Vector3& momentum, Acts::Vector3 position);
+  Acts::Vector3 calculateDca(SvtxTrack* track, const Acts::Vector3& momentum, const Acts::Vector3& position);
   //! dca xy, dca z and phi of the straight track through position to the point vertex
   static Acts::Vector3 dcaToPoint(const Acts::Vector3& momentum, const Acts::Vector3& position, const Acts::Vector3& vertex);
   //! position of the vertex with the tracks removed from its fit (see
