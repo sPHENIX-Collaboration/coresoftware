@@ -529,6 +529,7 @@ void PHNodeIOManager::selectObjectToRead(const std::string &objectName, bool rea
       tree->SetBranchStatus((it->first).c_str(),
                             static_cast<bool>(it->second));
     }
+    fBranches.clear();
   }
   return;
 }
@@ -593,9 +594,12 @@ int PHNodeIOManager::FillBranchMap()
       TObjArray *branchArray = treetmp->GetListOfBranches();
       for (size_t i = 0; i < (size_t) (branchArray->GetEntriesFast()); i++)
       {
-        TBranch *thisBranch = (TBranch *) ((*branchArray)[i]);
-        std::string branchName = (*branchArray)[i]->GetName();
-        fBranches[branchName] = thisBranch;
+        TBranch *thisBranch = static_cast<TBranch *>((*branchArray)[i]);
+        if (!thisBranch || thisBranch->TestBit(kDoNotProcess))
+        {
+          continue;
+        }
+        fBranches[thisBranch->GetName()] = thisBranch;
       }
     }
     else

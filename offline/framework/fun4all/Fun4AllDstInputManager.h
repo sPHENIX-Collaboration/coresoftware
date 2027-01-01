@@ -31,7 +31,7 @@ class Fun4AllDstInputManager : public Fun4AllInputManager
   int PushBackEvents(const int i) override;
   int HasSyncObject() const override;
   void TTreeCacheSize(int64_t size) override;
-  int64_t TTreeCacheSize() const override {return m_TTreeCacheSize;}
+  int64_t TTreeCacheSize() const override { return m_TTreeCacheSize; }
 
  protected:
   int ReadNextEventSyncObject();
@@ -54,7 +54,7 @@ class Fun4AllDstInputManager : public Fun4AllInputManager
   PHCompositeNode *m_RunNodeSum{nullptr};
   PHNodeIOManager *m_IManager{nullptr};
   SyncObject *syncobject{nullptr};
-  int64_t m_TTreeCacheSize {-1}; // TTree default, don't ask
+  int64_t m_TTreeCacheSize{-1};  // TTree default, don't ask
   int m_ReadRunTTree{1};
   int events_total{0};
   int events_thisfile{0};
