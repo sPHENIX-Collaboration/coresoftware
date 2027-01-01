@@ -24,7 +24,7 @@ class PHIOManager
     eventNumber = evno;
     return;
   }
-  virtual uint64_t Verbosity() const {return m_Verbosity;}
+  virtual uint64_t Verbosity() const { return m_Verbosity; }
   virtual void Verbosity(const uint64_t ival) { m_Verbosity = ival; }
   virtual void closeFile() = 0;
   virtual bool write(PHCompositeNode *) = 0;
