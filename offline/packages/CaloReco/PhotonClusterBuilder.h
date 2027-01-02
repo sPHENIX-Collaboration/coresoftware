@@ -4,6 +4,7 @@
 #include <fun4all/SubsysReco.h>
 #include <calobase/RawTowerDefs.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,6 +56,24 @@ class PhotonClusterBuilder : public SubsysReco
   const std::vector<std::string>& get_bdt_feature_list() const { return m_bdt_feature_list; }
 
  private:
+  struct LayerTower
+  {
+    double eta;
+    double phi;
+    float et;
+  };
+  struct TowerPosition
+  {
+    double eta;
+    double phi;
+    int ieta;
+    int iphi;
+  };
+  // filled at first use in each event
+  std::map<const TowerInfoContainer*, std::vector<LayerTower>> m_layer_towers;
+  std::map<const TowerInfoContainer*, std::vector<TowerPosition>> m_hcal_positions;
+  const std::vector<LayerTower>& get_layer_towers(TowerInfoContainer* towerContainer, RawTowerGeomContainer* geomContainer, RawTowerDefs::CalorimeterId calo_id, float vertex_z);
+
   void CreateNodes(PHCompositeNode* topNode);
   bool calculate_shower_shapes(RawCluster* rc, RawCluster* photon, float eta, float phi);
   void calculate_bdt_score(RawCluster* photon);

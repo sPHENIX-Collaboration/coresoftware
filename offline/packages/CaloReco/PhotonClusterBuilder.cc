@@ -202,6 +202,10 @@ void PhotonClusterBuilder::CreateNodes(PHCompositeNode* topNode)
 
 int PhotonClusterBuilder::process_event(PHCompositeNode* topNode)
 {
+  // tower positions (vertex) and energies change with the event
+  m_layer_towers.clear();
+  m_hcal_positions.clear();
+
   if (!m_rawclusters)
   {
     m_rawclusters = findNode::getClass<RawClusterContainer>(topNode, m_input_cluster_node);
@@ -909,38 +913,40 @@ std::vector<int> PhotonClusterBuilder::find_closest_hcal_tower(float eta, float 
     return {-1, -1, 0, 0};
   }
 
-  unsigned int ntowers = towerContainer->size();
-  float minR = 999;
-
-  for (unsigned int channel = 0; channel < ntowers; channel++)
+  const auto [it, is_new] = m_hcal_positions.try_emplace(towerContainer);
+  auto& positions = it->second;
+  if (is_new)
   {
-    TowerInfo* tower = towerContainer->get_tower_at_channel(channel);
-    if (!tower)
+    const unsigned int ntowers = towerContainer->size();
+    for (unsigned int channel = 0; channel < ntowers; channel++)
     {
-      continue;
+      if (!towerContainer->get_tower_at_channel(channel))
+      {
+        continue;
+      }
+      unsigned int towerkey = towerContainer->encode_key(channel);
+      int ieta = towerContainer->getTowerEtaBin(towerkey);
+      int iphi = towerContainer->getTowerPhiBin(towerkey);
+      RawTowerGeom* tower_geom = geom->get_tower_geometry(RawTowerDefs::encode_towerid(isihcal ? RawTowerDefs::CalorimeterId::HCALIN : RawTowerDefs::CalorimeterId::HCALOUT, ieta, iphi));
+      if (!tower_geom)
+      {
+        continue;
+      }
+      positions.push_back({getTowerEta(tower_geom, 0, 0, vertex_z), tower_geom->get_phi(), ieta, iphi});
     }
+  }
 
-    unsigned int towerkey = towerContainer->encode_key(channel);
-    int ieta = towerContainer->getTowerEtaBin(towerkey);
-    int iphi = towerContainer->getTowerPhiBin(towerkey);
-
-    RawTowerDefs::keytype key = RawTowerDefs::encode_towerid(isihcal ? RawTowerDefs::CalorimeterId::HCALIN : RawTowerDefs::CalorimeterId::HCALOUT, ieta, iphi);
-    RawTowerGeom* tower_geom = geom->get_tower_geometry(key);
-    if (!tower_geom)
-    {
-      continue;
-    }
-
-    double this_phi = tower_geom->get_phi();
-    double this_eta = getTowerEta(tower_geom, 0, 0, vertex_z);
-    double dR_val = deltaR(eta, phi, this_eta, this_phi);
+  float minR = 999;
+  for (const auto& tower : positions)
+  {
+    double dR_val = deltaR(eta, phi, tower.eta, tower.phi);
     if (dR_val < minR)
     {
       minR = dR_val;
-      matchedieta = ieta;
-      matchediphi = iphi;
-      matchedeta = this_eta;
-      matchedphi = this_phi;
+      matchedieta = tower.ieta;
+      matchediphi = tower.iphi;
+      matchedeta = tower.eta;
+      matchedphi = tower.phi;
     }
   }
 
@@ -969,6 +975,29 @@ float PhotonClusterBuilder::calculate_layer_et(float seed_eta, float seed_phi, f
   }
 
   float layer_et = 0.0;
+  for (const auto& tower : get_layer_towers(towerContainer, geomContainer, calo_id, vertex_z))
+  {
+    // deltaR cannot be smaller than the eta difference
+    if (std::abs(seed_eta - tower.eta) > radius + 1e-6 || deltaR(seed_eta, seed_phi, tower.eta, tower.phi) >= radius)
+    {
+      continue;
+    }
+    layer_et += tower.et;
+  }
+
+  return layer_et;
+}
+
+// Good towers above threshold of one layer, with their position seen from the vertex. Filled once per event, used for all clusters and cones.
+const std::vector<PhotonClusterBuilder::LayerTower>& PhotonClusterBuilder::get_layer_towers(TowerInfoContainer* towerContainer, RawTowerGeomContainer* geomContainer, RawTowerDefs::CalorimeterId calo_id, float vertex_z)
+{
+  const auto [it, is_new] = m_layer_towers.try_emplace(towerContainer);
+  auto& towers = it->second;
+  if (!is_new)
+  {
+    return towers;
+  }
+
   const unsigned int ntowers = towerContainer->size();
   for (unsigned int channel = 0; channel < ntowers; ++channel)
   {
@@ -977,37 +1006,26 @@ float PhotonClusterBuilder::calculate_layer_et(float seed_eta, float seed_phi, f
     {
       continue;
     }
-
-    unsigned int towerkey = towerContainer->encode_key(channel);
-    int ieta = towerContainer->getTowerEtaBin(towerkey);
-    int iphi = towerContainer->getTowerPhiBin(towerkey);
-
-    RawTowerDefs::keytype geom_key = RawTowerDefs::encode_towerid(calo_id, ieta, iphi);
-    RawTowerGeom* tower_geom = geomContainer->get_tower_geometry(geom_key);
-    if (!tower_geom)
-    {
-      continue;
-    }
-
-    double tower_eta = getTowerEta(tower_geom, 0, 0, vertex_z);
-    double tower_phi = tower_geom->get_phi();
-
-    if (deltaR(seed_eta, seed_phi, tower_eta, tower_phi) >= radius)
-    {
-      continue;
-    }
-
-    float energy = tower->get_energy();
+    const float energy = tower->get_energy();
     if (energy <= m_shape_min_tower_E)
     {
       continue;
     }
 
-    float et = energy / std::cosh(tower_eta);
-    layer_et += et;
-  }
+    unsigned int towerkey = towerContainer->encode_key(channel);
+    int ieta = towerContainer->getTowerEtaBin(towerkey);
+    int iphi = towerContainer->getTowerPhiBin(towerkey);
+    RawTowerGeom* tower_geom = geomContainer->get_tower_geometry(RawTowerDefs::encode_towerid(calo_id, ieta, iphi));
+    if (!tower_geom)
+    {
+      continue;
+    }
 
-  return layer_et;
+    const double tower_eta = getTowerEta(tower_geom, 0, 0, vertex_z);
+    const float et = energy / std::cosh(tower_eta);
+    towers.push_back({tower_eta, tower_geom->get_phi(), et});
+  }
+  return towers;
 }
 
 bool PhotonClusterBuilder::calculate_topocluster_iso(float eta, float phi, float candidate_et, float& iso03, float& iso04)
