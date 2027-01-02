@@ -522,49 +522,58 @@ int PHSimpleVertexFinder::GetNodes(PHCompositeNode *topNode)
 
 void PHSimpleVertexFinder::checkDCAs(SvtxTrackMap *track_map)
 {
-  // Loop over tracks and check for close DCA match with all other tracks
-  for (auto tr1_it = track_map->begin(); tr1_it != track_map->end(); ++tr1_it)
+  // Apply the track selection and get the line parameters once per track, not once per pair
+  struct TrackLine
   {
-    auto id1 = tr1_it->first;
-    auto *tr1 = tr1_it->second;
-    if (tr1->get_quality() > _qual_cut)
+    SvtxTrack *track;
+    Eigen::Vector3d a;  // point on the line
+    Eigen::Vector3d b;  // direction
+  };
+  std::vector<TrackLine> selected;
+  selected.reserve(track_map->size());
+  for (const auto &[id, track] : *track_map)
+  {
+    if (track->get_quality() > _qual_cut || track->get_pt() < _track_pt_cut)
     {
       continue;
     }
-    if (_require_mvtx && !passClusterRequirement(tr1, "MVTX"))
+    if (_require_mvtx && !passClusterRequirement(track, "MVTX"))
     {
       continue;
     }
-    if (_require_intt && !passClusterRequirement(tr1, "INTT"))
+    if (_require_intt && !passClusterRequirement(track, "INTT"))
     {
       continue;
     }
+    selected.push_back({track,
+                        Eigen::Vector3d(track->get_x(), track->get_y(), track->get_z()),
+                        Eigen::Vector3d(track->get_px() / track->get_p(), track->get_py() / track->get_p(), track->get_pz() / track->get_p())});
+  }
 
-    // look for close DCA matches with all other such tracks
-    for (auto tr2_it = std::next(tr1_it); tr2_it != track_map->end(); ++tr2_it)
-    {
-      auto id2 = tr2_it->first;
-      auto *tr2 = tr2_it->second;
-      if (tr2->get_quality() > _qual_cut)
-      {
-        continue;
-      }
-      if (_require_mvtx && !passClusterRequirement(tr2, "MVTX"))
-      {
-        continue;
-      }
-      if (_require_intt && !passClusterRequirement(tr2, "INTT"))
-      {
-        continue;
-      }
+  // Most pairs fail the DCA cut. Reject them with |(b1 x b2).(a2-a1)| > cut * |b1 x b2| (slightly loosened, so that
+  // rounding cannot matter), findDcaTwoTracks makes the exact decision for the others
+  const double cut2 = _active_dcacut * _active_dcacut * (1 + 1e-6);
 
-      // find DCA of these two tracks
+  // Check for close DCA match of each selected track with all other selected tracks
+  for (auto tr1_it = selected.begin(); tr1_it != selected.end(); ++tr1_it)
+  {
+    for (auto tr2_it = std::next(tr1_it); tr2_it != selected.end(); ++tr2_it)
+    {
       if (Verbosity() > 3)
       {
-        std::cout << "Check DCA for tracks " << id1 << " and  " << id2 << std::endl;
+        std::cout << "Check DCA for tracks " << tr1_it->track->get_id() << " and  " << tr2_it->track->get_id() << std::endl;
+      }
+      else
+      {
+        const Eigen::Vector3d bcrossb = tr1_it->b.cross(tr2_it->b);
+        const double projection = bcrossb.dot(tr2_it->a - tr1_it->a);
+        if (!(projection * projection <= cut2 * bcrossb.squaredNorm()))
+        {
+          continue;
+        }
       }
 
-      findDcaTwoTracks(tr1, tr2);
+      findDcaTwoTracks(tr1_it->track, tr2_it->track);
     }
   }
 }
@@ -928,131 +937,47 @@ double PHSimpleVertexFinder::dcaTwoLines(const Eigen::Vector3d &a1, const Eigen:
 
 std::vector<std::set<unsigned int>> PHSimpleVertexFinder::findConnectedTracks()
 {
-  std::vector<std::set<unsigned int>> connected_tracks;
-  std::set<unsigned int> connected;
-  std::set<unsigned int> used;
-  for (auto it : _track_pair_map)
+  // The sets are the connected components of the graph of track pairs, ordered by
+  // the first pair of each component in _track_pair_map. Union-find, one pass over the pairs.
+  std::map<unsigned int, unsigned int> parent;
+  auto find_root = [&parent](unsigned int id)
   {
-    unsigned int id1 = it.first;
-    unsigned int id2 = it.second.first;
-    double dca12 = it.second.second;
-
-    if (Verbosity() > 2)
+    parent.try_emplace(id, id);
+    unsigned int root = id;
+    while (parent[root] != root)
     {
-      auto rt = _track_pair_pca_map.equal_range(id1);
-      for (auto ct = rt.first; ct != rt.second; ++ct)
-      {
-        unsigned int idb = ct->second.first;
-        if (idb == id2)
-        {
-          auto pca1 = ct->second.second.first;
-          auto pca2 = ct->second.second.second;
-          std::cout << "Begin search on id1 = " << id1 << " and id2 = " << id2 << " dca12 = " << dca12 << std::endl;
-          std::cout << "       id1 " << id1 << " pca1 " << pca1.x() << "  " << pca1.y() << "  " << pca1.z() << std::endl;
-          std::cout << "       id2 " << id2 << " pca1 " << pca2.x() << "  " << pca2.y() << "  " << pca2.z() << std::endl;
-        }
-      }
+      root = parent[root];
     }
-
-    if ((used.contains(id1)) && (used.contains(id2)))
+    while (parent[id] != root)
     {
-      if (Verbosity() > 2)
-      {
-        std::cout << " tracks " << id1 << " and " << id2 << " are both in used , skip them" << std::endl;
-      }
-      continue;
+      const unsigned int next = parent[id];
+      parent[id] = root;
+      id = next;
     }
-    if ((!used.contains(id1)) && (!used.contains(id2)))
+    return root;
+  };
+
+  for (const auto &[id1, partner] : _track_pair_map)
+  {
+    const unsigned int root1 = find_root(id1);
+    const unsigned int root2 = find_root(partner.first);
+    if (root1 != root2)
     {
-      if (Verbosity() > 2)
-      {
-        auto rt1 = _track_pair_pca_map.equal_range(id1);
-        for (auto ct = rt1.first; ct != rt1.second; ++ct)
-        {
-          unsigned int ida = ct->first;
-          unsigned int idb = ct->second.first;
-
-          if (idb == id2)
-          {
-            auto pcaa = ct->second.second.first;
-            auto pcab = ct->second.second.second;
-            std::cout << " tracks " << id1 << " and " << id2 << " dca = " << dca12
-                      << " are both not in used, start a new connected set" << std::endl;
-            std::cout << "       ida " << ida << " pcaa " << pcaa.x() << "  " << pcaa.y() << "  " << pcaa.z() << std::endl;
-            std::cout << "       idb " << idb << " pcab " << pcab.x() << "  " << pcab.y() << "  " << pcab.z() << std::endl;
-          }
-        }
-      }
-      // close out and start a new connected set
-      if (!connected.empty())
-      {
-        if (Verbosity() > 2)
-        {
-          std::cout << "           closing out set with size " << connected.size() << std::endl;
-        }
-        connected_tracks.push_back(connected);
-        connected.clear();
-      }
-    }
-
-    // get everything connected to id1 and id2
-    connected.insert(id1);
-    used.insert(id1);
-    connected.insert(id2);
-    used.insert(id2);
-
-    //--- Repeat the pair scan until no new connected tracks are found
-    bool added_track = true;
-    while (added_track)
-    {
-      const auto connected_size_before_scan = connected.size();
-
-      for (auto cit : _track_pair_map)
-      {
-        unsigned int id3 = cit.first;
-        unsigned int id4 = cit.second.first;
-        double dca34 = cit.second.second;
-
-        if ((connected.contains(id3)) || (connected.contains(id4)))
-        {
-          if (Verbosity() > 2)
-          {
-            auto rt2 = _track_pair_pca_map.equal_range(id3);
-            for (auto ct = rt2.first; ct != rt2.second; ++ct)
-            {
-              unsigned int ida = ct->first;
-              unsigned int idb = ct->second.first;
-
-              if (idb == id4)
-              {
-                auto pcaa = ct->second.second.first;
-                auto pcab = ct->second.second.second;
-                std::cout << "         found connection to " << id3 << " and " << id4 << " dca34 = " << dca34
-                          << " pca dz = " << pcaa.z() - pcab.z() << std::endl;
-                std::cout << "       id3 " << ida << " pca3 " << pcaa.x() << "  " << pcaa.y() << "  " << pcaa.z() << std::endl;
-                std::cout << "       id4 " << idb << " pca4 " << pcab.x() << "  " << pcab.y() << "  " << pcab.z() << std::endl;
-              }
-            }
-          }
-          connected.insert(id3);
-          used.insert(id3);
-          connected.insert(id4);
-          used.insert(id4);
-        }
-      }
-      added_track = connected.size() > connected_size_before_scan;
+      parent[root2] = root1;
     }
   }
 
-  // close out the last set
-  if (!connected.empty())
+  std::vector<std::set<unsigned int>> connected_tracks;
+  std::map<unsigned int, std::size_t> component;  // root -> index in connected_tracks
+  for (const auto &[id1, partner] : _track_pair_map)
   {
-    if (Verbosity() > 2)
+    const auto [it, is_new] = component.try_emplace(find_root(id1), connected_tracks.size());
+    if (is_new)
     {
-      std::cout << "           closing out last connected set with size " << connected.size() << std::endl;
+      connected_tracks.emplace_back();
     }
-    connected_tracks.push_back(connected);
-    connected.clear();
+    connected_tracks[it->second].insert(id1);
+    connected_tracks[it->second].insert(partner.first);
   }
 
   if (Verbosity() > 2)
