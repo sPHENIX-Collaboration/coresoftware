@@ -150,6 +150,27 @@ class SEpdMipFitter : public SubsysReco
   // Written only with the k fallback on and a non-empty name.
   void SetBadChannelFileName(const std::string &f) { m_badChannelFileName = f; }
 
+  // Optional bad tower map in the CaloTowerStatus format (domain SEPD_BadTowerMap): tower key -> status
+  // (0 good, 1 dead, 2 hot, 3 cold) and SEPD_sigma (significance of the tile's hit count against its ring). Off
+  // (no map) with an empty name, the default. Made from the same spectra as the constants, after the fit:
+  //   hits = entries above mipFrac x the tile's own MIP (its constant; the ring median constant if it has none),
+  //          so a low-gain tile is not cold just because of its gain
+  //   dead:  no spectrum, no entries, or the k fallback dead test (counts above the dead cut of
+  //          SetKFallbackParams < deadfrac x the ring median), also when the k fallback is off
+  //   ring mean and RMS of the hits over the tiles of the same arm and ring between 0.1 and 5 x the ring median
+  //   significance = (hits - mean) / RMS; hot above +zcut; cold below -zcut or below coldFrac x mean
+  void SetBadTowerMapFileName(const std::string &f) { m_badTowerMapFileName = f; }
+  void SetBadTowerMapParams(double mipFrac = 0.5, double zcut = 5, double coldFrac = 0.1)
+  {
+    m_btmMipFrac = mipFrac;
+    m_btmZCut = zcut;
+    m_btmColdFrac = coldFrac;
+  }
+  // Existing map to compare with: the map is written only if the status of at least one tile differs from it.
+  // "" (default): no comparison, always written. "CDB": the SEPD_BadTowerMap payload CDBInterface gives for the
+  // global tag and timestamp set in recoConsts (none found: written). Otherwise a payload file.
+  void SetBadTowerMapReference(const std::string &ref) { m_badTowerMapReference = ref; }
+
   void SetRunNumber(int run) { m_runNumber = run; }
   void SetMinCalibrationFraction(float frac) { m_minCalibFraction = frac; }
   void SetMinTotalEntries(int entries) { m_minTotalEntries = entries; }
@@ -179,6 +200,9 @@ class SEpdMipFitter : public SubsysReco
   double RingMetric(TH1 *hist, double C);
   bool IsGoodFit(int ich) const;
   void KFallback();
+  void BadTowerMap();              // needs the constants (m_calib_value): after GenerateCDBFile
+  bool GenerateBadTowerMapFile();  // false if the map was requested but not made or not written correctly
+  void WriteBadTowerMapTree();
 
   bool ValidateFitResults(double mpv, double landau_sigma);
 
@@ -263,6 +287,19 @@ class SEpdMipFitter : public SubsysReco
   double m_kf_cut[744]{};    // cut used [ADC]; -1 if none
   int m_kf_nref[744]{};      // references with a finite k
   int m_kf_rel_edge[744]{};  // iteration where the iterated cut reached the zero-suppression edge (0 = never)
+
+  // bad tower map
+  std::string m_badTowerMapFileName;
+  std::string m_badTowerMapReference;
+  double m_btmMipFrac = 0.5;
+  double m_btmZCut = 5;
+  double m_btmColdFrac = 0.1;
+  bool m_btmDone = false;
+  int m_btm_status[744]{};      // 0 good, 1 dead, 2 hot, 3 cold
+  float m_btm_sigma[744]{};     // significance against the ring (0 if not computed)
+  double m_btm_hits[744]{};     // entries above the cut; -1 if not computed
+  double m_btm_cut[744]{};      // cut [ADC]; -1 if none
+  int m_btm_ref_status[744]{};  // status in the reference map; -1 if no reference or key missing
 
   TH2F *h_mpv_map = nullptr;
   TH1F *h_mpv_distribution = nullptr;

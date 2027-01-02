@@ -35,7 +35,8 @@ libsepdmipfit_la_LIBADD = \
   -lfun4all \
   -lepd \
   -lcalo_io \
-  -lcdbobjects
+  -lcdbobjects \
+  -lffamodules
 
 ################################################
 # linking tests

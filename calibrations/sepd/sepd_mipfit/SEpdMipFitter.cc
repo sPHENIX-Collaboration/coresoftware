@@ -10,6 +10,8 @@
 #include <calobase/TowerInfoDefs.h>
 #include <cdbobjects/CDBTTree.h>
 
+#include <ffamodules/CDBInterface.h>
+
 #include <fun4all/Fun4AllReturnCodes.h>
 
 #include <phool/PHCompositeNode.h>
@@ -35,6 +37,7 @@
 #include <TTree.h>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -96,6 +99,10 @@ namespace
     delete f;
     return ok;
   }
+  // bad tower map, CaloTowerStatus convention (hot map domain and fields for CaloTowerDefs::SEPD)
+  const std::string sepd_btm_domain = "SEPD_BadTowerMap";
+  const std::string sepd_btm_status_field = "status";
+  const std::string sepd_btm_sigma_field = "SEPD_sigma";
   // calibration payload, CaloTowerCalib convention: keyed by the sEPD tower key, constant multiplies the ADC
   const std::string sepd_calib_field = "SEPD_calib_ADC_to_ETower";
   // constant = 1/MPV (nMIP = ADC / MPV); no usable MPV (0, negative, NaN, inf) -> 0, which CaloTowerCalib
@@ -137,7 +144,7 @@ SEpdMipFitter::~SEpdMipFitter()
 int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
 {
   // fail now rather than after the fit, and before any file is created: payloads must be writable and distinct
-  for (const std::string &f : {m_cdbFileName, m_badChannelFileName})
+  for (const std::string &f : {m_cdbFileName, m_badChannelFileName, m_badTowerMapFileName})
   {
     if (!f.empty() && !sepd_payload_writable(f))
     {
@@ -150,6 +157,14 @@ int SEpdMipFitter::Init(PHCompositeNode * /*topNode*/)
     std::cout << PHWHERE << "ERROR: calibration payload and bad channel payload are the same file: " << m_cdbFileName
               << " / " << m_badChannelFileName << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
+  }
+  for (const std::string &f : {m_cdbFileName, m_badChannelFileName})
+  {
+    if (!f.empty() && !m_badTowerMapFileName.empty() && sepd_same_file(f, m_badTowerMapFileName))
+    {
+      std::cout << PHWHERE << "ERROR: bad tower map and another payload are the same file: " << m_badTowerMapFileName << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
   }
 
   std::cout << "SEpdMipFitter::Init - Opening input file " << m_inputFileName << std::endl;
@@ -339,7 +354,13 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
   GenerateFitOverlayPlots();
 
   std::cout << "SEpdMipFitter::End - Generating CDB file" << std::endl;
-  const bool payloadOk = GenerateCDBFile();
+  bool payloadOk = GenerateCDBFile();
+  if (!m_badTowerMapFileName.empty())
+  {
+    std::cout << "SEpdMipFitter::End - Making the bad tower map" << std::endl;
+    BadTowerMap();
+    payloadOk = GenerateBadTowerMapFile() && payloadOk;
+  }
 
   // QA check: enough channels have a constant, from the fit or recovered by the k fallback
   // (m_calib_source 0 or 1, set in GenerateCDBFile)
@@ -423,6 +444,10 @@ int SEpdMipFitter::End(PHCompositeNode * /*topNode*/)
       m_fitResultsTree->Write();
     }
     WriteFitConfig();
+    if (m_btmDone)
+    {
+      WriteBadTowerMapTree();
+    }
 
     m_outputFile->Close();
   }
@@ -1322,6 +1347,246 @@ void SEpdMipFitter::KFallback()
             << n[KF_BELOW_NOISE] << " below noise, " << n[KF_NO_REF] << " no reference, " << n[KF_NO_HIST] << " no spectrum" << std::endl;
 }
 
+void SEpdMipFitter::BadTowerMap()
+{
+  m_btmDone = false;
+  for (int c = 0; c < m_nChannels; c++)
+  {
+    m_btm_status[c] = 0;
+    m_btm_sigma[c] = 0;
+    m_btm_hits[c] = -1;
+    m_btm_cut[c] = -1;
+    m_btm_ref_status[c] = -1;
+  }
+  if (m_processedChannels.size() != static_cast<size_t>(m_nChannels))
+  {
+    std::cout << PHWHERE << "ERROR: the bad tower map needs all " << m_nChannels << " channels (test mode?): not made" << std::endl;
+    return;
+  }
+  // same ring window as the calorimeter noisy tower finder: tiles between these multiples of the ring median
+  // enter the ring mean and RMS
+  constexpr double ringWindowLo = 0.1;
+  constexpr double ringWindowHi = 5.0;
+
+  std::map<std::pair<int, int>, std::vector<int>> rings;  // (arm, ring) -> channels
+  for (int c = 0; c < m_nChannels; c++)
+  {
+    const unsigned int key = TowerInfoDefs::encode_epd(c);
+    rings[{(int) TowerInfoDefs::get_epd_arm(key), (int) TowerInfoDefs::get_epd_rbin(key)}].push_back(c);
+  }
+
+  for (const auto &[ar, chans] : rings)
+  {
+    // nominal MIP of the ring, for tiles without a constant
+    std::vector<double> consts;
+    std::vector<double> deadCounts;
+    for (int c : chans)
+    {
+      if (m_calib_value[c] > 0)
+      {
+        consts.push_back(m_calib_value[c]);
+      }
+      if (m_hists[c])
+      {
+        const double nd = sepd_above(m_hists[c], m_kfDeadCut);
+        if (nd >= 0)
+        {
+          deadCounts.push_back(nd);
+        }
+      }
+    }
+    const double ringC = consts.empty() ? -1 : sepd_median(consts);
+    const double deadMedian = deadCounts.empty() ? -1 : sepd_median(deadCounts);
+
+    std::vector<double> hits;
+    for (int c : chans)
+    {
+      TH1 *h = m_hists[c];
+      bool dead = !h || h->GetEntries() <= 0 || m_kf_code[c] == KF_DEAD;
+      if (!dead && deadMedian > 0)
+      {
+        const double nd = sepd_above(h, m_kfDeadCut);
+        dead = nd >= 0 && nd < m_kfDeadFrac * deadMedian;
+      }
+      if (dead)
+      {
+        m_btm_status[c] = 1;
+        continue;
+      }
+      const double C = m_calib_value[c] > 0 ? m_calib_value[c] : ringC;
+      if (C > 0)
+      {
+        m_btm_cut[c] = m_btmMipFrac * C;
+        m_btm_hits[c] = sepd_above(h, m_btm_cut[c]);
+      }
+      if (m_btm_hits[c] >= 0)
+      {
+        hits.push_back(m_btm_hits[c]);
+      }
+    }
+    if (hits.empty())
+    {
+      continue;
+    }
+    const double median = sepd_median(hits);
+    double sum = 0;
+    double sum2 = 0;
+    int n = 0;
+    for (double v : hits)
+    {
+      if (v > ringWindowLo * median && v < ringWindowHi * median)
+      {
+        sum += v;
+        sum2 += v * v;
+        n++;
+      }
+    }
+    const double mean = n > 0 ? sum / n : 0;
+    const double rms = n > 0 ? std::sqrt(std::max(0.0, sum2 / n - mean * mean)) : 0;
+    for (int c : chans)
+    {
+      if (m_btm_status[c] == 1 || m_btm_hits[c] < 0)
+      {
+        continue;
+      }
+      // significance only with at least 3 tiles in the window
+      const double z = (n >= 3 && rms > 0) ? (m_btm_hits[c] - mean) / rms : 0;
+      m_btm_sigma[c] = static_cast<float>(z);
+      if (z > m_btmZCut)
+      {
+        m_btm_status[c] = 2;
+      }
+      if (z < -m_btmZCut || m_btm_hits[c] < m_btmColdFrac * mean)
+      {
+        m_btm_status[c] = 3;
+      }
+    }
+  }
+  m_btmDone = true;
+
+  int nst[4] = {0, 0, 0, 0};
+  std::string flagged;
+  for (int c = 0; c < m_nChannels; c++)
+  {
+    nst[m_btm_status[c]]++;
+    if (m_btm_status[c] != 0)
+    {
+      flagged += " " + std::to_string(c) + "(" + std::to_string(m_btm_status[c]) + ")";
+    }
+    else if (m_btm_hits[c] < 0)
+    {
+      std::cout << "  bad tower map: ch " << c << " has no hit count (no MIP in its ring, or cut outside the spectrum): good" << std::endl;
+    }
+  }
+  std::cout << "Bad tower map: " << nst[0] << " good, " << nst[1] << " dead, " << nst[2] << " hot, " << nst[3]
+            << " cold; channel(status):" << (flagged.empty() ? " none" : flagged) << std::endl;
+}
+
+bool SEpdMipFitter::GenerateBadTowerMapFile()
+{
+  // an old file at this path must not survive: it would be taken for this job's map
+  if (!sepd_remove_old_payload(m_badTowerMapFileName))
+  {
+    std::cout << PHWHERE << "ERROR: Cannot remove old bad tower map " << m_badTowerMapFileName << std::endl;
+    return false;
+  }
+  if (!m_btmDone)
+  {
+    std::cout << PHWHERE << "ERROR: bad tower map not made, no file written" << std::endl;
+    return false;
+  }
+
+  std::string ref = m_badTowerMapReference;
+  if (ref == "CDB")
+  {
+    ref = CDBInterface::instance()->getUrl(sepd_btm_domain);
+    std::cout << "Bad tower map reference from the CDB: " << (ref.empty() ? "none" : ref) << std::endl;
+  }
+  bool write = true;
+  if (!ref.empty())
+  {
+    TFile *probe = TFile::Open(ref.c_str(), "READ");
+    const bool readable = probe && !probe->IsZombie();
+    delete probe;
+    if (!readable)
+    {
+      std::cout << PHWHERE << "ERROR: Cannot read the reference bad tower map " << ref << ": map written without comparison" << std::endl;
+    }
+    else
+    {
+      CDBTTree r(ref);
+      r.LoadCalibrations();
+      int ndiff = 0;
+      std::string diffs;
+      for (int c = 0; c < m_nChannels; c++)
+      {
+        const int rs = r.GetIntValue(static_cast<int>(TowerInfoDefs::encode_epd(c)), sepd_btm_status_field);
+        m_btm_ref_status[c] = rs == INT_MIN ? -1 : rs;  // INT_MIN: key missing
+        if (m_btm_ref_status[c] != m_btm_status[c])
+        {
+          ndiff++;
+          diffs += " " + std::to_string(c) + "(" + std::to_string(m_btm_ref_status[c]) + "->" + std::to_string(m_btm_status[c]) + ")";
+        }
+      }
+      write = ndiff > 0;
+      std::cout << "Bad tower map vs " << ref << ": " << ndiff << " tiles differ" << (diffs.empty() ? "" : ", channel(old->new):") << diffs << std::endl;
+    }
+  }
+  if (!write)
+  {
+    std::cout << "Bad tower map unchanged: " << m_badTowerMapFileName << " not written" << std::endl;
+    return true;
+  }
+
+  CDBTTree out(m_badTowerMapFileName);
+  for (int c = 0; c < m_nChannels; c++)
+  {
+    const int key = static_cast<int>(TowerInfoDefs::encode_epd(c));
+    out.SetIntValue(key, sepd_btm_status_field, m_btm_status[c]);
+    out.SetFloatValue(key, sepd_btm_sigma_field, m_btm_sigma[c]);
+  }
+  out.Commit();
+  if (sepd_payload_creatable(m_badTowerMapFileName))
+  {
+    out.WriteCDBTTree();
+  }
+  if (!sepd_payload_ok(m_badTowerMapFileName))
+  {
+    std::cout << PHWHERE << "ERROR: bad tower map " << m_badTowerMapFileName << " was not written correctly" << std::endl;
+    return false;
+  }
+  std::cout << "Bad tower map written: " << m_badTowerMapFileName << std::endl;
+  return true;
+}
+
+void SEpdMipFitter::WriteBadTowerMapTree()
+{
+  int channel = 0;
+  int status = 0;
+  float sigma = 0;
+  double hits = 0;
+  double cut = 0;
+  int ref_status = 0;
+  TTree *t = new TTree("bad_tower_map", "SEpdMipFitter bad tower map: status 0 good, 1 dead, 2 hot, 3 cold");
+  t->Branch("channel", &channel, "channel/I");
+  t->Branch("status", &status, "status/I");
+  t->Branch("sigma", &sigma, "sigma/F");
+  t->Branch("hits", &hits, "hits/D");
+  t->Branch("cut", &cut, "cut/D");
+  t->Branch("ref_status", &ref_status, "ref_status/I");
+  for (channel = 0; channel < m_nChannels; channel++)
+  {
+    status = m_btm_status[channel];
+    sigma = m_btm_sigma[channel];
+    hits = m_btm_hits[channel];
+    cut = m_btm_cut[channel];
+    ref_status = m_btm_ref_status[channel];
+    t->Fill();
+  }
+  t->Write();
+  t->ResetBranchAddresses();
+}
+
 double SEpdMipFitter::FindHistogramPeak(TH1 *hist, double /*min_adc*/, double &peak_width)
 {
   if (m_currentChannel >= 0 && m_currentChannel < m_nChannels && m_peak_override_pos[m_currentChannel] > 0)
@@ -1435,6 +1700,11 @@ void SEpdMipFitter::WriteFitConfig()
   double kf_rel_cut = m_kfRelCut;
   int kf_rel_iter = m_kfRelIter;
   double kf_rel_edge_frac = m_kfRelEdge;
+  std::string bad_tower_map = m_badTowerMapFileName;
+  std::string bad_tower_map_reference = m_badTowerMapReference;
+  double btm_mip_frac = m_btmMipFrac;
+  double btm_z_cut = m_btmZCut;
+  double btm_cold_frac = m_btmColdFrac;
   TTree *config = new TTree("fit_config", "SEpdMipFitter configuration");
   config->Branch("joint_floor_adc", &joint_floor_adc, "joint_floor_adc/D");
   config->Branch("joint_min_entries", &joint_min_entries, "joint_min_entries/I");
@@ -1465,6 +1735,11 @@ void SEpdMipFitter::WriteFitConfig()
   config->Branch("kf_rel_cut", &kf_rel_cut, "kf_rel_cut/D");
   config->Branch("kf_rel_iter", &kf_rel_iter, "kf_rel_iter/I");
   config->Branch("kf_rel_edge_frac", &kf_rel_edge_frac, "kf_rel_edge_frac/D");
+  config->Branch("bad_tower_map", &bad_tower_map);
+  config->Branch("bad_tower_map_reference", &bad_tower_map_reference);
+  config->Branch("btm_mip_frac", &btm_mip_frac, "btm_mip_frac/D");
+  config->Branch("btm_z_cut", &btm_z_cut, "btm_z_cut/D");
+  config->Branch("btm_cold_frac", &btm_cold_frac, "btm_cold_frac/D");
   config->Fill();
   config->Write();
   config->ResetBranchAddresses();
